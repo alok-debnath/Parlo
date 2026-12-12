@@ -272,9 +272,10 @@ private fun RecentsList(
         state.sections.forEach { section ->
             stickySection(key = "day-${section.day}") { dayLabel(section.day) }
             // The expanded call lifts out of its day's card into a card of its own, as on One UI.
-            val open = if (state.selecting) -1 else section.groups.indexOfFirst { it.key == state.expandedKey }
-            val last = section.groups.size - 1
-            section.groups.forEachIndexed { index, group ->
+            val open = if (state.selecting) -1 else section.items.indexOfFirst { it.key == state.expandedKey }
+            val last = section.items.size - 1
+            section.items.forEachIndexed { index, item ->
+                val group = item.group
                 // The last row of a card, or a call lifted into a card of its own, ends a card.
                 val endsCard = index == last || (open >= 0 && (index == open || index + 1 == open))
                 item(key = group.key, contentType = if (endsCard) CARD_END else "call") {
@@ -291,9 +292,9 @@ private fun RecentsList(
                     ) {
                         RecentRow(
                             group = group,
-                            name = state.names[number],
-                            recordings = state.recordingsOf(group),
-                            voiceMessages = state.voiceMessagesOf(group),
+                            name = item.name,
+                            recordings = item.recordings,
+                            voiceMessages = item.voiceMessages,
                             onPlayVoiceMessage = viewModel::markHeard,
                             expanded = state.expandedKey == group.key,
                             selecting = state.selecting,

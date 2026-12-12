@@ -29,6 +29,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.alokdebnath.parlo.core.designsystem.component.FloatingTabBar
+import io.github.alokdebnath.parlo.core.designsystem.component.HazeSourceHost
 import io.github.alokdebnath.parlo.core.designsystem.component.TabItem
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsKey
@@ -144,7 +145,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
     // A Surface, not a plain background, so text that sets no colour follows the theme
     // (onBackground) instead of defaulting to black.
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
+        HazeSourceHost(Modifier.fillMaxSize()) {
             NavDisplay(
                 backStack = backStack,
                 onBack = goBack,

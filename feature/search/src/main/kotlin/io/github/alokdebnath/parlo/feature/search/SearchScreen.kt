@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
@@ -201,7 +202,8 @@ private fun LazyListScope.resultCard(key: String, header: Int, rows: List<Pair<S
         SectionHeader(stringResource(header), Modifier.animateItem())
     }
     rows.forEachIndexed { index, (rowKey, row) ->
-        item(key = rowKey, contentType = key) {
+        // The last row ends the card, so the list's rounded top edge follows it as it scrolls away.
+        item(key = rowKey, contentType = if (index == rows.size - 1) CARD_END else key) {
             Column(Modifier.animateItem().groupedItem(index, rows.size)) {
                 row()
                 if (index < rows.size - 1) {

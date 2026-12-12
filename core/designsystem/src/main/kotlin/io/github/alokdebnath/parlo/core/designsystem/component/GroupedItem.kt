@@ -51,13 +51,15 @@ fun Modifier.groupedItem(
     gapTop: Boolean = false,
     gapBottom: Boolean = false,
 ): Modifier {
-    val top by animateDpAsState(if (roundTop) CARD_RADIUS else 0.dp, ParloMotion.standard(), label = "top corners")
-    val bottom by animateDpAsState(if (roundBottom) CARD_RADIUS else 0.dp, ParloMotion.standard(), label = "bottom")
-    val above by animateDpAsState(if (gapTop) SPLIT_GAP else 0.dp, ParloMotion.standard(), label = "gap above")
-    val below by animateDpAsState(if (gapBottom) SPLIT_GAP else 0.dp, ParloMotion.standard(), label = "gap below")
-    return padding(top = above, bottom = below)
+    // Critically damped: layout values must not overshoot (a negative gap would crash).
+    val top by animateDpAsState(if (roundTop) CARD_RADIUS else 0.dp, ParloMotion.gentle(), label = "top corners")
+    val bottom by animateDpAsState(if (roundBottom) CARD_RADIUS else 0.dp, ParloMotion.gentle(), label = "bottom")
+    val above by animateDpAsState(if (gapTop) SPLIT_GAP else 0.dp, ParloMotion.gentle(), label = "gap above")
+    val below by animateDpAsState(if (gapBottom) SPLIT_GAP else 0.dp, ParloMotion.gentle(), label = "gap below")
+    // Springs overshoot a little past zero; padding and corners must never go negative.
+    return padding(top = above.coerceAtLeast(0.dp), bottom = below.coerceAtLeast(0.dp))
         .padding(horizontal = CARD_MARGIN)
-        .cardShape(top, bottom)
+        .cardShape(top.coerceAtLeast(0.dp), bottom.coerceAtLeast(0.dp))
         .background(MaterialTheme.colorScheme.surfaceContainer)
 }
 

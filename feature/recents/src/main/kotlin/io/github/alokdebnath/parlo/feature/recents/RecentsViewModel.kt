@@ -44,7 +44,21 @@ import kotlinx.coroutines.withContext
 
 enum class RecentsFilter { All, Missed, Voicemail, Incoming, Outgoing }
 
-data class RecentSection(val day: LocalDate, val groups: List<CallLogGroup>)
+/**
+ * One row of Recents with everything it shows worked out ahead, off the main thread, so a row
+ * keeps the same instance (and skips recomposing) when only the expanded or selected row changes.
+ */
+data class RecentItem(
+    val group: CallLogGroup,
+    /** The current contact name for the number, fresher than the call log's cached name. */
+    val name: String?,
+    val recordings: List<Recording>,
+    val voiceMessages: List<VoiceMessage>,
+) {
+    val key: Long get() = group.key
+}
+
+data class RecentSection(val day: LocalDate, val items: List<RecentItem>)
 
 data class RecentsUiState(
     val loading: Boolean = true,
@@ -75,13 +89,7 @@ data class RecentsUiState(
     val selecting: Boolean get() = selected.isNotEmpty()
 
     /** Voice messages of a group's calls, newest first; the shared empty list when there are none. */
-    fun voiceMessagesOf(group: CallLogGroup): List<VoiceMessage> =
-        if (voiceMessages.isEmpty()) emptyList() else group.entries.flatMap { voiceMessages[it.id].orEmpty() }
-
-    /** Recordings of a group's calls; the shared empty list when there are none, for stable rows. */
-    fun recordingsOf(group: CallLogGroup): List<Recording> =
-        if (recordings.isEmpty()) emptyList() else group.entries.flatMap { recordings[it.id].orEmpty() }
-    val allGroups: List<CallLogGroup> get() = sections.flatMap { it.groups }
+    val allGroups: List<CallLogGroup> get() = sections.flatMap { section -> section.items.map { it.group } }
 }
 
 @HiltViewModel
@@ -128,25 +136,55 @@ class RecentsViewModel @Inject constructor(
         val unmatched: List<VoiceMessage>,
     )
 
-    val uiState: StateFlow<RecentsUiState> = combine(
-        calls,
-        view,
-        names,
-        permission,
-        attachments,
-    ) { calls, options, names, granted, (recordings, voiceMessages, unmatched) ->
+    /**
+     * The filtered, grouped list, built on a background thread. It depends only on the data, the
+     * filter and the query: expanding or selecting a row doesn't rebuild it.
+     */
+    private val list = combine(calls, filter, query, names, attachments) { calls, filter, query, names, attached ->
         val visible = calls.filter {
-            it.matches(options.filter, voiceMessages) && it.matches(options.query, names)
+            it.matches(filter, attached.voiceMessages) && it.matches(query, names)
         }
         val sections = groupCalls(visible)
             .groupBy { it.latest.day() }
-            .map { (day, groups) -> RecentSection(day, groups) }
+            .map { (day, groups) -> RecentSection(day, groups.map { it.toItem(names, attached) }) }
+        Listed(calls, sections, attached, newMissed = calls.count { it.isNew && it.type == CallType.Missed })
+    }.flowOn(Dispatchers.Default)
+
+    private data class Listed(
+        val calls: List<CallLogEntry>,
+        val sections: List<RecentSection>,
+        val attached: Attachments,
+        val newMissed: Int,
+    )
+
+    private fun CallLogGroup.toItem(names: Map<String, String?>, attached: Attachments) = RecentItem(
+        group = this,
+        name = names[latest.number],
+        recordings = if (attached.recordings.isEmpty()) {
+            emptyList()
+        } else {
+            entries.flatMap { attached.recordings[it.id].orEmpty() }
+        },
+        voiceMessages = if (attached.voiceMessages.isEmpty()) {
+            emptyList()
+        } else {
+            entries.flatMap { attached.voiceMessages[it.id].orEmpty() }
+        },
+    )
+
+    val uiState: StateFlow<RecentsUiState> = combine(
+        list,
+        view,
+        names,
+        permission,
+    ) { listed, options, names, granted ->
+        val (recordings, voiceMessages, unmatched) = listed.attached
         RecentsUiState(
             loading = false,
             hasPermission = granted,
-            sections = sections,
-            isEmpty = calls.isEmpty(),
-            newMissed = calls.count { it.isNew && it.type == CallType.Missed },
+            sections = listed.sections,
+            isEmpty = listed.calls.isEmpty(),
+            newMissed = listed.newMissed,
             filter = options.filter,
             query = options.query,
             searching = options.searching,

@@ -12,13 +12,16 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
 import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.designsystem.component.HazeSourceHost
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.AudioRoute
@@ -60,7 +63,9 @@ class InCallActivity : ComponentActivity() {
                 settingsRepository.appearance.collect { value = it }
             }.value
             ParloTheme(style = look.themeStyle, darkMode = DarkMode.Dark) {
-                InCallScreen(onFinished = ::finishAndRemoveTask, viewModel = viewModel)
+                HazeSourceHost(Modifier.fillMaxSize()) {
+                    InCallScreen(onFinished = ::finishAndRemoveTask, viewModel = viewModel)
+                }
             }
         }
 
