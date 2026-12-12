@@ -1,0 +1,111 @@
+package io.github.alokdebnath.parlo.core.recorder
+
+import android.content.Context
+import android.util.Log
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
+import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
+import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.model.RecorderMode
+import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
+import io.github.alokdebnath.parlo.core.recording.AssistanceResult
+import io.github.alokdebnath.parlo.core.recording.CallAssistance
+import io.github.alokdebnath.parlo.core.telecom.CallController
+import io.github.alokdebnath.parlo.core.telecom.CallsState
+import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
+import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
+import io.github.alokdebnath.parlo.recorder.daemon.StopResult
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+
+/**
+ * The call assistant: answers a call the user let ring (or sent to it), has the recorder daemon
+ * play a greeting and a beep into the call and record the caller, ends the call and saves the
+ * message under `filesDir/voicemail`. The logic is in [AssistantEngine]; this wires it to Parlo.
+ *
+ * Parlo is the InCallService, so it answers through Telecom; the daemon only plays and records
+ * audio. The microphone is muted for the whole exchange so the caller never hears the room.
+ *
+ * Message sessions run in an application-wide scope, not the InCallService's, because Telecom
+ * unbinds the service when the call ends, while the message still has to be saved.
+ */
+@Singleton
+class CallAssistant @Inject constructor(
+    @ApplicationContext context: Context,
+    calls: CallController,
+    private val recorder: RecorderManager,
+    private val settings: SettingsRepository,
+    callerInfo: CallerInfoRepository,
+    messages: VoiceMessagesRepository,
+    greetings: GreetingSource,
+) : CallAssistance {
+    private val sessionScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default +
+            CoroutineExceptionHandler { _, error -> Log.e(TAG, "Assistant job failed", error) },
+    )
+
+    private val engine = AssistantEngine(
+        calls = object : AssistantCalls {
+            override val state: StateFlow<CallsState> = calls.state
+
+            override fun answer(id: String) = calls.answer(id)
+
+            override fun hangUp(id: String) = calls.hangUp(id)
+
+            override fun setMuted(muted: Boolean) = calls.setMuted(muted)
+        },
+        daemon = object : AssistantDaemon {
+            override suspend fun ensureRunning(): Boolean = recorder.ensureRunning(
+                keepRunning = settings.recordingSettings.first().mode == RecorderMode.KeepRunning,
+            )
+
+            override suspend fun start(request: AnswerRequest): String? = recorder.startAnswering(request)
+
+            override suspend fun status(): AnswerStatus? = recorder.answerStatus()
+
+            override suspend fun stop(): StopResult? = recorder.stopRecording()
+
+            override suspend fun fetch(id: String, target: File): Boolean = recorder.fetch(id, target)
+
+            override suspend fun discard(id: String) {
+                recorder.discard(id)
+            }
+
+            override suspend fun leftovers(): List<String> =
+                if (recorder.refresh()) recorder.leftovers().filter { it.startsWith("vm_") } else emptyList()
+        },
+        settings = settings.callAssistantSettings,
+        greeting = greetings::load,
+        callerInfo = callerInfo::lookup,
+        saveMessage = messages::add,
+        knownPaths = { messages.knownFilePaths() },
+        directory = File(context.filesDir, "voicemail"),
+        sessionScope = sessionScope,
+        log = { message, error -> Log.w(TAG, message, error) },
+    )
+
+    override val isSupported = true
+    override val active: StateFlow<ActiveAssistance?> get() = engine.active
+    override val lastError: StateFlow<String?> get() = engine.lastError
+    override val lastResult: StateFlow<AssistanceResult?> get() = engine.lastResult
+
+    /** True while the assistant has [callId], so the call recorder leaves it alone. */
+    fun isHandling(callId: String): Boolean = engine.isHandling(callId)
+
+    override fun attach(scope: CoroutineScope) = engine.attach(scope)
+
+    override fun sendToAssistant(callId: String) = engine.sendToAssistant(callId)
+
+    override fun takeOver(callId: String) = engine.takeOver(callId)
+
+    private companion object {
+        const val TAG = "CallAssistant"
+    }
+}

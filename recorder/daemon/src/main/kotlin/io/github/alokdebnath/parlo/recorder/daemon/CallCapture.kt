@@ -11,30 +11,51 @@ import android.media.MediaRecorder
 import android.os.Build
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
- * Records one call: both sides of the cellular call from [MediaRecorder.AudioSource.VOICE_CALL],
+ * Records one call: by default both sides of the cellular call from
+ * [MediaRecorder.AudioSource.VOICE_CALL] (the call assistant asks for the caller's side only),
  * encoded as AAC in an MPEG-4 file.
  *
  * The file is written as `<id>.part` and renamed to `<id>.m4a` only once the muxer has finished
  * it, so a crash never leaves a broken file that looks finished.
  */
-internal class CallCapture(val id: String, private val directory: File) {
+internal class CallCapture(
+    override val id: String,
+    private val directory: File,
+    private val source: Int = MediaRecorder.AudioSource.VOICE_CALL,
+    private val channelMasks: List<Int> = listOf(AudioFormat.CHANNEL_IN_STEREO, AudioFormat.CHANNEL_IN_MONO),
+    /** When set, the capture ends by itself as this decides, and a dead audio feed ends it quietly. */
+    private val detector: MessageEndDetector? = null,
+) : CaptureSession {
     private val partFile = File(directory, "$id.part")
     val file = File(directory, "$id.${Protocol.FILE_EXTENSION}")
 
     @Volatile private var stopping = false
 
-    @Volatile var peakLevel = 0
+    @Volatile override var peakLevel = 0
         private set
 
+    /** Why the capture ended by itself; [EndReason.None] while it runs or after a manual stop. */
+    @Volatile var endReason = EndReason.None
+        private set
+
+    val speechMillis: Long get() = detector?.speechMillis ?: 0
+
     @Volatile private var framesRead = 0L
+    private var result: StopResult? = null
     private var sampleRate = SAMPLE_RATE
     private val startedAt = System.currentTimeMillis()
     private var thread: Thread? = null
-    private var failure: Throwable? = null
 
-    val elapsedMillis: Long get() = System.currentTimeMillis() - startedAt
+    @Volatile private var failure: Throwable? = null
+
+    /** True once the capture thread died with an error; [failureMessage] says what. */
+    val hasFailed: Boolean get() = failure != null
+    val failureMessage: String get() = failure?.message ?: failure?.toString().orEmpty()
+
+    override val elapsedMillis: Long get() = System.currentTimeMillis() - startedAt
 
     /** Opens the capture and starts recording on a worker thread; throws if the capture can't open. */
     fun start() {
@@ -67,7 +88,9 @@ internal class CallCapture(val id: String, private val directory: File) {
     }
 
     /** Stops, finishes the file and returns what was recorded. Blocks until the file is complete. */
-    fun stop(): StopResult {
+    @Synchronized
+    override fun stop(): StopResult {
+        result?.let { return it }
         stopping = true
         thread?.join(STOP_TIMEOUT_MILLIS)
         val ok = failure == null && partFile.exists() && partFile.renameTo(file)
@@ -81,7 +104,7 @@ internal class CallCapture(val id: String, private val directory: File) {
             durationMillis = duration,
             peakLevel = peakLevel,
             message = failure?.message.orEmpty(),
-        )
+        ).also { result = it }
     }
 
     private fun run(record: AudioRecord, encoder: MediaCodec, muxer: MediaMuxer, channels: Int) {
@@ -101,12 +124,26 @@ internal class CallCapture(val id: String, private val directory: File) {
                             inputDone = true
                         } else {
                             val read = record.read(pcm, 0, minOf(pcm.size, buffer.capacity()))
-                            if (read < 0) error("Reading call audio failed ($read)")
-                            buffer.clear()
-                            buffer.put(pcm, 0, read)
-                            trackPeak(pcm, read)
-                            encoder.queueInputBuffer(index, 0, read, pts, 0)
-                            framesRead += read / (BYTES_PER_SAMPLE * channels)
+                            if (read < 0 && detector != null && framesRead > 0) {
+                                // The call's audio went away: the caller hung up.
+                                endReason = EndReason.CallEnded
+                                stopping = true
+                                encoder.queueInputBuffer(index, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                if (read < 0) error("Reading call audio failed ($read)")
+                                buffer.clear()
+                                buffer.put(pcm, 0, read)
+                                val level = measure(pcm, read)
+                                encoder.queueInputBuffer(index, 0, read, pts, 0)
+                                val frames = read / (BYTES_PER_SAMPLE * channels)
+                                framesRead += frames
+                                val over = detector?.feed(level, frames * 1000L / sampleRate)
+                                if (over != null) {
+                                    endReason = over
+                                    stopping = true
+                                }
+                            }
                         }
                     }
                 }
@@ -139,23 +176,31 @@ internal class CallCapture(val id: String, private val directory: File) {
         }
     }
 
-    /** Remembers the loudest 16-bit sample, so an all-silent capture can be reported. */
-    private fun trackPeak(pcm: ByteArray, length: Int) {
-        var peak = peakLevel
+    /**
+     * Remembers the loudest 16-bit sample, so an all-silent capture can be reported, and returns
+     * the chunk's RMS level, which the message-end detector uses.
+     */
+    private fun measure(pcm: ByteArray, length: Int): Int {
+        var peak = 0
+        var squares = 0.0
+        var count = 0
         var i = 0
         while (i + 1 < length) {
-            val sample = (pcm[i].toInt() and 0xFF) or (pcm[i + 1].toInt() shl 8)
-            peak = maxOf(peak, abs(sample.toShort().toInt()))
+            val sample = ((pcm[i].toInt() and 0xFF) or (pcm[i + 1].toInt() shl 8)).toShort().toInt()
+            peak = maxOf(peak, abs(sample))
+            squares += sample.toDouble() * sample
+            count++
             i += BYTES_PER_SAMPLE
         }
-        peakLevel = peak
+        peakLevel = maxOf(peakLevel, peak)
+        return if (count == 0) 0 else sqrt(squares / count).toInt()
     }
 
     /** Stereo first; some phones only open the call audio in mono. */
     @SuppressLint("MissingPermission") // The shell user holds RECORD_AUDIO and CAPTURE_AUDIO_OUTPUT.
     private fun openRecord(): AudioRecord {
         var lastError: Throwable? = null
-        for (mask in listOf(AudioFormat.CHANNEL_IN_STEREO, AudioFormat.CHANNEL_IN_MONO)) {
+        for (mask in channelMasks) {
             val record = runCatching { buildRecord(mask) }.onFailure { lastError = it }.getOrNull() ?: continue
             if (record.state == AudioRecord.STATE_INITIALIZED) return record
             record.release()
@@ -170,7 +215,7 @@ internal class CallCapture(val id: String, private val directory: File) {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AudioRecord.Builder()
                 .setContext(ShellEnvironment.context)
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_CALL)
+                .setAudioSource(source)
                 .setAudioFormat(
                     AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -184,7 +229,7 @@ internal class CallCapture(val id: String, private val directory: File) {
             // Before Android 12 AudioRecord takes the package from ActivityThread, which
             // ShellEnvironment points at the shell package.
             AudioRecord(
-                MediaRecorder.AudioSource.VOICE_CALL,
+                source,
                 SAMPLE_RATE,
                 channelMask,
                 AudioFormat.ENCODING_PCM_16BIT,

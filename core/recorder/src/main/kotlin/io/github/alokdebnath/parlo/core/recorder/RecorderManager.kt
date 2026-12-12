@@ -9,6 +9,8 @@ import io.github.alokdebnath.parlo.core.adb.AdbConnection
 import io.github.alokdebnath.parlo.core.adb.AdbDiscovery
 import io.github.alokdebnath.parlo.core.adb.AdbKey
 import io.github.alokdebnath.parlo.core.adb.AdbPairing
+import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
+import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.DaemonStatus
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 import io.github.alokdebnath.parlo.recorder.daemon.RecorderDaemon
@@ -143,6 +145,14 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     internal suspend fun stopRecording(): StopResult? = io { runCatching { client.stop() }.getOrNull() }
 
     internal suspend fun status(): DaemonStatus? = io { runCatching { client.status() }.getOrNull() }
+
+    internal suspend fun startAnswering(request: AnswerRequest): String? = io {
+        runCatching { client.answer(request) }.getOrElse { it.message ?: "The recorder is not running" }
+    }
+
+    internal suspend fun answerStatus(): AnswerStatus? = io { runCatching { client.answerStatus() }.getOrNull() }
+
+    internal suspend fun discard(id: String): Boolean = io { runCatching { client.delete(id) }.getOrDefault(false) }
 
     internal suspend fun fetch(id: String, target: File): Boolean = io {
         runCatching { client.fetch(id, target) && client.delete(id) }.getOrDefault(false)

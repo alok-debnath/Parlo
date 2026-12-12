@@ -17,7 +17,9 @@ import io.github.alokdebnath.parlo.core.data.contacts.RoomContactTrashRepository
 import io.github.alokdebnath.parlo.core.data.contacts.SystemContactGroupsRepository
 import io.github.alokdebnath.parlo.core.data.contacts.SystemContactsRepository
 import io.github.alokdebnath.parlo.core.data.repository.LocalRecordingsRepository
+import io.github.alokdebnath.parlo.core.data.repository.LocalVoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
+import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.data.settings.DataStoreSettingsRepository
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 
@@ -26,6 +28,9 @@ import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 internal abstract class DataModule {
     @Binds
     abstract fun bindRecordingsRepository(impl: LocalRecordingsRepository): RecordingsRepository
+
+    @Binds
+    abstract fun bindVoiceMessagesRepository(impl: LocalVoiceMessagesRepository): VoiceMessagesRepository
 
     @Binds
     abstract fun bindCallerInfoRepository(impl: ContactsCallerInfoRepository): CallerInfoRepository

@@ -1,5 +1,7 @@
 package io.github.alokdebnath.parlo.core.recorder
 
+import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
+import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.DaemonStatus
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 import io.github.alokdebnath.parlo.recorder.daemon.StopResult
@@ -31,6 +33,14 @@ internal class DaemonClient(private val token: () -> ByteArray?) {
     fun stop(): StopResult = request(Protocol.STOP) { StopResult.readFrom(this) }
 
     fun status(): DaemonStatus = request(Protocol.STATUS) { DaemonStatus.readFrom(this) }
+
+    /** Starts taking a message from the answered call; null on success, else the reason. */
+    fun answer(request: AnswerRequest): String? = request(Protocol.ANSWER, { request.writeTo(this) }) {
+        val ok = readBoolean()
+        readUTF().takeUnless { ok }?.ifEmpty { "Could not take the message" }
+    }
+
+    fun answerStatus(): AnswerStatus = request(Protocol.ANSWER_STATUS) { AnswerStatus.readFrom(this) }
 
     /** Copies a finished recording to [target]; false if the daemon has no such file. */
     fun fetch(id: String, target: File): Boolean = request(Protocol.FETCH, { writeUTF(id) }) {

@@ -18,4 +18,5 @@
     <string name="core_recorder_problem_auth">Wireless debugging didn\'t accept Parlo. Pair again.</string>
     <string name="core_recorder_problem_daemon">The recorder didn\'t start. Try again, or restart the phone.</string>
     <string name="core_recorder_problem_usb">Turn on USB debugging so the recorder keeps running.</string>
+    <string name="core_recorder_default_greeting">I can\'t take your call right now. Please leave a message after the tone.</string>
 </resources>

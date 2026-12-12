@@ -50,6 +50,7 @@ class CallRecorder @Inject constructor(
     private val settings: SettingsRepository,
     private val callerInfo: CallerInfoRepository,
     private val recordings: RecordingsRepository,
+    private val assistant: CallAssistant,
 ) : CallRecording {
     override val isSupported = true
 
@@ -110,7 +111,7 @@ class CallRecorder @Inject constructor(
         }
 
     private suspend fun start(call: OngoingCall) = lock.withLock {
-        if (recordedCall != null || call.isEmergency) return@withLock
+        if (recordedCall != null || call.isEmergency || assistant.isHandling(call.id)) return@withLock
         val mode = settings.recordingSettings.first().mode
         if (!recorder.ensureRunning(keepRunning = mode == RecorderMode.KeepRunning)) {
             _lastError.value = "The recorder is not running"
@@ -179,7 +180,8 @@ class CallRecorder @Inject constructor(
      */
     private suspend fun collectLeftovers() {
         if (!recorder.refresh()) return
-        recorder.leftovers().forEach { id ->
+        // Only calls: messages left with the assistant (vm_…) are the assistant's to collect.
+        recorder.leftovers().filter { it.startsWith("call_") }.forEach { id ->
             val file = File(directory, "$id.m4a")
             if (!recorder.fetch(id, file)) return@forEach
             val started = id.removePrefix("call_").toLongOrNull() ?: file.lastModified()

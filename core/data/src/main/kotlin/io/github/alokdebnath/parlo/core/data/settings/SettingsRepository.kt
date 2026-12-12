@@ -11,15 +11,18 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.AutoRecord
+import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.CallBackground
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.DarkMode
+import io.github.alokdebnath.parlo.core.model.GreetingChoice
 import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
+import io.github.alokdebnath.parlo.core.model.UplinkRoute
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +35,7 @@ interface SettingsRepository {
     val appearance: Flow<AppearanceSettings>
     val contactSettings: Flow<ContactSettings>
     val recordingSettings: Flow<RecordingSettings>
+    val callAssistantSettings: Flow<CallAssistantSettings>
 
     /** Speed dial: key 2–9 to the number it calls. */
     val speedDial: Flow<Map<Int, String>>
@@ -40,6 +44,7 @@ interface SettingsRepository {
     suspend fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings)
     suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings)
     suspend fun updateRecordingSettings(transform: (RecordingSettings) -> RecordingSettings)
+    suspend fun updateCallAssistantSettings(transform: (CallAssistantSettings) -> CallAssistantSettings)
     suspend fun setSpeedDial(key: Int, number: String?)
 
     /** All settings as JSON, for backing up. */
@@ -55,6 +60,8 @@ private val Context.settingsStore: DataStore<Preferences> by preferencesDataStor
 internal class DataStoreSettingsRepository @Inject constructor(@ApplicationContext context: Context) :
     SettingsRepository {
     private val store = context.settingsStore
+    private val appStorage = listOfNotNull(context.filesDir, context.getExternalFilesDir(null))
+        .map { it.canonicalPath + java.io.File.separator }
 
     override val callSettings: Flow<CallSettings> = store.data.map { it.toCallSettings() }
 
@@ -63,6 +70,36 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
     override val contactSettings: Flow<ContactSettings> = store.data.map { it.toContactSettings() }
 
     override val recordingSettings: Flow<RecordingSettings> = store.data.map { it.toRecordingSettings() }
+
+    override val callAssistantSettings: Flow<CallAssistantSettings> =
+        store.data.map { it.toCallAssistantSettings() }
+
+    override suspend fun updateCallAssistantSettings(transform: (CallAssistantSettings) -> CallAssistantSettings) {
+        store.edit { prefs ->
+            val next = transform(prefs.toCallAssistantSettings())
+            prefs[Keys.assistantEnabled] = next.enabled
+            prefs[Keys.assistantRingSeconds] = next.ringSeconds
+            prefs[Keys.assistantMaxSeconds] = next.maxMessageSeconds
+            prefs[Keys.assistantSkipContacts] = next.skipContacts
+            prefs[Keys.assistantGreeting] = next.greeting.name
+            prefs[Keys.assistantGreetingText] = next.greetingText
+            prefs[Keys.assistantGreetingFile] = next.greetingFilePath
+            prefs[Keys.assistantRoute] = next.uplinkRoute.name
+        }
+    }
+
+    private fun Preferences.toCallAssistantSettings() = CallAssistantSettings(
+        enabled = this[Keys.assistantEnabled] ?: false,
+        ringSeconds = (this[Keys.assistantRingSeconds] ?: CallAssistantSettings.DEFAULT_RING_SECONDS)
+            .coerceIn(CallAssistantSettings.MIN_RING_SECONDS, CallAssistantSettings.MAX_RING_SECONDS),
+        maxMessageSeconds = (this[Keys.assistantMaxSeconds] ?: CallAssistantSettings.DEFAULT_MAX_MESSAGE_SECONDS)
+            .coerceIn(CallAssistantSettings.MIN_MESSAGE_SECONDS, CallAssistantSettings.MAX_MESSAGE_SECONDS),
+        skipContacts = this[Keys.assistantSkipContacts] ?: true,
+        greeting = enumOrDefault(this[Keys.assistantGreeting], GreetingChoice.Spoken),
+        greetingText = this[Keys.assistantGreetingText].orEmpty(),
+        greetingFilePath = this[Keys.assistantGreetingFile].orEmpty(),
+        uplinkRoute = enumOrDefault(this[Keys.assistantRoute], UplinkRoute.Auto),
+    )
 
     override suspend fun updateRecordingSettings(transform: (RecordingSettings) -> RecordingSettings) {
         store.edit { prefs ->
@@ -116,6 +153,8 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val values = org.json.JSONObject(json).getJSONObject("values")
         store.edit { prefs ->
             values.keys().forEach { name ->
+                // A backup must not point the assistant at a file outside Parlo's own storage.
+                if (name == Keys.assistantGreetingFile.name && !inAppStorage(values.optString(name))) return@forEach
                 when (val value = values.get(name)) {
                     is Boolean -> prefs[booleanPreferencesKey(name)] = value
                     is Int -> prefs[intPreferencesKey(name)] = value
@@ -125,6 +164,11 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         }
         true
     }.getOrDefault(false)
+
+    private fun inAppStorage(path: String): Boolean {
+        val canonical = runCatching { java.io.File(path).canonicalPath }.getOrNull() ?: return false
+        return appStorage.any { canonical.startsWith(it) }
+    }
 
     override suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings) {
         store.edit { prefs ->
@@ -239,6 +283,14 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val autoRecord = stringPreferencesKey("recording_auto")
         val recordNumbers = stringPreferencesKey("recording_numbers")
         val recorderMode = stringPreferencesKey("recording_mode")
+        val assistantEnabled = booleanPreferencesKey("assistant_enabled")
+        val assistantRingSeconds = intPreferencesKey("assistant_ring_seconds")
+        val assistantMaxSeconds = intPreferencesKey("assistant_max_seconds")
+        val assistantSkipContacts = booleanPreferencesKey("assistant_skip_contacts")
+        val assistantGreeting = stringPreferencesKey("assistant_greeting")
+        val assistantGreetingText = stringPreferencesKey("assistant_greeting_text")
+        val assistantGreetingFile = stringPreferencesKey("assistant_greeting_file")
+        val assistantRoute = stringPreferencesKey("assistant_route")
     }
 
     private companion object {

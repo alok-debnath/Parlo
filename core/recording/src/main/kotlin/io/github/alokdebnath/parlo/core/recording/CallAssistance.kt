@@ -1,0 +1,62 @@
+package io.github.alokdebnath.parlo.core.recording
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
+
+/** Where the call assistant is with a call it picked up. */
+enum class AssistancePhase {
+    /** Answering the call and getting the greeting ready. */
+    Answering,
+
+    /** Playing the greeting to the caller. */
+    Greeting,
+
+    /** Recording what the caller says. */
+    Recording,
+
+    /** The call has ended and the message is being saved. */
+    Saving,
+}
+
+/** The call the assistant is handling right now. */
+data class ActiveAssistance(val callId: String, val phase: AssistancePhase, val startedAtMillis: Long)
+
+/**
+ * How the last call the assistant answered ended. [messageId] is the saved voice message, or null
+ * when the caller left none (so the UI can say "answered a call, no message").
+ */
+data class AssistanceResult(val callId: String, val number: String, val messageId: Long?)
+
+/**
+ * The call assistant as the rest of the app sees it: it answers a call the user did not, plays a
+ * greeting, records the caller's message and ends the call. Finished messages are in
+ * `VoiceMessagesRepository`.
+ *
+ * Like [CallRecording], the full build binds the real thing (`core:recorder`) and the Play build
+ * binds one that reports it as unsupported.
+ */
+interface CallAssistance {
+    /** False in builds without the recorder; the UI then hides the assistant. */
+    val isSupported: Boolean
+
+    /** The call being handled, or null. The call screen should show it as the assistant's, not the user's. */
+    val active: StateFlow<ActiveAssistance?>
+
+    /** Why the last message could not be taken; null once one succeeds. */
+    val lastError: StateFlow<String?>
+
+    /** Set when the assistant finishes with a call it answered; null before the first one. */
+    val lastResult: StateFlow<AssistanceResult?>
+
+    /** Starts following calls in [scope]; the InCallService calls this. */
+    fun attach(scope: CoroutineScope)
+
+    /** The "send to assistant" action: answers the ringing call [callId] now and takes a message. */
+    fun sendToAssistant(callId: String)
+
+    /**
+     * The user takes the call back from the assistant: the session stops, nothing is saved, the
+     * microphone is unmuted and the call stays up.
+     */
+    fun takeOver(callId: String)
+}

@@ -13,11 +13,17 @@ import java.net.SocketTimeoutException
  *
  * Recording itself is driven entirely by the app: it sends [Protocol.START] when a call it
  * wants recorded connects and [Protocol.STOP] when the call ends. While recording, the app's
- * [Protocol.STATUS] requests double as a heartbeat; if they stop (the app died mid-call), the
- * recording is closed after [HEARTBEAT_TIMEOUT_MILLIS] so it never runs forever.
+ * [Protocol.STATUS] requests (or [Protocol.ANSWER_STATUS] while taking a message) double as a
+ * heartbeat; if they stop (the app died mid-call), the recording is closed after
+ * [HEARTBEAT_TIMEOUT_MILLIS] so it never runs forever. Which session may run when is
+ * [SessionManager]'s business.
  */
 internal class ControlServer(private val token: ByteArray, private val build: String, private val directory: File) {
-    private var capture: CallCapture? = null
+    private val sessions = SessionManager(
+        openCapture = { id -> CallCapture(id, directory).also { it.start() } },
+        openAnswer = { request -> CallAnswerer(request, directory).also { it.start() } },
+        routeProblem = GreetingPlayer::routeProblem,
+    )
 
     @Volatile private var lastHeartbeat = System.currentTimeMillis()
 
@@ -72,17 +78,25 @@ internal class ControlServer(private val token: ByteArray, private val build: St
         when (command) {
             Protocol.START -> {
                 val id = input.readUTF()
-                val error = start(id)
+                val error = sessions.start(id)
                 output.writeBoolean(error == null)
                 output.writeUTF(error.orEmpty())
             }
 
-            Protocol.STOP -> stop().writeTo(output)
+            Protocol.STOP -> sessions.stop().writeTo(output)
 
-            Protocol.STATUS -> synchronized(this) {
-                val current = capture
-                DaemonStatus(current?.id, current?.elapsedMillis ?: 0, current?.peakLevel ?: 0).writeTo(output)
+            Protocol.ANSWER -> {
+                val error = runCatching { sessions.answer(AnswerRequest.readFrom(input)) }.getOrElse {
+                    it.message
+                        ?: it.toString()
+                }
+                output.writeBoolean(error == null)
+                output.writeUTF(error.orEmpty())
             }
+
+            Protocol.ANSWER_STATUS -> sessions.answerStatus().writeTo(output)
+
+            Protocol.STATUS -> sessions.status().writeTo(output)
 
             Protocol.FETCH -> fetch(input.readUTF(), output)
 
@@ -103,37 +117,12 @@ internal class ControlServer(private val token: ByteArray, private val build: St
             Protocol.WIRELESS_DEBUGGING_OFF -> output.writeBoolean(wirelessDebuggingOff())
 
             Protocol.QUIT -> {
-                stop()
+                sessions.stop()
                 output.writeBoolean(true)
                 output.flush()
                 onQuit()
             }
         }
-    }
-
-    @Synchronized
-    private fun start(id: String): String? {
-        if (!Protocol.isValidId(id)) return "Bad recording id"
-        if (capture != null) return "Already recording ${capture?.id}"
-        return runCatching {
-            CallCapture(id, directory).also { it.start() }
-        }.fold(
-            onSuccess = {
-                capture = it
-                null
-            },
-            onFailure = {
-                DaemonLog.error("Could not start $id", it)
-                it.message ?: it.toString()
-            },
-        )
-    }
-
-    @Synchronized
-    private fun stop(): StopResult {
-        val current = capture ?: return StopResult(false, "", 0, 0, 0, "Not recording")
-        capture = null
-        return current.stop()
     }
 
     private fun fetch(id: String, output: DataOutputStream) {
@@ -167,9 +156,9 @@ internal class ControlServer(private val token: ByteArray, private val build: St
         while (true) {
             Thread.sleep(HEARTBEAT_CHECK_MILLIS)
             val silentFor = System.currentTimeMillis() - lastHeartbeat
-            if (silentFor > HEARTBEAT_TIMEOUT_MILLIS && capture != null) {
+            if (silentFor > HEARTBEAT_TIMEOUT_MILLIS && sessions.isBusy) {
                 DaemonLog.warn("No word from the app for ${silentFor}ms; closing the recording")
-                stop()
+                sessions.stop()
             }
         }
     }

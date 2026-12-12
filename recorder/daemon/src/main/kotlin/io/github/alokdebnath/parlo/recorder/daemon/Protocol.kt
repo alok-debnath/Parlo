@@ -21,7 +21,7 @@ import javax.crypto.spec.SecretKeySpec
  * Numbers are big-endian; strings are `DataOutputStream.writeUTF` strings.
  */
 object Protocol {
-    const val VERSION = 1
+    const val VERSION = 2
     const val PORT = 28_543
 
     /** IPv4 loopback, named explicitly: `getLoopbackAddress()` may pick `::1`. */
@@ -48,11 +48,35 @@ object Protocol {
     /** Finished files not yet fetched. Reply: count, then each id. */
     const val LIST: Byte = 'L'.code.toByte()
 
+    /**
+     * Take a message: play a greeting into the call, a beep, then record the caller (downlink
+     * only) until a limit or silence ends it. Args: recording id, max length ms, silence ms,
+     * uplink route ([ROUTE_AUTO] and friends), greeting length, greeting bytes (a PCM WAV file;
+     * length 0 means beep only). Reply: ok, message. The call must already be answered.
+     * Finish it with [STOP], which also ends it early.
+     */
+    const val ANSWER: Byte = 'V'.code.toByte()
+
+    /** Progress of the latest [ANSWER], kept until the next one. Reply: an [AnswerStatus]. */
+    const val ANSWER_STATUS: Byte = 'U'.code.toByte()
+
     /** Switch wireless debugging off; the daemon keeps running while USB debugging is on. */
     const val WIRELESS_DEBUGGING_OFF: Byte = 'W'.code.toByte()
 
     /** Stop recording and exit. Reply: ok. */
     const val QUIT: Byte = 'Q'.code.toByte()
+
+    /** Greeting routes: how the greeting is put into the call's uplink. */
+    const val ROUTE_AUTO: Byte = 0
+
+    /** A media track aimed at the telephony output: "in-call music". */
+    const val ROUTE_IN_CALL_MUSIC: Byte = 1
+
+    /** The call-screening system API's uplink injection track. */
+    const val ROUTE_CALL_SCREENING: Byte = 2
+
+    /** Largest greeting the daemon accepts, in bytes. */
+    const val MAX_GREETING_BYTES = 8 * 1024 * 1024
 
     const val NONCE_SIZE = 16
     const val MAC_SIZE = 32
@@ -151,5 +175,113 @@ data class DaemonStatus(val recordingId: String?, val elapsedMillis: Long, val p
             elapsedMillis = input.readLong(),
             peakLevel = input.readInt(),
         )
+    }
+}
+
+/** Where an [Protocol.ANSWER] session is. */
+enum class AnswerPhase(val code: Byte) {
+    Idle(0),
+    Greeting(1),
+    Recording(2),
+
+    /** A limit or silence ended the message; the file is finished by [Protocol.STOP]. */
+    Done(3),
+
+    /** The session was stopped and its file finished. */
+    Stopped(4),
+    ;
+
+    companion object {
+        fun fromCode(code: Byte): AnswerPhase = entries.firstOrNull { it.code == code } ?: Idle
+    }
+}
+
+/** Why recording a message ended by itself. */
+enum class EndReason(val code: Byte) {
+    None(0),
+    MaxLength(1),
+
+    /** The caller spoke, then went quiet. */
+    Silence(2),
+
+    /** The caller never said anything. */
+    NoSpeech(3),
+
+    /** The call audio stopped arriving: the caller hung up. */
+    CallEnded(4),
+    ;
+
+    companion object {
+        fun fromCode(code: Byte): EndReason = entries.firstOrNull { it.code == code } ?: None
+    }
+}
+
+/** The result of [Protocol.ANSWER_STATUS]. */
+data class AnswerStatus(
+    val id: String,
+    val phase: AnswerPhase,
+    /** Time spent recording the caller, not counting the greeting. */
+    val recordedMillis: Long,
+    /** How much of the recording was louder than background noise. */
+    val speechMillis: Long,
+    val peakLevel: Int,
+    val endReason: EndReason,
+    /** Set when the greeting could not be played or the capture could not open. */
+    val problem: String,
+) {
+    fun writeTo(out: DataOutputStream) {
+        out.writeUTF(id)
+        out.writeByte(phase.code.toInt())
+        out.writeLong(recordedMillis)
+        out.writeLong(speechMillis)
+        out.writeInt(peakLevel)
+        out.writeByte(endReason.code.toInt())
+        out.writeUTF(problem)
+    }
+
+    companion object {
+        val IDLE = AnswerStatus("", AnswerPhase.Idle, 0, 0, 0, EndReason.None, "")
+
+        fun readFrom(input: DataInputStream) = AnswerStatus(
+            id = input.readUTF(),
+            phase = AnswerPhase.fromCode(input.readByte()),
+            recordedMillis = input.readLong(),
+            speechMillis = input.readLong(),
+            peakLevel = input.readInt(),
+            endReason = EndReason.fromCode(input.readByte()),
+            problem = input.readUTF(),
+        )
+    }
+}
+
+/** What the app asks of [Protocol.ANSWER]. */
+class AnswerRequest(
+    val id: String,
+    val maxMillis: Int,
+    val silenceMillis: Int,
+    val route: Byte,
+    /** A PCM WAV file, or empty for the beep alone. */
+    val greeting: ByteArray,
+) {
+    fun writeTo(out: DataOutputStream) {
+        out.writeUTF(id)
+        out.writeInt(maxMillis)
+        out.writeInt(silenceMillis)
+        out.writeByte(route.toInt())
+        out.writeInt(greeting.size)
+        out.write(greeting)
+    }
+
+    companion object {
+        /** Reads a request; throws if the greeting size is out of bounds. */
+        fun readFrom(input: DataInputStream): AnswerRequest {
+            val id = input.readUTF()
+            val max = input.readInt()
+            val silence = input.readInt()
+            val route = input.readByte()
+            val size = input.readInt()
+            require(size in 0..Protocol.MAX_GREETING_BYTES) { "Greeting too large" }
+            return AnswerRequest(id, max, silence, route, ByteArray(size).also(input::readFully))
+        }
     }
 }
