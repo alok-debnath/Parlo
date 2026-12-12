@@ -9,16 +9,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
+import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.navigation.ParloApp
+import io.github.alokdebnath.parlo.navigation.StartDestination
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    /** A number handed to Parlo by a `tel:` link or a DIAL intent, waiting to open on the keypad. */
-    private val pendingDialNumber = mutableStateOf<String?>(null)
+    @Inject lateinit var settingsRepository: SettingsRepository
+
+    /** Where an incoming intent asked the app to go, waiting to be applied by the UI. */
+    private val pendingDestination = mutableStateOf<StartDestination?>(null)
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -30,10 +38,11 @@ class MainActivity : ComponentActivity() {
             askForNotifications()
         }
         setContent {
-            ParloTheme {
+            val appearance by settingsRepository.appearance.collectAsState(AppearanceSettings())
+            ParloTheme(style = appearance.themeStyle, darkMode = appearance.darkMode) {
                 ParloApp(
-                    pendingDialNumber = pendingDialNumber.value,
-                    onDialNumberConsumed = { pendingDialNumber.value = null },
+                    pendingDestination = pendingDestination.value,
+                    onDestinationConsumed = { pendingDestination.value = null },
                 )
             }
         }
@@ -53,8 +62,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent) {
-        if (intent.action == Intent.ACTION_DIAL || intent.action == Intent.ACTION_VIEW) {
-            pendingDialNumber.value = intent.data?.schemeSpecificPart.orEmpty()
+        pendingDestination.value = when (intent.action) {
+            Intent.ACTION_DIAL, Intent.ACTION_VIEW -> StartDestination.Keypad(intent.data?.schemeSpecificPart.orEmpty())
+            ACTION_SHOW_RECENTS -> StartDestination.Recents
+            else -> null
         }
+    }
+
+    companion object {
+        const val ACTION_SHOW_RECENTS = "io.github.alokdebnath.parlo.action.SHOW_RECENTS"
     }
 }

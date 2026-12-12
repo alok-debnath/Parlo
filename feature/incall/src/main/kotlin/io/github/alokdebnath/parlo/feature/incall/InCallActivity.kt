@@ -3,33 +3,73 @@ package io.github.alokdebnath.parlo.feature.incall
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.telecom.TelecomManager
+import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.produceState
+import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
-import io.github.alokdebnath.parlo.core.telecom.CallRegistry
+import io.github.alokdebnath.parlo.core.model.AppearanceSettings
+import io.github.alokdebnath.parlo.core.model.AudioRoute
+import io.github.alokdebnath.parlo.core.model.CallSettings
+import io.github.alokdebnath.parlo.core.model.CallState
+import io.github.alokdebnath.parlo.core.telecom.CallController
 import javax.inject.Inject
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-/** Full-screen call UI. Shown over the lock screen and closed when the last call ends. */
+/**
+ * Full-screen call UI. Shows over the lock screen, keeps the screen on, turns it off near the
+ * ear, and handles the volume keys while a call rings.
+ */
 @AndroidEntryPoint
 class InCallActivity : ComponentActivity() {
-    @Inject lateinit var callRegistry: CallRegistry
+    @Inject lateinit var callController: CallController
+
+    @Inject lateinit var settingsRepository: SettingsRepository
+
+    private val viewModel: InCallViewModel by viewModels()
+    private var callSettings = CallSettings()
+    private var appearance = AppearanceSettings()
+    private val proximity by lazy { ProximityLock(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         answerIfAsked(intent)
+
         setContent {
-            ParloTheme { InCallScreen() }
+            val look = produceState(appearance) {
+                settingsRepository.appearance.collect { value = it }
+            }.value
+            ParloTheme(style = look.themeStyle, darkMode = look.darkMode) {
+                InCallScreen(onFinished = ::finishAndRemoveTask, viewModel = viewModel)
+            }
         }
+
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                callRegistry.calls.collect { if (it.isEmpty()) finish() }
+                launch { settingsRepository.callSettings.collect { callSettings = it } }
+                launch { viewModel.addCallRequests.collect { openKeypadForNewCall() } }
+                launch {
+                    combine(callController.state, settingsRepository.callSettings) { calls, settings ->
+                        val call = calls.foreground
+                        settings.proximityScreenOff &&
+                            call != null &&
+                            (call.state == CallState.Active || call.state == CallState.Dialing) &&
+                            calls.audio.route == AudioRoute.Earpiece
+                    }.collect(proximity::hold)
+                }
             }
         }
     }
@@ -39,9 +79,36 @@ class InCallActivity : ComponentActivity() {
         answerIfAsked(intent)
     }
 
+    override fun onStop() {
+        super.onStop()
+        proximity.hold(false)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val ringing = callController.state.value.incoming
+        if (ringing != null && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && callSettings.volumeUpAnswers) {
+                callController.answer(ringing.id)
+            } else {
+                silenceRinger()
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    @Suppress("MissingPermission") // The default dialer may silence the ringer.
+    private fun silenceRinger() {
+        runCatching { getSystemService<TelecomManager>()?.silenceRinger() }
+    }
+
+    private fun openKeypadForNewCall() {
+        startActivity(Intent(Intent.ACTION_DIAL).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     /** The notification's Answer button opens this screen with the call to answer. */
     private fun answerIfAsked(intent: Intent) {
-        intent.getStringExtra(EXTRA_ANSWER_CALL_ID)?.let(callRegistry::answer)
+        intent.getStringExtra(EXTRA_ANSWER_CALL_ID)?.let(callController::answer)
         intent.removeExtra(EXTRA_ANSWER_CALL_ID)
     }
 

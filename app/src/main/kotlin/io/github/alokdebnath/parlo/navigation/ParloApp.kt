@@ -28,15 +28,23 @@ import io.github.alokdebnath.parlo.feature.recordings.RecordingsScreen
 import io.github.alokdebnath.parlo.feature.settings.SettingsKey
 import io.github.alokdebnath.parlo.feature.settings.SettingsScreen
 
+/** Where an intent asked the app to open. */
+sealed interface StartDestination {
+    data class Keypad(val number: String) : StartDestination
+    data object Recents : StartDestination
+}
+
 @Composable
-fun ParloApp(pendingDialNumber: String?, onDialNumberConsumed: () -> Unit) {
+fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () -> Unit) {
     val backStack = rememberNavBackStack(RecentsKey)
 
-    LaunchedEffect(pendingDialNumber) {
-        if (pendingDialNumber != null) {
-            backStack.showTopLevel(DialerKey(pendingDialNumber))
-            onDialNumberConsumed()
+    LaunchedEffect(pendingDestination) {
+        when (pendingDestination) {
+            is StartDestination.Keypad -> backStack.showTopLevel(DialerKey(pendingDestination.number))
+            StartDestination.Recents -> backStack.showTopLevel(RecentsKey)
+            null -> return@LaunchedEffect
         }
+        onDestinationConsumed()
     }
 
     Scaffold(

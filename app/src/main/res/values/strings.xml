@@ -14,4 +14,13 @@
     <string name="notification_on_hold">On hold</string>
     <string name="notification_hang_up">Hang up</string>
     <string name="notification_unknown_number">Unknown number</string>
+    <string name="notification_channel_missed">Missed calls</string>
+    <string name="notification_conference">Conference call</string>
+    <string name="notification_missed_call">Missed call</string>
+    <string name="notification_call_back">Call back</string>
+    <string name="notification_message">Message</string>
+    <plurals name="notification_missed_calls">
+        <item quantity="one">%d missed call</item>
+        <item quantity="other">%d missed calls</item>
+    </plurals>
 </resources>

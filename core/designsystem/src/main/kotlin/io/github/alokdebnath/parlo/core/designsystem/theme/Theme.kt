@@ -9,18 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
-
-/** Which palette Parlo uses. */
-enum class ThemeStyle {
-    /** Monochrome with a red accent. */
-    Classic,
-
-    /** Colours taken from the wallpaper (Android 12+); falls back to Classic below that. */
-    Adaptive,
-}
-
-/** Light, dark, or following the system. */
-enum class DarkMode { System, Light, Dark }
+import io.github.alokdebnath.parlo.core.model.DarkMode
+import io.github.alokdebnath.parlo.core.model.ThemeStyle
 
 /**
  * Parlo's theme: Geist for text, and either the monochrome Classic palette or wallpaper colours.

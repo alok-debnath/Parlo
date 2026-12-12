@@ -1,0 +1,101 @@
+package io.github.alokdebnath.parlo.core.data.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.model.AppearanceSettings
+import io.github.alokdebnath.parlo.core.model.CallSettings
+import io.github.alokdebnath.parlo.core.model.DarkMode
+import io.github.alokdebnath.parlo.core.model.ThemeStyle
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/** The user's settings, stored with DataStore. */
+interface SettingsRepository {
+    val callSettings: Flow<CallSettings>
+    val appearance: Flow<AppearanceSettings>
+
+    suspend fun updateCallSettings(transform: (CallSettings) -> CallSettings)
+    suspend fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings)
+}
+
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+@Singleton
+internal class DataStoreSettingsRepository @Inject constructor(@ApplicationContext context: Context) :
+    SettingsRepository {
+    private val store = context.settingsStore
+
+    override val callSettings: Flow<CallSettings> = store.data.map { it.toCallSettings() }
+
+    override val appearance: Flow<AppearanceSettings> = store.data.map { it.toAppearance() }
+
+    override suspend fun updateCallSettings(transform: (CallSettings) -> CallSettings) {
+        store.edit { prefs ->
+            val next = transform(prefs.toCallSettings())
+            prefs[Keys.quickDecline] = next.quickDeclineMessages.joinToString(MESSAGE_SEPARATOR)
+            prefs[Keys.volumeUpAnswers] = next.volumeUpAnswers
+            prefs[Keys.autoAnswer] = next.autoAnswerOnHeadset
+            prefs[Keys.autoAnswerDelay] = next.autoAnswerDelaySeconds
+            prefs[Keys.vibrateOnAnswer] = next.vibrateOnAnswer
+            prefs[Keys.vibrateOnEnd] = next.vibrateOnEnd
+            prefs[Keys.endTone] = next.endTone
+            prefs[Keys.proximity] = next.proximityScreenOff
+        }
+    }
+
+    override suspend fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings) {
+        store.edit { prefs ->
+            val next = transform(prefs.toAppearance())
+            prefs[Keys.themeStyle] = next.themeStyle.name
+            prefs[Keys.darkMode] = next.darkMode.name
+        }
+    }
+
+    private fun Preferences.toCallSettings(): CallSettings {
+        val defaults = CallSettings()
+        return CallSettings(
+            quickDeclineMessages = this[Keys.quickDecline]?.split(MESSAGE_SEPARATOR)?.filter { it.isNotBlank() }
+                ?: defaults.quickDeclineMessages,
+            volumeUpAnswers = this[Keys.volumeUpAnswers] ?: defaults.volumeUpAnswers,
+            autoAnswerOnHeadset = this[Keys.autoAnswer] ?: defaults.autoAnswerOnHeadset,
+            autoAnswerDelaySeconds = this[Keys.autoAnswerDelay] ?: defaults.autoAnswerDelaySeconds,
+            vibrateOnAnswer = this[Keys.vibrateOnAnswer] ?: defaults.vibrateOnAnswer,
+            vibrateOnEnd = this[Keys.vibrateOnEnd] ?: defaults.vibrateOnEnd,
+            endTone = this[Keys.endTone] ?: defaults.endTone,
+            proximityScreenOff = this[Keys.proximity] ?: defaults.proximityScreenOff,
+        )
+    }
+
+    private fun Preferences.toAppearance() = AppearanceSettings(
+        themeStyle =
+            this[Keys.themeStyle]?.let { runCatching { ThemeStyle.valueOf(it) }.getOrNull() } ?: ThemeStyle.Classic,
+        darkMode = this[Keys.darkMode]?.let { runCatching { DarkMode.valueOf(it) }.getOrNull() } ?: DarkMode.System,
+    )
+
+    private object Keys {
+        val quickDecline = stringPreferencesKey("quick_decline_messages")
+        val volumeUpAnswers = booleanPreferencesKey("volume_up_answers")
+        val autoAnswer = booleanPreferencesKey("auto_answer_on_headset")
+        val autoAnswerDelay = intPreferencesKey("auto_answer_delay_seconds")
+        val vibrateOnAnswer = booleanPreferencesKey("vibrate_on_answer")
+        val vibrateOnEnd = booleanPreferencesKey("vibrate_on_end")
+        val endTone = booleanPreferencesKey("end_tone")
+        val proximity = booleanPreferencesKey("proximity_screen_off")
+        val themeStyle = stringPreferencesKey("theme_style")
+        val darkMode = stringPreferencesKey("dark_mode")
+    }
+
+    private companion object {
+        /** Unit separator: cannot appear in a typed message. */
+        const val MESSAGE_SEPARATOR = "\u001F"
+    }
+}

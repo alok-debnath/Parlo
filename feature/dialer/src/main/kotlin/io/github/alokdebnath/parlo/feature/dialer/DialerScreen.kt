@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
-import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -54,22 +53,29 @@ private val KEYS = listOf(
 
 @SuppressLint("MissingPermission") // Checked just before the call is placed.
 @Composable
-fun DialerScreen(initialNumber: String, modifier: Modifier = Modifier) {
+fun DialerScreen(
+    initialNumber: String,
+    modifier: Modifier = Modifier,
+    viewModel: DialerViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
+) {
     val context = LocalContext.current
     var number by rememberSaveable { mutableStateOf(initialNumber) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && number.isNotBlank()) CallPlacer.placeCall(context, number)
+        if (granted && number.isNotBlank()) viewModel.call(number)
     }
 
     Keypad(
         number = number,
-        onKey = { number += it },
+        onKey = {
+            number += it
+            if (viewModel.handleSecretCode(number)) number = ""
+        },
         onDelete = { number = number.dropLast(1) },
         onCall = {
             if (number.isBlank()) return@Keypad
             val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
                 PackageManager.PERMISSION_GRANTED
-            if (granted) CallPlacer.placeCall(context, number) else permission.launch(Manifest.permission.CALL_PHONE)
+            if (granted) viewModel.call(number) else permission.launch(Manifest.permission.CALL_PHONE)
         },
         modifier = modifier,
     )

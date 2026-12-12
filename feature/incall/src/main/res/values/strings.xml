@@ -1,13 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="feature_incall_answer">Answer</string>
-    <string name="feature_incall_decline">Decline</string>
-    <string name="feature_incall_hang_up">Hang up</string>
+    <!-- Caller -->
     <string name="feature_incall_unknown_number">Unknown number</string>
+    <string name="feature_incall_private_number">Private number</string>
+    <string name="feature_incall_payphone">Payphone</string>
+    <string name="feature_incall_conference">Conference call</string>
+    <string name="feature_incall_conference_count">%1$d people</string>
+
+    <!-- States -->
     <string name="feature_incall_state_ringing">Incoming call</string>
     <string name="feature_incall_state_dialing">Calling…</string>
     <string name="feature_incall_state_connecting">Connecting…</string>
-    <string name="feature_incall_state_active">On call</string>
     <string name="feature_incall_state_holding">On hold</string>
     <string name="feature_incall_state_ended">Call ended</string>
+    <string name="feature_incall_state_busy">Busy</string>
+    <string name="feature_incall_state_failed">Call failed</string>
+    <string name="feature_incall_state_selecting_account">Choose a SIM</string>
+    <string name="feature_incall_emergency">Emergency call</string>
+
+    <!-- Incoming -->
+    <string name="feature_incall_answer">Answer</string>
+    <string name="feature_incall_decline">Decline</string>
+    <string name="feature_incall_swipe_hint">Swipe to answer or decline</string>
+    <string name="feature_incall_decline_with_message">Decline with message</string>
+    <string name="feature_incall_write_message">Write a message</string>
+    <string name="feature_incall_send">Send</string>
+
+    <!-- Call waiting -->
+    <string name="feature_incall_waiting_title">Incoming call</string>
+    <string name="feature_incall_hold_and_answer">Hold and answer</string>
+    <string name="feature_incall_end_and_answer">End and answer</string>
+
+    <!-- Controls -->
+    <string name="feature_incall_hang_up">End call</string>
+    <string name="feature_incall_mute">Mute</string>
+    <string name="feature_incall_speaker">Speaker</string>
+    <string name="feature_incall_keypad">Keypad</string>
+    <string name="feature_incall_hide_keypad">Hide keypad</string>
+    <string name="feature_incall_hold">Hold</string>
+    <string name="feature_incall_resume">Resume</string>
+    <string name="feature_incall_add_call">Add call</string>
+    <string name="feature_incall_merge">Merge</string>
+    <string name="feature_incall_swap">Swap</string>
+    <string name="feature_incall_manage">Manage</string>
+    <string name="feature_incall_audio">Audio</string>
+    <string name="feature_incall_on">On</string>
+    <string name="feature_incall_off">Off</string>
+    <string name="feature_incall_on_hold_banner">On hold</string>
+
+    <!-- Audio routes -->
+    <string name="feature_incall_audio_title">Play call audio on</string>
+    <string name="feature_incall_route_earpiece">Phone</string>
+    <string name="feature_incall_route_speaker">Speaker</string>
+    <string name="feature_incall_route_wired">Wired headset</string>
+    <string name="feature_incall_route_bluetooth">Bluetooth</string>
+    <string name="feature_incall_route_streaming">Streaming</string>
+
+    <!-- Conference -->
+    <string name="feature_incall_conference_title">People in this call</string>
+    <string name="feature_incall_private">Private</string>
+    <string name="feature_incall_remove">Remove</string>
+
+    <!-- Accounts -->
+    <string name="feature_incall_choose_sim">Call with</string>
+    <string name="feature_incall_remember_sim">Remember this choice</string>
+    <string name="feature_incall_sim_slot">SIM %1$d</string>
+
+    <!-- Post-dial -->
+    <string name="feature_incall_post_dial_title">Send these tones?</string>
+    <string name="feature_incall_post_dial_yes">Send</string>
+    <string name="feature_incall_post_dial_no">Don\'t send</string>
 </resources>

@@ -10,8 +10,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.R
+import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.OngoingCall
+import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.feature.incall.InCallActivity
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,53 +26,67 @@ import javax.inject.Singleton
  * `IN_CALL_SERVICE_RINGING`), so the incoming channel is silent.
  */
 @Singleton
-class CallNotifier @Inject constructor(@ApplicationContext private val context: Context) {
+class CallNotifier @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val callerInfo: CallerInfoRepository,
+) {
     private val manager = NotificationManagerCompat.from(context)
 
     init {
-        createChannels()
+        createChannels(context)
     }
 
     /** Shows the notification for the most relevant call, or removes it when there is none. */
-    fun update(calls: List<OngoingCall>) {
-        val call = calls.firstOrNull { it.state == CallState.Ringing } ?: calls.lastOrNull()
-        if (call == null || call.state == CallState.Disconnected) {
+    suspend fun update(calls: CallsState) {
+        val call = calls.incoming ?: calls.foreground ?: calls.held
+        if (call == null) {
             manager.cancel(NOTIFICATION_ID)
             return
         }
-        if (!canPost()) return
-        val notification = if (call.state == CallState.Ringing) incoming(call) else ongoing(call)
-        @Suppress("MissingPermission") // canPost() covers the permission.
+        if (!manager.areNotificationsEnabled()) return
+        val name = displayName(call)
+        val notification = if (call.state == CallState.Ringing) incoming(call, name) else ongoing(call, name)
+        @Suppress("MissingPermission") // areNotificationsEnabled() covers the permission.
         manager.notify(NOTIFICATION_ID, notification)
     }
 
-    private fun incoming(call: OngoingCall) = NotificationCompat.Builder(context, CHANNEL_INCOMING)
+    fun cancel() = manager.cancel(NOTIFICATION_ID)
+
+    private suspend fun displayName(call: OngoingCall): String = when {
+        call.isConference -> context.getString(R.string.notification_conference)
+
+        else -> callerInfo.lookup(call.number).name
+            ?: call.number.ifEmpty { context.getString(R.string.notification_unknown_number) }
+    }
+
+    private fun incoming(call: OngoingCall, name: String) = NotificationCompat.Builder(context, CHANNEL_INCOMING)
         .setSmallIcon(R.drawable.ic_notification_call)
-        .setContentTitle(call.displayName())
+        .setContentTitle(name)
         .setContentText(context.getString(R.string.notification_incoming_call))
         .setCategory(NotificationCompat.CATEGORY_CALL)
         .setPriority(NotificationCompat.PRIORITY_MAX)
         .setOngoing(true)
-        .setFullScreenIntent(openCallScreen(answer = false, requestCode = 1), true)
-        .setContentIntent(openCallScreen(answer = false, requestCode = 1))
+        .setFullScreenIntent(openCallScreen(requestCode = 1), true)
+        .setContentIntent(openCallScreen(requestCode = 1))
         .setStyle(
             NotificationCompat.CallStyle.forIncomingCall(
-                person(call),
+                Person.Builder().setName(name).setImportant(true).build(),
                 action(CallActionReceiver.ACTION_DECLINE, call, requestCode = 2),
-                openCallScreen(answer = true, requestCode = 3, callId = call.id),
+                openCallScreen(requestCode = 3, answerCallId = call.id),
             ),
         )
         .build()
 
-    private fun ongoing(call: OngoingCall) = NotificationCompat.Builder(context, CHANNEL_ONGOING)
+    private fun ongoing(call: OngoingCall, name: String) = NotificationCompat.Builder(context, CHANNEL_ONGOING)
         .setSmallIcon(R.drawable.ic_notification_call)
-        .setContentTitle(call.displayName())
+        .setContentTitle(name)
         .setContentText(context.getString(call.state.notificationText()))
         .setCategory(NotificationCompat.CATEGORY_CALL)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setUsesChronometer(call.state == CallState.Active)
-        .setContentIntent(openCallScreen(answer = false, requestCode = 1))
+        .apply { call.connectedAtMillis?.let(::setWhen) }
+        .setContentIntent(openCallScreen(requestCode = 1))
         .addAction(
             R.drawable.ic_notification_call_end,
             context.getString(R.string.notification_hang_up),
@@ -78,11 +94,11 @@ class CallNotifier @Inject constructor(@ApplicationContext private val context: 
         )
         .build()
 
-    private fun openCallScreen(answer: Boolean, requestCode: Int, callId: String? = null): PendingIntent =
+    private fun openCallScreen(requestCode: Int, answerCallId: String? = null): PendingIntent =
         PendingIntent.getActivity(
             context,
             requestCode,
-            InCallActivity.intent(context, answerCallId = if (answer) callId else null),
+            InCallActivity.intent(context, answerCallId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -95,48 +111,43 @@ class CallNotifier @Inject constructor(@ApplicationContext private val context: 
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun person(call: OngoingCall) = Person.Builder()
-        .setName(call.displayName())
-        .setImportant(true)
-        .build()
-
-    private fun OngoingCall.displayName(): String =
-        number.ifEmpty { context.getString(R.string.notification_unknown_number) }
-
-    /** False when the user turned notifications off, or denied the permission on Android 13+. */
-    private fun canPost(): Boolean = manager.areNotificationsEnabled()
-
-    private fun createChannels() {
-        val incoming = NotificationChannel(
-            CHANNEL_INCOMING,
-            context.getString(R.string.notification_channel_incoming),
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            // Telecom already rings and vibrates.
-            setSound(null, null)
-            enableVibration(false)
-        }
-        val ongoing = NotificationChannel(
-            CHANNEL_ONGOING,
-            context.getString(R.string.notification_channel_ongoing),
-            NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply {
-            setSound(null, null)
-            enableVibration(false)
-        }
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannels(listOf(incoming, ongoing))
-    }
-
     private fun CallState.notificationText(): Int = when (this) {
-        CallState.Dialing, CallState.Connecting -> R.string.notification_dialing
+        CallState.Dialing, CallState.Connecting, CallState.SelectingAccount -> R.string.notification_dialing
         CallState.Holding -> R.string.notification_on_hold
         else -> R.string.notification_ongoing_call
     }
 
-    private companion object {
-        const val NOTIFICATION_ID = 1
-        const val CHANNEL_INCOMING = "incoming_calls"
-        const val CHANNEL_ONGOING = "ongoing_calls"
+    companion object {
+        private const val NOTIFICATION_ID = 1
+        private const val CHANNEL_INCOMING = "incoming_calls"
+        private const val CHANNEL_ONGOING = "ongoing_calls"
+        const val CHANNEL_MISSED = "missed_calls"
+
+        fun createChannels(context: Context) {
+            val incoming = NotificationChannel(
+                CHANNEL_INCOMING,
+                context.getString(R.string.notification_channel_incoming),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                // Telecom already rings and vibrates.
+                setSound(null, null)
+                enableVibration(false)
+            }
+            val ongoing = NotificationChannel(
+                CHANNEL_ONGOING,
+                context.getString(R.string.notification_channel_ongoing),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }
+            val missed = NotificationChannel(
+                CHANNEL_MISSED,
+                context.getString(R.string.notification_channel_missed),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            )
+            context.getSystemService(NotificationManager::class.java)
+                .createNotificationChannels(listOf(incoming, ongoing, missed))
+        }
     }
 }

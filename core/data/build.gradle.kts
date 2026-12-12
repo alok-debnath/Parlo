@@ -6,5 +6,7 @@ plugins {
 dependencies {
     api(projects.core.model)
     implementation(projects.core.database)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
 }
