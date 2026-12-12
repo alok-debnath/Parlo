@@ -11,6 +11,7 @@ import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
+import io.github.alokdebnath.parlo.core.recorder.CallRecorder
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.core.telecom.PhoneAccounts
@@ -30,6 +31,8 @@ data class InCallUiState(
     val accounts: List<PhoneAccount> = emptyList(),
     /** The last call seen, kept to show "Call ended" after Telecom drops it. */
     val lastCall: OngoingCall? = null,
+    /** The call being recorded, if any. */
+    val recordingCallId: String? = null,
 ) {
     fun caller(call: OngoingCall): CallerInfo = callers[call.number] ?: CallerInfo.unknown(call.number)
 }
@@ -40,6 +43,7 @@ class InCallViewModel @Inject constructor(
     private val callerInfo: CallerInfoRepository,
     settings: SettingsRepository,
     private val phoneAccounts: PhoneAccounts,
+    private val callRecorder: CallRecorder,
 ) : ViewModel() {
     private val callers = MutableStateFlow<Map<String, CallerInfo>>(emptyMap())
     private val lastCall = MutableStateFlow<OngoingCall?>(null)
@@ -49,10 +53,10 @@ class InCallViewModel @Inject constructor(
         controller.state,
         callers,
         settings.callSettings,
-        accounts,
+        combine(accounts, callRecorder.active, ::Pair),
         lastCall,
-    ) { calls, callers, settings, accounts, last ->
-        InCallUiState(calls, callers, settings, accounts, last)
+    ) { calls, callers, settings, (accounts, recording), last ->
+        InCallUiState(calls, callers, settings, accounts, last, recording?.callId)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InCallUiState())
 
     init {
@@ -120,4 +124,6 @@ class InCallViewModel @Inject constructor(
 
     fun selectAccount(call: OngoingCall, account: PhoneAccount, remember: Boolean) =
         controller.selectAccount(call.id, account.id, remember)
+
+    fun toggleRecording(call: OngoingCall) = callRecorder.toggle(call.id)
 }

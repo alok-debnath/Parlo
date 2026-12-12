@@ -1,0 +1,15 @@
+plugins {
+    alias(libs.plugins.parlo.android.library)
+    alias(libs.plugins.parlo.hilt)
+}
+
+dependencies {
+    api(projects.core.model)
+    implementation(projects.core.adb)
+    implementation(projects.core.data)
+    implementation(projects.core.telecom)
+    // The daemon's protocol; the daemon itself runs from the same APK.
+    implementation(projects.recorder.daemon)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.kotlinx.coroutines.android)
+}

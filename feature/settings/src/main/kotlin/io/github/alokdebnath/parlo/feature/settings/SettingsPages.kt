@@ -64,6 +64,7 @@ fun SettingsPageScreen(
 ) {
     when (page) {
         SettingsPage.BlockNumbers -> BlockNumbersPage(navigator, viewModel)
+        SettingsPage.Recording -> RecordingSettingsPage(navigator)
         SettingsPage.CallDisplay -> CallDisplayPage(navigator, viewModel)
         SettingsPage.CallAlerts -> CallAlertsPage(navigator, viewModel)
         SettingsPage.Answering -> AnsweringPage(navigator, viewModel)
@@ -76,7 +77,7 @@ fun SettingsPageScreen(
 }
 
 @Composable
-private fun Page(
+internal fun Page(
     title: Int,
     navigator: SettingsNavigator,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,

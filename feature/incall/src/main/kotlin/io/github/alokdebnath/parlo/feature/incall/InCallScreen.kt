@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.AddIcCall
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -352,6 +353,17 @@ private fun ControlsPanel(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             ControlRow {
+                val recording = state.recordingCallId == call.id
+                RoundAction(
+                    icon = Icons.Filled.FiberManualRecord,
+                    label = stringResource(
+                        if (recording) R.string.feature_incall_recording else R.string.feature_incall_record,
+                    ),
+                    onClick = { viewModel.toggleRecording(call) },
+                    checked = recording,
+                    contentColor = if (recording) ParloRed else null,
+                    stateDescription = if (recording) on else off,
+                )
                 when {
                     canMerge -> RoundAction(
                         Icons.AutoMirrored.Filled.CallMerge,
@@ -395,22 +407,30 @@ private fun ControlsPanel(
                         enabled = canHold,
                     )
                 }
-                RoundAction(
-                    icon = Icons.Filled.Bluetooth,
-                    label = audio.bluetoothLabel() ?: stringResource(R.string.feature_incall_route_bluetooth),
-                    onClick = onShowAudio,
-                    checked = audio.route is AudioRoute.Bluetooth,
-                    enabled = audio.hasBluetooth,
-                )
             }
             ControlRow {
-                RoundAction(
-                    icon = Icons.AutoMirrored.Filled.VolumeUp,
-                    label = stringResource(R.string.feature_incall_speaker),
-                    onClick = viewModel::toggleSpeaker,
-                    checked = audio.route == AudioRoute.Speaker,
-                    stateDescription = if (audio.route == AudioRoute.Speaker) on else off,
-                )
+                // With Bluetooth around there are more than two places for the sound, so the
+                // button opens the audio picker, as on iOS.
+                if (audio.hasBluetooth) {
+                    RoundAction(
+                        icon = if (audio.route is AudioRoute.Bluetooth) {
+                            Icons.Filled.Bluetooth
+                        } else {
+                            Icons.AutoMirrored.Filled.VolumeUp
+                        },
+                        label = audio.bluetoothLabel() ?: stringResource(R.string.feature_incall_audio),
+                        onClick = onShowAudio,
+                        checked = audio.route != AudioRoute.Earpiece,
+                    )
+                } else {
+                    RoundAction(
+                        icon = Icons.AutoMirrored.Filled.VolumeUp,
+                        label = stringResource(R.string.feature_incall_speaker),
+                        onClick = viewModel::toggleSpeaker,
+                        checked = audio.route == AudioRoute.Speaker,
+                        stateDescription = if (audio.route == AudioRoute.Speaker) on else off,
+                    )
+                }
                 RoundAction(
                     icon = if (audio.muted) Icons.Filled.MicOff else Icons.Filled.Mic,
                     label = stringResource(R.string.feature_incall_mute),

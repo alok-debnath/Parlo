@@ -148,13 +148,20 @@ internal class ControlServer(private val token: ByteArray, private val build: St
 
     private fun finishedFile(id: String) = File(directory, "$id.${Protocol.FILE_EXTENSION}")
 
-    /** adbd keeps running for USB debugging, so the daemon survives wireless debugging going off. */
+    /**
+     * Switches wireless debugging off, but only while USB debugging is on: adbd then keeps
+     * running, and with it this process. Without USB debugging it would kill the recorder.
+     */
     private fun wirelessDebuggingOff(): Boolean = runCatching {
-        ProcessBuilder("settings", "put", "global", "adb_wifi_enabled", "0")
-            .redirectErrorStream(true)
-            .start()
-            .waitFor() == 0
+        if (shell("settings", "get", "global", "adb_enabled").trim() != "1") return false
+        shell("settings", "put", "global", "adb_wifi_enabled", "0")
+        true
     }.getOrDefault(false)
+
+    private fun shell(vararg command: String): String {
+        val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+        return process.inputStream.bufferedReader().readText().also { process.waitFor() }
+    }
 
     private fun watchHeartbeat() {
         while (true) {

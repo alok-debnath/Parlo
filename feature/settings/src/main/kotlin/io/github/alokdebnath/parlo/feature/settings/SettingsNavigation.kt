@@ -10,6 +10,7 @@ data object SettingsKey : NavKey
 @Serializable
 enum class SettingsPage : NavKey {
     BlockNumbers,
+    Recording,
     CallDisplay,
     CallAlerts,
     Answering,

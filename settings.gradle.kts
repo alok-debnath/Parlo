@@ -22,6 +22,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Only for spake2-android, the SPAKE2 key exchange of wireless-debugging pairing.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("com.github.MuntashirAkon.spake2-java") }
+        }
     }
 }
 
@@ -36,6 +41,8 @@ include(":core:designsystem")
 include(":core:database")
 include(":core:data")
 include(":core:telecom")
+include(":core:adb")
+include(":core:recorder")
 
 include(":feature:dialer")
 include(":feature:recents")

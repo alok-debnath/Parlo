@@ -1,0 +1,216 @@
+package io.github.alokdebnath.parlo.core.recorder
+
+import android.content.Context
+import android.util.Log
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
+import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
+import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.model.AutoRecord
+import io.github.alokdebnath.parlo.core.model.CallDirection
+import io.github.alokdebnath.parlo.core.model.CallState
+import io.github.alokdebnath.parlo.core.model.OngoingCall
+import io.github.alokdebnath.parlo.core.model.RecorderMode
+import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.RecordingSettings
+import io.github.alokdebnath.parlo.core.model.isLive
+import io.github.alokdebnath.parlo.core.telecom.CallController
+import io.github.alokdebnath.parlo.core.telecom.CallsState
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** The call being recorded right now. */
+data class ActiveRecording(val callId: String, val startedAtMillis: Long)
+
+/**
+ * Records calls: starts the daemon recording when a call connects and the user's rules (or the
+ * Record button) say so, stops when that call ends, then collects the file into app storage and
+ * the recordings library.
+ *
+ * Runs for as long as [ParloInCallService][attach] is bound, which is for every call.
+ */
+@Singleton
+class CallRecorder @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val calls: CallController,
+    private val recorder: RecorderManager,
+    private val settings: SettingsRepository,
+    private val callerInfo: CallerInfoRepository,
+    private val recordings: RecordingsRepository,
+) {
+    private val _active = MutableStateFlow<ActiveRecording?>(null)
+    val active: StateFlow<ActiveRecording?> = _active.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+
+    /** Why the last recording could not start or be saved; null once one succeeds. */
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    private val lock = Mutex()
+    private var recordedCall: OngoingCall? = null
+    private var recordingId: String? = null
+    private val decided = mutableSetOf<String>()
+    private var heartbeat: Job? = null
+    private lateinit var scope: CoroutineScope
+
+    private val directory get() = File(context.filesDir, "recordings").apply { mkdirs() }
+
+    /** Starts following calls in [scope]; call from the InCallService. */
+    fun attach(scope: CoroutineScope) {
+        this.scope = scope
+        scope.launch { collectLeftovers() }
+        scope.launch { calls.state.collect(::onCallsChanged) }
+    }
+
+    /** The Record button: starts or stops recording [callId]. */
+    fun toggle(callId: String) {
+        scope.launch {
+            if (_active.value?.callId == callId) {
+                stop()
+            } else {
+                calls.state.value.call(callId)?.let { start(it) }
+            }
+        }
+    }
+
+    private suspend fun onCallsChanged(state: CallsState) {
+        val recorded = recordedCall
+        if (recorded != null && state.call(recorded.id)?.isLive != true) {
+            stop()
+        }
+        val live = state.calls.filter { it.isLive }.map { it.id }.toSet()
+        decided.retainAll(live)
+        val call = state.foreground ?: return
+        if (call.state != CallState.Active || call.id in decided || recordedCall != null) return
+        decided += call.id
+        if (shouldAutoRecord(call, settings.recordingSettings.first())) start(call)
+    }
+
+    private suspend fun shouldAutoRecord(call: OngoingCall, rules: RecordingSettings): Boolean =
+        when (rules.autoRecord) {
+            AutoRecord.Off -> false
+            AutoRecord.AllCalls -> true
+            AutoRecord.UnsavedNumbers -> callerInfo.lookup(call.number).contactId == null
+            AutoRecord.SelectedNumbers -> rules.selectedNumbers.any { samePhoneNumber(it, call.number) }
+        }
+
+    private suspend fun start(call: OngoingCall) = lock.withLock {
+        if (recordedCall != null || call.isEmergency) return@withLock
+        val mode = settings.recordingSettings.first().mode
+        if (!recorder.ensureRunning(keepRunning = mode == RecorderMode.KeepRunning)) {
+            _lastError.value = "The recorder is not running"
+            return@withLock
+        }
+        val id = "call_${System.currentTimeMillis()}"
+        val error = recorder.startRecording(id)
+        if (error != null) {
+            _lastError.value = error
+            Log.w(TAG, "Recording didn't start: $error")
+            return@withLock
+        }
+        recordedCall = call
+        recordingId = id
+        _active.value = ActiveRecording(call.id, System.currentTimeMillis())
+        _lastError.value = null
+        heartbeat = scope.launch {
+            while (isActive) {
+                delay(HEARTBEAT_MILLIS)
+                recorder.status()
+            }
+        }
+    }
+
+    private suspend fun stop() = lock.withLock {
+        val call = recordedCall ?: return@withLock
+        val id = recordingId ?: return@withLock
+        recordedCall = null
+        recordingId = null
+        _active.value = null
+        heartbeat?.cancel()
+        val result = recorder.stopRecording()
+        if (result == null || !result.ok) {
+            _lastError.value = result?.message?.ifEmpty { null } ?: "The recording could not be finished"
+            return@withLock
+        }
+        if (result.peakLevel == 0) _lastError.value = "The recording is silent: this phone may not share call audio"
+        save(id, call, result.durationMillis)
+    }
+
+    private suspend fun save(id: String, call: OngoingCall, durationMillis: Long) {
+        val file = File(directory, "$id.m4a")
+        if (!recorder.fetch(id, file)) {
+            _lastError.value = "The recording could not be copied from the recorder"
+            return
+        }
+        recordings.add(
+            Recording(
+                id = 0,
+                phoneNumber = call.number,
+                contactName = callerInfo.lookup(call.number).name,
+                direction = call.direction,
+                startedAt = Instant.fromEpochMilliseconds(
+                    call.connectedAtMillis ?: (file.lastModified() - durationMillis),
+                ),
+                duration = durationMillis.milliseconds,
+                filePath = file.path,
+                sizeBytes = file.length(),
+            ),
+        )
+    }
+
+    /**
+     * Files the daemon finished while Parlo was not around to collect them (the app was killed
+     * mid-call and the daemon's heartbeat timeout closed the recording).
+     */
+    private suspend fun collectLeftovers() {
+        if (!recorder.refresh()) return
+        recorder.leftovers().forEach { id ->
+            val file = File(directory, "$id.m4a")
+            if (!recorder.fetch(id, file)) return@forEach
+            val started = id.removePrefix("call_").toLongOrNull() ?: file.lastModified()
+            recordings.add(
+                Recording(
+                    id = 0,
+                    phoneNumber = "",
+                    contactName = null,
+                    direction = CallDirection.Incoming,
+                    startedAt = Instant.fromEpochMilliseconds(started),
+                    duration = (file.lastModified() - started).coerceAtLeast(0).milliseconds,
+                    filePath = file.path,
+                    sizeBytes = file.length(),
+                ),
+            )
+        }
+    }
+
+    private companion object {
+        const val TAG = "CallRecorder"
+        const val HEARTBEAT_MILLIS = 30_000L
+    }
+}
+
+/** Compares numbers by their last digits, so "+91 98765 43210" matches "098765 43210". */
+internal fun samePhoneNumber(a: String, b: String): Boolean {
+    val x = a.filter(Char::isDigit)
+    val y = b.filter(Char::isDigit)
+    if (x.isEmpty() || y.isEmpty()) return false
+    val n = minOf(x.length, y.length, MATCH_DIGITS)
+    return n >= MIN_MATCH_DIGITS && x.takeLast(n) == y.takeLast(n)
+}
+
+private const val MATCH_DIGITS = 10
+private const val MIN_MATCH_DIGITS = 6

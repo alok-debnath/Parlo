@@ -10,12 +10,15 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
+import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.CallBackground
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.DarkMode
+import io.github.alokdebnath.parlo.core.model.RecorderMode
+import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,6 +31,7 @@ interface SettingsRepository {
     val callSettings: Flow<CallSettings>
     val appearance: Flow<AppearanceSettings>
     val contactSettings: Flow<ContactSettings>
+    val recordingSettings: Flow<RecordingSettings>
 
     /** Speed dial: key 2–9 to the number it calls. */
     val speedDial: Flow<Map<Int, String>>
@@ -35,6 +39,7 @@ interface SettingsRepository {
     suspend fun updateCallSettings(transform: (CallSettings) -> CallSettings)
     suspend fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings)
     suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings)
+    suspend fun updateRecordingSettings(transform: (RecordingSettings) -> RecordingSettings)
     suspend fun setSpeedDial(key: Int, number: String?)
 
     /** All settings as JSON, for backing up. */
@@ -56,6 +61,31 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
     override val appearance: Flow<AppearanceSettings> = store.data.map { it.toAppearance() }
 
     override val contactSettings: Flow<ContactSettings> = store.data.map { it.toContactSettings() }
+
+    override val recordingSettings: Flow<RecordingSettings> = store.data.map { it.toRecordingSettings() }
+
+    override suspend fun updateRecordingSettings(transform: (RecordingSettings) -> RecordingSettings) {
+        store.edit { prefs ->
+            val next = transform(prefs.toRecordingSettings())
+            prefs[Keys.autoRecord] = next.autoRecord.name
+            prefs[Keys.recorderMode] = next.mode.name
+            if (next.selectedNumbers.isEmpty()) {
+                prefs.remove(Keys.recordNumbers)
+            } else {
+                prefs[Keys.recordNumbers] = next.selectedNumbers.sorted().joinToString(MESSAGE_SEPARATOR)
+            }
+        }
+    }
+
+    private fun Preferences.toRecordingSettings() = RecordingSettings(
+        autoRecord = enumOrDefault(this[Keys.autoRecord], AutoRecord.Off),
+        selectedNumbers = this[Keys.recordNumbers]?.split(MESSAGE_SEPARATOR)?.filter { it.isNotEmpty() }?.toSet()
+            ?: emptySet(),
+        mode = enumOrDefault(this[Keys.recorderMode], RecorderMode.KeepRunning),
+    )
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(name: String?, default: T): T =
+        enumValues<T>().firstOrNull { it.name == name } ?: default
 
     override val speedDial: Flow<Map<Int, String>> = store.data.map { prefs ->
         (2..9).mapNotNull { key -> prefs[speedDialKey(key)]?.let { key to it } }.toMap()
@@ -206,6 +236,9 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val familyFirst = booleanPreferencesKey("contacts_family_first")
         val defaultAccount = stringPreferencesKey("contacts_default_account")
         val hiddenAccounts = stringPreferencesKey("contacts_hidden_accounts")
+        val autoRecord = stringPreferencesKey("recording_auto")
+        val recordNumbers = stringPreferencesKey("recording_numbers")
+        val recorderMode = stringPreferencesKey("recording_mode")
     }
 
     private companion object {

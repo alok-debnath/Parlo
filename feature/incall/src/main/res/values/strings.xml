@@ -72,4 +72,7 @@
     <string name="feature_incall_post_dial_title">Send these tones?</string>
     <string name="feature_incall_post_dial_yes">Send</string>
     <string name="feature_incall_post_dial_no">Don\'t send</string>
+    <string name="feature_incall_record">Record</string>
+    <string name="feature_incall_recording">Recording</string>
+    <string name="feature_incall_audio">Audio</string>
 </resources>

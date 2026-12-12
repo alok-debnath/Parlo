@@ -67,8 +67,7 @@ fun SettingsScreen(navigator: SettingsNavigator, viewModel: SettingsViewModel = 
                     Link(
                         R.string.feature_settings_record_calls,
                         R.string.feature_settings_record_calls_summary,
-                        navigator::openRecording,
-                    )
+                    ) { navigator.open(SettingsPage.Recording) }
                 },
             ),
         )

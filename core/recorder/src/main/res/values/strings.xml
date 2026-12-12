@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="core_recorder_channel">Call recorder setup</string>
+    <string name="core_recorder_pair_title">Enter the pairing code</string>
+    <string name="core_recorder_pair_text">In Wireless debugging, tap Pair device with pairing code, then type the 6-digit code here.</string>
+    <string name="core_recorder_pair_action">Enter code</string>
+    <string name="core_recorder_pair_hint">6-digit code</string>
+    <string name="core_recorder_cancel">Cancel</string>
+    <string name="core_recorder_pairing">Pairing…</string>
+    <string name="core_recorder_starting">Starting the recorder…</string>
+    <string name="core_recorder_ready_title">Call recording is ready</string>
+    <string name="core_recorder_ready_text">Parlo can now record both sides of your calls.</string>
+    <string name="core_recorder_ready_usb_off">Recording works now. Turn on USB debugging in Developer options to keep it working after wireless debugging switches off.</string>
+    <string name="core_recorder_failed_title">Pairing didn\'t work</string>
+    <string name="core_recorder_problem_dialog">Open Pair device with pairing code in Wireless debugging and keep it open while you enter the code.</string>
+    <string name="core_recorder_problem_code">That code didn\'t match. Check the code in Wireless debugging and try again.</string>
+    <string name="core_recorder_problem_wireless">Turn on Wireless debugging in Developer options. It needs Wi-Fi.</string>
+    <string name="core_recorder_problem_auth">Wireless debugging didn\'t accept Parlo. Pair again.</string>
+    <string name="core_recorder_problem_daemon">The recorder didn\'t start. Try again, or restart the phone.</string>
+    <string name="core_recorder_problem_usb">Turn on USB debugging so the recorder keeps running.</string>
+</resources>

@@ -15,6 +15,20 @@ internal class LocalRecordingsRepository @Inject constructor(private val dao: Re
         dao.observeAll().map { rows -> rows.map(RecordingEntity::toModel) }
 
     override suspend fun delete(id: Long) = dao.delete(id)
+
+    override suspend fun add(recording: Recording): Long = dao.insert(
+        RecordingEntity(
+            phoneNumber = recording.phoneNumber,
+            contactName = recording.contactName,
+            direction = if (recording.direction == CallDirection.Incoming) "incoming" else "outgoing",
+            startedAtEpochMillis = recording.startedAt.toEpochMilliseconds(),
+            durationMillis = recording.duration.inWholeMilliseconds,
+            filePath = recording.filePath,
+            sizeBytes = recording.sizeBytes,
+        ),
+    )
+
+    override suspend fun get(id: Long): Recording? = dao.get(id)?.toModel()
 }
 
 internal fun RecordingEntity.toModel() = Recording(

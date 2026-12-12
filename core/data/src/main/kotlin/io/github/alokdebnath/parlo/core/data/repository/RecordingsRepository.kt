@@ -8,4 +8,9 @@ interface RecordingsRepository {
     fun observeRecordings(): Flow<List<Recording>>
 
     suspend fun delete(id: Long)
+
+    /** Saves a finished recording; returns its id. */
+    suspend fun add(recording: Recording): Long
+
+    suspend fun get(id: Long): Recording?
 }

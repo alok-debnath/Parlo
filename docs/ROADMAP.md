@@ -116,16 +116,16 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 
 | Feature | Reference |
 |---|---|
-| ⬜ Pair with the phone's wireless debugging from inside Parlo | JemRec (libadb-android) |
-| ⬜ Start the recorder as the shell user; turn wireless debugging off again | JemRec `DaemonLauncher` |
-| ⬜ Record both sides with `VOICE_CALL`; uplink and downlink as separate channels | ShizuCallRecorder `AudioRecordCapture` |
+| ✅ Pair with the phone's wireless debugging from inside Parlo | JemRec; Parlo's own ADB client in `core:adb` |
+| ✅ Start the recorder as the shell user; turn wireless debugging off again | JemRec `DaemonLauncher` |
+| 🚧 Record both sides with `VOICE_CALL` (done); uplink and downlink as separate channels | ShizuCallRecorder `AudioRecordCapture` |
 | ⬜ Formats: AAC, Opus, FLAC, WAV; quality settings | ShizuCallRecorder |
-| ⬜ Auto record: all calls, calls from unsaved numbers, or calls with specific numbers (One UI's options) | One UI, ShizuCallRecorder `RecordingDecisionEngine` |
-| ⬜ Record button on the in-call screen; optional record button over other apps | JemRec |
-| ⬜ Recordings library: player, search, share, delete, notes | ShizuCallRecorder |
+| ✅ Auto record: all calls, calls from unsaved numbers, or calls with specific numbers (One UI's options) | One UI, ShizuCallRecorder `RecordingDecisionEngine` |
+| 🚧 Record button on the in-call screen (done); optional record button over other apps | JemRec |
+| 🚧 Recordings library: player, search, share, delete, notes | ShizuCallRecorder |
 | ⬜ Bring the recorder back after a reboot | JemRec |
 | ⬜ VoIP calls (WhatsApp, Telegram, Signal) on Android 14+ | ShizuCallRecorder, JemRec |
-| ⬜ Setup guide for Developer options and pairing, including manufacturer quirks | JemRec |
+| 🚧 Setup guide for Developer options and pairing, including manufacturer quirks | JemRec |
 
 #### Why the recorder needs debugging left on
 

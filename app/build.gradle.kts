@@ -42,6 +42,7 @@ dependencies {
     implementation(projects.core.data)
     implementation(projects.core.designsystem)
     implementation(projects.core.telecom)
+    implementation(projects.core.recorder)
     implementation(projects.feature.dialer)
     implementation(projects.feature.recents)
     implementation(projects.feature.contacts)

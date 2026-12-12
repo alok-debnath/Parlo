@@ -11,6 +11,9 @@ interface RecordingDao {
     @Query("SELECT * FROM recordings ORDER BY started_at DESC")
     fun observeAll(): Flow<List<RecordingEntity>>
 
+    @Query("SELECT * FROM recordings WHERE id = :id")
+    suspend fun get(id: Long): RecordingEntity?
+
     @Insert
     suspend fun insert(recording: RecordingEntity): Long
 
