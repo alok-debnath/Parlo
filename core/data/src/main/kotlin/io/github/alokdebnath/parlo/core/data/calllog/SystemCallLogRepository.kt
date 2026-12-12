@@ -5,16 +5,14 @@ import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
-import android.database.ContentObserver
 import android.database.Cursor
-import android.os.Handler
-import android.os.Looper
 import android.provider.CallLog.Calls
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.util.observe
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.NumberPresentation
@@ -22,12 +20,7 @@ import io.github.alokdebnath.parlo.core.model.PhoneAccount
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -77,28 +70,12 @@ internal class SystemCallLogRepository @Inject constructor(@ApplicationContext p
         }
     }
 
-    /**
-     * Re-reads the log on every change. The observer only signals; the query itself runs on the
-     * IO dispatcher, and a burst of changes collapses into one read.
-     */
+    /** Re-reads the log on every change, off the main thread; bursts collapse into one read. */
     private fun observe(selection: String?, args: Array<String>?): Flow<List<CallLogEntry>> {
         val accounts = AccountCache(context)
-        return changes()
-            .conflate()
-            .map { if (can(Manifest.permission.READ_CALL_LOG)) query(selection, args, accounts) else emptyList() }
-            .flowOn(Dispatchers.IO)
-    }
-
-    /** Emits once at start and again whenever the call log changes. */
-    private fun changes(): Flow<Unit> = callbackFlow {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                trySend(Unit)
-            }
+        return resolver.observe(Calls.CONTENT_URI) {
+            if (can(Manifest.permission.READ_CALL_LOG)) query(selection, args, accounts) else emptyList()
         }
-        runCatching { resolver.registerContentObserver(Calls.CONTENT_URI, true, observer) }
-        trySend(Unit)
-        awaitClose { resolver.unregisterContentObserver(observer) }
     }
 
     private fun query(selection: String?, args: Array<String>?, accounts: AccountCache): List<CallLogEntry> =
