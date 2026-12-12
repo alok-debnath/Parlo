@@ -36,10 +36,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -215,7 +213,7 @@ private fun LazyListScope.resultCard(key: String, header: Int, rows: List<Pair<S
             }
         }
     }
-    item(key = "$key-gap", contentType = "gap") { Spacer(Modifier.height(16.dp)) }
+    item(key = "$key-gap", contentType = "gap") { Spacer(Modifier.animateItem().height(16.dp)) }
 }
 
 @Composable

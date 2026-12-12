@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.feature.settings
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.icu.text.ListFormatter
 import android.telecom.TelecomManager
@@ -9,12 +10,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -28,6 +31,9 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
+import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallSettings
@@ -39,110 +45,100 @@ import io.github.alokdebnath.parlo.core.telecom.DialerRole
 @Composable
 fun SettingsScreen(navigator: SettingsNavigator, viewModel: SettingsViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val open = rememberIntentLauncher()
     LifecycleResumeEffect(Unit) {
         viewModel.refreshRole()
         onPauseOrDispose {}
     }
-    val roleRequest =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { viewModel.refreshRole() }
+    val requestRole = rememberRoleRequest(viewModel)
 
     LargeHeaderList(
         title = stringResource(R.string.feature_settings_title),
         navigationIcon = { BackButton(navigator::back) },
     ) {
-        if (!state.isDefaultDialer) {
+        defaultAppCard(
+            held = state.isDefaultDialer,
+            subtitle = R.string.feature_settings_default_app_not_held,
+            onRequest = requestRole,
+        )
+        if (!state.loaded) {
+            skeletonCard("loading")
+        } else {
             cardGroup(
-                "default",
-                rows = listOf {
-                    ParloRow(
-                        title = stringResource(R.string.feature_settings_default_app),
-                        subtitle = stringResource(R.string.feature_settings_default_app_not_held),
-                        trailing = {
-                            ParloButton(
-                                text = stringResource(R.string.feature_settings_default_app_action),
-                                onClick = { DialerRole.requestIntent(context)?.let(roleRequest::launch) },
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                "calls",
+                rows = listOfNotNull<@Composable () -> Unit>(
+                    {
+                        Link(R.string.feature_settings_block_numbers, value = blockedValue(state)) {
+                            navigator.open(SettingsPage.BlockNumbers)
+                        }
+                    },
+                    if (navigator.recordingAvailable) {
+                        {
+                            Link(
+                                R.string.feature_settings_record_calls,
+                                R.string.feature_settings_record_calls_summary,
+                                onClick = navigator::openRecordingSettings,
                             )
-                        },
-                    )
-                },
+                        }
+                    } else {
+                        null
+                    },
+                ),
+            )
+            cardGroup(
+                "display",
+                rows = listOf(
+                    {
+                        Link(R.string.feature_settings_call_display, value = callDisplayValue(state.call)) {
+                            navigator.open(SettingsPage.CallDisplay)
+                        }
+                    },
+                    { Link(R.string.feature_settings_call_alerts) { navigator.open(SettingsPage.CallAlerts) } },
+                    {
+                        Link(R.string.feature_settings_answering, value = answeringValue(state.call)) {
+                            navigator.open(SettingsPage.Answering)
+                        }
+                    },
+                    {
+                        Link(R.string.feature_settings_quick_decline, value = quickDeclineValue(state.call)) {
+                            navigator.open(SettingsPage.QuickDecline)
+                        }
+                    },
+                ),
+            )
+            cardGroup(
+                "network",
+                rows = listOf(
+                    {
+                        Link(R.string.feature_settings_voicemail) {
+                            open(Intent(TelephonyManager.ACTION_CONFIGURE_VOICEMAIL))
+                        }
+                    },
+                    {
+                        Link(R.string.feature_settings_supplementary, R.string.feature_settings_supplementary_summary) {
+                            open(Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS))
+                        }
+                    },
+                ),
+            )
+            cardGroup(
+                "app",
+                rows = listOf(
+                    {
+                        Link(R.string.feature_settings_contacts, value = contactsValue(state)) {
+                            navigator.open(SettingsPage.Contacts)
+                        }
+                    },
+                    {
+                        Link(R.string.feature_settings_appearance, value = appearanceValue(state.appearance)) {
+                            navigator.open(SettingsPage.Appearance)
+                        }
+                    },
+                    { Link(R.string.feature_settings_backup) { navigator.open(SettingsPage.Backup) } },
+                    { Link(R.string.feature_settings_about) { navigator.open(SettingsPage.About) } },
+                ),
             )
         }
-        cardGroup(
-            "calls",
-            rows = listOfNotNull<@Composable () -> Unit>(
-                {
-                    Link(R.string.feature_settings_block_numbers, value = blockedValue(state)) {
-                        navigator.open(SettingsPage.BlockNumbers)
-                    }
-                },
-                if (navigator.recordingAvailable) {
-                    {
-                        Link(
-                            R.string.feature_settings_record_calls,
-                            R.string.feature_settings_record_calls_summary,
-                            onClick = navigator::openRecordingSettings,
-                        )
-                    }
-                } else {
-                    null
-                },
-            ),
-        )
-        cardGroup(
-            "display",
-            rows = listOf(
-                {
-                    Link(R.string.feature_settings_call_display, value = callDisplayValue(state.call)) {
-                        navigator.open(SettingsPage.CallDisplay)
-                    }
-                },
-                { Link(R.string.feature_settings_call_alerts) { navigator.open(SettingsPage.CallAlerts) } },
-                {
-                    Link(R.string.feature_settings_answering, value = answeringValue(state.call)) {
-                        navigator.open(SettingsPage.Answering)
-                    }
-                },
-                {
-                    Link(R.string.feature_settings_quick_decline, value = quickDeclineValue(state.call)) {
-                        navigator.open(SettingsPage.QuickDecline)
-                    }
-                },
-            ),
-        )
-        cardGroup(
-            "network",
-            rows = listOf(
-                {
-                    Link(R.string.feature_settings_voicemail) {
-                        runCatching { context.startActivity(Intent(TelephonyManager.ACTION_CONFIGURE_VOICEMAIL)) }
-                    }
-                },
-                {
-                    Link(R.string.feature_settings_supplementary, R.string.feature_settings_supplementary_summary) {
-                        runCatching { context.startActivity(Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS)) }
-                    }
-                },
-            ),
-        )
-        cardGroup(
-            "app",
-            rows = listOf(
-                {
-                    Link(R.string.feature_settings_contacts, value = contactsValue(state)) {
-                        navigator.open(SettingsPage.Contacts)
-                    }
-                },
-                {
-                    Link(R.string.feature_settings_appearance, value = appearanceValue(state.appearance)) {
-                        navigator.open(SettingsPage.Appearance)
-                    }
-                },
-                { Link(R.string.feature_settings_backup) { navigator.open(SettingsPage.Backup) } },
-                { Link(R.string.feature_settings_about) { navigator.open(SettingsPage.About) } },
-            ),
-        )
         item(key = "bottom") { Spacer(Modifier.height(32.dp)) }
     }
 }
@@ -183,13 +179,8 @@ private fun answeringValue(call: CallSettings): String {
         if (call.autoAnswerOnHeadset) add(stringResource(R.string.feature_settings_answering_auto))
         if (call.proximityScreenOff) add(stringResource(R.string.feature_settings_answering_proximity))
     }
-    return if (on.isEmpty()) {
-        stringResource(R.string.feature_settings_value_off)
-    } else {
-        on.let {
-            ListFormatter.getInstance().format(it)
-        }
-    }
+    val formatter = remember { ListFormatter.getInstance() }
+    return if (on.isEmpty()) stringResource(R.string.feature_settings_value_off) else formatter.format(on)
 }
 
 @Composable
@@ -227,6 +218,55 @@ private fun appearanceValue(appearance: AppearanceSettings): String {
         },
     )
     return stringResource(R.string.feature_settings_value_pair, theme, dark)
+}
+
+/** Asks for the default phone app role; the screen re-reads the role when the system dialog closes. */
+@Composable
+internal fun rememberRoleRequest(viewModel: SettingsViewModel): () -> Unit {
+    val context = LocalContext.current
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { viewModel.refreshRole() }
+    return { DialerRole.requestIntent(context)?.let(launcher::launch) }
+}
+
+/** A card asking to make Parlo the default phone app; it eases in and out as the role is lost or gained. */
+internal fun LazyListScope.defaultAppCard(held: Boolean, subtitle: Int, onRequest: () -> Unit) {
+    if (held) return
+    cardGroup(
+        "default",
+        rows = listOf {
+            ParloRow(
+                title = stringResource(R.string.feature_settings_default_app),
+                subtitle = stringResource(subtitle),
+                trailing = {
+                    ParloButton(
+                        text = stringResource(R.string.feature_settings_default_app_action),
+                        onClick = onRequest,
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                    )
+                },
+            )
+        },
+    )
+}
+
+/** Opens a system screen, or tells the user this phone has no such screen. */
+@Composable
+internal fun rememberIntentLauncher(): (Intent) -> Unit {
+    val context = LocalContext.current
+    val messenger = rememberMessenger()
+    val unavailable = stringResource(R.string.feature_settings_not_available)
+    return remember(context, messenger, unavailable) {
+        { intent ->
+            try {
+                context.startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+                messenger.show(unavailable)
+            } catch (_: SecurityException) {
+                messenger.show(unavailable)
+            }
+        }
+    }
 }
 
 @Composable

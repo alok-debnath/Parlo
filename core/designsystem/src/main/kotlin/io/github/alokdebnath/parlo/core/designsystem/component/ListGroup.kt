@@ -62,7 +62,8 @@ fun GroupDivider() {
     )
 }
 
-internal val CARD_RADIUS = 26.dp
+/** The corner radius of One UI cards across the app. */
+val CARD_RADIUS = 26.dp
 
 /** Gap between a card and the screen edge. */
 internal val CARD_MARGIN = ParloSpacing.cardMargin

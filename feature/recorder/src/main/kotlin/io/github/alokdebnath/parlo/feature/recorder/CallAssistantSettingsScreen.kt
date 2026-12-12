@@ -25,8 +25,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,11 +59,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
-import io.github.alokdebnath.parlo.core.designsystem.component.ListGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
+import io.github.alokdebnath.parlo.core.designsystem.component.SliderRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -361,12 +362,12 @@ fun CallAssistantSettingsScreen(
         },
     ) {
         state.message?.let { notice ->
-            item(key = "message") {
+            singleCard("message") {
                 Notice(text = stringResource(notice), actionLabel = null, onAction = viewModel::dismissMessage)
             }
         }
         if (!state.recorderSetUp) {
-            item(key = "setup") { NotSetUpCard(onOpenRecordCalls) }
+            singleCard("setup") { NotSetUpCard(onOpenRecordCalls) }
         }
         cardGroup(
             "enabled",
@@ -379,112 +380,122 @@ fun CallAssistantSettingsScreen(
                 )
             },
         )
-        item(key = "ring") {
-            SliderCard(
-                title = stringResource(R.string.feature_recorder_assistant_ring),
-                value = settings.ringSeconds,
-                range = CallAssistantSettings.MIN_RING_SECONDS..CallAssistantSettings.MAX_RING_SECONDS,
-                step = 5,
-                onChange = { seconds -> viewModel.update { it.copy(ringSeconds = seconds) } },
+        // Everything below belongs to the assistant: it eases away while the assistant is off.
+        if (settings.enabled) {
+            cardGroup(
+                "limits",
+                rows = listOf(
+                    {
+                        SliderRow(
+                            title = stringResource(R.string.feature_recorder_assistant_ring),
+                            value = settings.ringSeconds,
+                            range = CallAssistantSettings.MIN_RING_SECONDS..CallAssistantSettings.MAX_RING_SECONDS,
+                            step = 5,
+                            onChange = { seconds -> viewModel.update { it.copy(ringSeconds = seconds) } },
+                            valueText = { resources.getString(R.string.feature_recorder_assistant_seconds, it) },
+                        )
+                    },
+                    {
+                        SliderRow(
+                            title = stringResource(R.string.feature_recorder_assistant_length),
+                            value = settings.maxMessageSeconds,
+                            range = MESSAGE_SECONDS,
+                            step = 10,
+                            onChange = { seconds -> viewModel.update { it.copy(maxMessageSeconds = seconds) } },
+                            valueText = { resources.getString(R.string.feature_recorder_assistant_seconds, it) },
+                        )
+                    },
+                ),
             )
-        }
-        item(key = "length") {
-            SliderCard(
-                title = stringResource(R.string.feature_recorder_assistant_length),
-                value = settings.maxMessageSeconds,
-                range = CallAssistantSettings.MIN_MESSAGE_SECONDS..CallAssistantSettings.MAX_MESSAGE_SECONDS,
-                step = 10,
-                onChange = { seconds -> viewModel.update { it.copy(maxMessageSeconds = seconds) } },
+            cardGroup(
+                "skip",
+                rows = listOf {
+                    SwitchRow(
+                        title = stringResource(R.string.feature_recorder_assistant_skip),
+                        subtitle = stringResource(R.string.feature_recorder_assistant_skip_summary),
+                        checked = settings.skipContacts,
+                        onCheckedChange = { on -> viewModel.update { it.copy(skipContacts = on) } },
+                    )
+                },
             )
-        }
-        cardGroup(
-            "skip",
-            rows = listOf {
-                SwitchRow(
-                    title = stringResource(R.string.feature_recorder_assistant_skip),
-                    subtitle = stringResource(R.string.feature_recorder_assistant_skip_summary),
-                    checked = settings.skipContacts,
-                    onCheckedChange = { on -> viewModel.update { it.copy(skipContacts = on) } },
-                )
-            },
-        )
-        cardGroup(
-            "greeting",
-            header = resources.getString(R.string.feature_recorder_assistant_greeting),
-            rows = GreetingChoice.entries.map { choice ->
-                {
-                    RadioRow(
-                        title = stringResource(choice.label()),
-                        selected = settings.greeting == choice,
-                        onSelect = { viewModel.update { it.copy(greeting = choice) } },
+            cardGroup(
+                "greeting",
+                header = resources.getString(R.string.feature_recorder_assistant_greeting),
+                rows = GreetingChoice.entries.map { choice ->
+                    {
+                        RadioRow(
+                            title = stringResource(choice.label()),
+                            selected = settings.greeting == choice,
+                            onSelect = { viewModel.update { it.copy(greeting = choice) } },
+                        )
+                    }
+                },
+            )
+            when (settings.greeting) {
+                GreetingChoice.ToneOnly -> Unit
+
+                GreetingChoice.Spoken -> singleCard("spoken") {
+                    SpokenGreeting(settings.greetingText, state.previewing, viewModel)
+                }
+
+                GreetingChoice.RecordedFile -> singleCard("recorded") {
+                    RecordedGreeting(
+                        clip = state.clip,
+                        onRecord = {
+                            if (viewModel.hasMicPermission()) {
+                                viewModel.startRecording()
+                            } else {
+                                micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        viewModel = viewModel,
                     )
                 }
-            },
-        )
-        when (settings.greeting) {
-            GreetingChoice.ToneOnly -> Unit
-
-            GreetingChoice.Spoken -> item(key = "spoken") {
-                SpokenGreeting(settings.greetingText, state.previewing, viewModel)
             }
-
-            GreetingChoice.RecordedFile -> item(key = "recorded") {
-                RecordedGreeting(
-                    clip = state.clip,
-                    onRecord = {
-                        if (viewModel.hasMicPermission()) {
-                            viewModel.startRecording()
+            if (settings.greeting == GreetingChoice.RecordedFile && micDenied && !viewModel.hasMicPermission()) {
+                singleCard("mic-denied") {
+                    Notice(
+                        text = stringResource(R.string.feature_recorder_assistant_mic_denied),
+                        actionLabel = if (micBlocked) {
+                            stringResource(R.string.feature_recorder_assistant_open_settings)
                         } else {
-                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    viewModel = viewModel,
-                )
-            }
-        }
-        if (settings.greeting == GreetingChoice.RecordedFile && micDenied && !viewModel.hasMicPermission()) {
-            item(key = "mic-denied") {
-                Notice(
-                    text = stringResource(R.string.feature_recorder_assistant_mic_denied),
-                    actionLabel = if (micBlocked) {
-                        stringResource(
-                            R.string.feature_recorder_assistant_open_settings,
-                        )
-                    } else {
-                        null
-                    },
-                    onAction = {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
+                            null
+                        },
+                        onAction = {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null),
+                                )
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             )
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    },
-                )
-            }
-        }
-        cardGroup(
-            "route",
-            header = resources.getString(R.string.feature_recorder_assistant_advanced),
-            rows = UplinkRoute.entries.map { route ->
-                {
-                    RadioRow(
-                        title = stringResource(route.label()),
-                        selected = settings.uplinkRoute == route,
-                        onSelect = { viewModel.update { it.copy(uplinkRoute = route) } },
+                        },
                     )
                 }
-            },
-        )
-        item(key = "route-note") {
-            Text(
-                text = stringResource(R.string.feature_recorder_assistant_route_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = ParloSpacing.textStart, vertical = 8.dp),
+            }
+            cardGroup(
+                "route",
+                header = resources.getString(R.string.feature_recorder_assistant_advanced),
+                rows = UplinkRoute.entries.map { route ->
+                    {
+                        RadioRow(
+                            title = stringResource(route.label()),
+                            selected = settings.uplinkRoute == route,
+                            onSelect = { viewModel.update { it.copy(uplinkRoute = route) } },
+                        )
+                    }
+                },
             )
+            item(key = "route-note") {
+                Text(
+                    text = stringResource(R.string.feature_recorder_assistant_route_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .animateItem()
+                        .padding(horizontal = ParloSpacing.textStart, vertical = 8.dp),
+                )
+            }
         }
         item(key = "bottom") { Spacer(Modifier.height(32.dp)) }
     }
@@ -492,76 +503,57 @@ fun CallAssistantSettingsScreen(
 
 @Composable
 private fun Notice(text: String, actionLabel: String?, onAction: () -> Unit) {
-    ListGroup(Modifier.padding(bottom = 12.dp)) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            if (actionLabel != null) ParloButton(text = actionLabel, onClick = onAction, style = ButtonStyle.Text)
-        }
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (actionLabel != null) ParloButton(text = actionLabel, onClick = onAction, style = ButtonStyle.Text)
     }
 }
 
 @Composable
 private fun NotSetUpCard(onOpenRecordCalls: () -> Unit) {
-    ListGroup(Modifier.padding(bottom = 12.dp)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                stringResource(R.string.feature_recorder_assistant_needs_recorder),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                stringResource(R.string.feature_recorder_assistant_needs_recorder_summary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ParloButton(
-                text = stringResource(R.string.feature_recorder_assistant_go_record_calls),
-                onClick = onOpenRecordCalls,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.feature_recorder_assistant_needs_recorder),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Text(
+            stringResource(R.string.feature_recorder_assistant_needs_recorder_summary),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ParloButton(
+            text = stringResource(R.string.feature_recorder_assistant_go_record_calls),
+            onClick = onOpenRecordCalls,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }
 
+/** Play or Stop; the label and icon morph into each other instead of swapping. */
 @Composable
-private fun SliderCard(title: String, value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) {
-    val haptics = rememberHaptics()
-    val steps = (range.last - range.first) / step - 1
-    var dragging by remember { mutableStateOf(value.toFloat()) }
-    var isDragging by remember { mutableStateOf(false) }
-    // Follow the saved value, but never while a finger is moving the slider.
-    LaunchedEffect(value) { if (!isDragging) dragging = value.toFloat() }
-    val seconds = stringResource(R.string.feature_recorder_assistant_seconds, dragging.roundToInt())
-    ListGroup(Modifier.padding(bottom = 12.dp)) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Row {
-                Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Text(
-                    seconds,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Slider(
-                value = dragging,
-                onValueChange = {
-                    isDragging = true
-                    if (it.roundToInt() != dragging.roundToInt()) haptics.tick()
-                    dragging = it
-                },
-                onValueChangeFinished = {
-                    isDragging = false
-                    onChange(dragging.roundToInt())
-                },
-                modifier = Modifier.semantics { stateDescription = seconds },
-                valueRange = range.first.toFloat()..range.last.toFloat(),
-                steps = steps.coerceAtLeast(0),
-            )
-        }
+private fun PlayStopButton(playing: Boolean, onClick: () -> Unit) {
+    AnimatedContent(
+        targetState = playing,
+        transitionSpec = {
+            (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.9f))
+                .togetherWith(fadeOut(ParloMotion.standard()))
+                .using(SizeTransform(clip = false))
+        },
+        label = "play or stop",
+    ) { isPlaying ->
+        ParloButton(
+            text = stringResource(
+                if (isPlaying) R.string.feature_recorder_assistant_stop else R.string.feature_recorder_assistant_play,
+            ),
+            onClick = onClick,
+            style = ButtonStyle.Tonal,
+            icon = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+        )
     }
 }
 
@@ -578,102 +570,78 @@ private fun SpokenGreeting(text: String, previewing: Boolean, viewModel: CallAss
             viewModel.update { settings -> settings.copy(greetingText = input) }
         }
     }
-    ListGroup(Modifier.padding(bottom = 12.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ParloTextField(
-                value = input,
-                onValueChange = {
-                    edited = true
-                    input = it
-                },
-                label = stringResource(R.string.feature_recorder_assistant_greeting_text),
-                hint = stringResource(R.string.feature_recorder_assistant_greeting_default),
-                clearDescription = stringResource(R.string.feature_recorder_clear),
-                singleLine = false,
-                minLines = 3,
-            )
-            ParloButton(
-                text = stringResource(
-                    if (previewing) {
-                        R.string.feature_recorder_assistant_stop
-                    } else {
-                        R.string.feature_recorder_assistant_play
-                    },
-                ),
-                onClick = { viewModel.previewSpoken(input) },
-                style = ButtonStyle.Tonal,
-            )
-        }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ParloTextField(
+            value = input,
+            onValueChange = {
+                edited = true
+                input = it
+            },
+            label = stringResource(R.string.feature_recorder_assistant_greeting_text),
+            hint = stringResource(R.string.feature_recorder_assistant_greeting_default),
+            clearDescription = stringResource(R.string.feature_recorder_clear),
+            singleLine = false,
+            minLines = 3,
+        )
+        PlayStopButton(playing = previewing, onClick = { viewModel.previewSpoken(input) })
     }
 }
 
 @Composable
 private fun RecordedGreeting(clip: GreetingClipState, onRecord: () -> Unit, viewModel: CallAssistantSettingsViewModel) {
     val haptics = rememberHaptics()
-    ListGroup(Modifier.padding(bottom = 12.dp)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val seconds = (if (clip.recording) clip.elapsedMillis else clip.lengthMillis) / 1000
-            Text(
-                text = when {
-                    clip.recording -> stringResource(
-                        R.string.feature_recorder_assistant_recording,
-                        seconds,
-                        GreetingRecorder.MAX_MILLIS / 1000,
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val seconds = (if (clip.recording) clip.elapsedMillis else clip.lengthMillis) / 1000
+        Text(
+            text = when {
+                clip.recording -> stringResource(
+                    R.string.feature_recorder_assistant_recording,
+                    seconds,
+                    GreetingRecorder.MAX_MILLIS / 1000,
+                )
+
+                clip.exists -> stringResource(R.string.feature_recorder_assistant_recorded, seconds)
+
+                else -> stringResource(R.string.feature_recorder_assistant_no_recording)
+            },
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        AnimatedContent(
+            targetState = clip.recording to clip.exists,
+            transitionSpec = {
+                (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.96f))
+                    .togetherWith(fadeOut(ParloMotion.standard()))
+                    .using(SizeTransform(clip = false))
+            },
+            label = "greeting actions",
+        ) { (recording, exists) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (recording) {
+                    ParloButton(
+                        text = stringResource(R.string.feature_recorder_assistant_stop),
+                        onClick = {
+                            haptics.confirm()
+                            viewModel.stopRecording()
+                        },
                     )
-
-                    clip.exists -> stringResource(R.string.feature_recorder_assistant_recorded, seconds)
-
-                    else -> stringResource(R.string.feature_recorder_assistant_no_recording)
-                },
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            AnimatedContent(
-                targetState = clip.recording to clip.exists,
-                transitionSpec = {
-                    (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.96f))
-                        .togetherWith(fadeOut(ParloMotion.standard()))
-                        .using(SizeTransform(clip = false))
-                },
-                label = "greeting actions",
-            ) { (recording, exists) ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (recording) {
-                        ParloButton(
-                            text = stringResource(R.string.feature_recorder_assistant_stop),
-                            onClick = {
-                                haptics.confirm()
-                                viewModel.stopRecording()
+                } else {
+                    ParloButton(
+                        text = stringResource(
+                            if (exists) {
+                                R.string.feature_recorder_assistant_record_again
+                            } else {
+                                R.string.feature_recorder_assistant_record
                             },
-                        )
-                    } else {
+                        ),
+                        onClick = onRecord,
+                    )
+                    if (exists) {
+                        PlayStopButton(playing = clip.playing, onClick = viewModel::togglePlayback)
                         ParloButton(
-                            text = stringResource(
-                                if (exists) {
-                                    R.string.feature_recorder_assistant_record_again
-                                } else {
-                                    R.string.feature_recorder_assistant_record
-                                },
-                            ),
-                            onClick = onRecord,
+                            text = stringResource(R.string.feature_recorder_assistant_delete),
+                            onClick = viewModel::deleteRecording,
+                            style = ButtonStyle.Text,
                         )
-                        if (exists) {
-                            ParloButton(
-                                text = stringResource(
-                                    if (clip.playing) {
-                                        R.string.feature_recorder_assistant_stop
-                                    } else {
-                                        R.string.feature_recorder_assistant_play
-                                    },
-                                ),
-                                onClick = viewModel::togglePlayback,
-                                style = ButtonStyle.Tonal,
-                            )
-                            ParloButton(
-                                text = stringResource(R.string.feature_recorder_assistant_delete),
-                                onClick = viewModel::deleteRecording,
-                                style = ButtonStyle.Text,
-                            )
-                        }
                     }
                 }
             }
@@ -682,6 +650,8 @@ private fun RecordedGreeting(clip: GreetingClipState, onRecord: () -> Unit, view
 }
 
 private const val TEXT_SAVE_DELAY_MILLIS = 400L
+
+private val MESSAGE_SECONDS = CallAssistantSettings.MIN_MESSAGE_SECONDS..CallAssistantSettings.MAX_MESSAGE_SECONDS
 
 private fun GreetingChoice.label() = when (this) {
     GreetingChoice.ToneOnly -> R.string.feature_recorder_assistant_greeting_tone

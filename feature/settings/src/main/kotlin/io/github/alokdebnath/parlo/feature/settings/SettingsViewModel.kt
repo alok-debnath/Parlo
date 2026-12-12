@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.feature.settings
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,16 +19,22 @@ import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.ContactSource
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** [loaded] is false until the saved settings have been read; pages show placeholders until then. */
 data class SettingsUiState(
     val call: CallSettings = CallSettings(),
     val contacts: ContactSettings = ContactSettings(),
@@ -36,6 +43,7 @@ data class SettingsUiState(
     val isDefaultDialer: Boolean = false,
     val accounts: List<ContactAccount> = emptyList(),
     val sources: List<ContactSource> = emptyList(),
+    val loaded: Boolean = false,
 )
 
 @HiltViewModel
@@ -56,8 +64,25 @@ class SettingsViewModel @Inject constructor(
         combine(blocked.observeBlocked(), isDefault, ::Pair),
         combine(accounts, contacts.observeSources(), ::Pair),
     ) { call, contactSettings, appearance, (blockedList, default), (accounts, sources) ->
-        SettingsUiState(call, contactSettings, appearance, blockedList, default, accounts, sources)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+        SettingsUiState(call, contactSettings, appearance, blockedList, default, accounts, sources, loaded = true)
+    }.catch { error ->
+        // A failing source must not leave every page on placeholders: show defaults instead.
+        Log.e(TAG, "Settings could not be read", error)
+        emit(SettingsUiState(isDefaultDialer = isDefault.value, loaded = true))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        SettingsUiState(isDefaultDialer = isDefault.value),
+    )
+
+    private val backupWorking = MutableStateFlow<BackupAction?>(null)
+    private val backupResults = Channel<BackupResult>(Channel.BUFFERED)
+
+    /** The backup or restore in progress, if any; it keeps running through a rotation. */
+    val working: StateFlow<BackupAction?> = backupWorking
+
+    /** How each backup or restore ended; held until the screen is there to show it. */
+    val results: Flow<BackupResult> = backupResults.receiveAsFlow()
 
     init {
         viewModelScope.launch { accounts.value = contacts.writableAccounts() }
@@ -97,27 +122,64 @@ class SettingsViewModel @Inject constructor(
         appScope.launch { settings.updateCallSettings(transform) }
     }
 
-    /** Blocks every number in a text file, one per line; returns how many were new. */
-    suspend fun importBlocked(uri: Uri): Int = withContext(Dispatchers.IO) {
-        val lines = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readLines() }.orEmpty()
+    /** Blocks every number in a text file, one per line; returns how many were new, or null if it could not be read. */
+    suspend fun importBlocked(uri: Uri): Int? = io {
+        val lines = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readLines() }
+            ?: return@io null
         blocked.blockAll(lines.map { it.trim() }.filter { line -> line.any(Char::isDigit) })
     }
 
-    suspend fun exportBlocked(uri: Uri) = withContext(Dispatchers.IO) {
-        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { out ->
-            uiState.value.blocked.forEach { out.appendLine(it.number) }
+    /** Writes the blocked numbers to [uri]; false if it could not be written. */
+    suspend fun exportBlocked(uri: Uri): Boolean = io {
+        val out = context.contentResolver.openOutputStream(uri) ?: return@io false
+        out.bufferedWriter().use { writer -> uiState.value.blocked.forEach { writer.appendLine(it.number) } }
+        true
+    } == true
+
+    /**
+     * Saves the settings to [uri], or restores them from it. Runs on the app's scope so leaving or
+     * rotating the screen cannot cut a file write short.
+     */
+    fun runBackup(action: BackupAction, uri: Uri) {
+        if (backupWorking.value != null) return
+        backupWorking.value = action
+        appScope.launch {
+            val ok = when (action) {
+                BackupAction.Saving -> backup(uri)
+                BackupAction.Restoring -> restore(uri)
+            }
+            backupWorking.value = null
+            backupResults.send(BackupResult(action, ok))
         }
     }
 
-    suspend fun backup(uri: Uri) = withContext(Dispatchers.IO) {
+    private suspend fun backup(uri: Uri): Boolean = io {
         val json = settings.exportJson()
-        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
-    }
+        val out = context.contentResolver.openOutputStream(uri) ?: return@io false
+        out.bufferedWriter().use { it.write(json) }
+        true
+    } == true
 
-    suspend fun restore(uri: Uri): Boolean {
-        val json = withContext(Dispatchers.IO) {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        } ?: return false
-        return settings.importJson(json)
+    private suspend fun restore(uri: Uri): Boolean = io {
+        val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            ?: return@io false
+        settings.importJson(json)
+    } == true
+
+    /** Runs file work off the main thread; null if it threw, so callers can say it failed instead of crashing. */
+    private suspend fun <T> io(block: suspend () -> T?): T? = withContext(Dispatchers.IO) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 }
+
+private const val TAG = "SettingsViewModel"
+
+enum class BackupAction { Saving, Restoring }
+
+data class BackupResult(val action: BackupAction, val success: Boolean)

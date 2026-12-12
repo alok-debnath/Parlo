@@ -1,14 +1,18 @@
 package io.github.alokdebnath.parlo.core.designsystem.theme
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
 
@@ -51,12 +55,60 @@ fun ParloTheme(
     }
     CompositionLocalProvider(LocalParloTypography provides ParloExtraTypography()) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = animated(colorScheme),
             typography = ParloMaterialTypography,
             shapes = ParloShapes,
             content = content,
         )
     }
+}
+
+/**
+ * The scheme with every colour gliding to its new value, so switching light and dark or the
+ * accent source fades the whole app instead of snapping it.
+ */
+@Composable
+private fun animated(target: ColorScheme): ColorScheme {
+    @Composable
+    fun Color.glide(label: String): Color = animateColorAsState(this, ParloMotion.gentle(), label = label).value
+    return target.copy(
+        primary = target.primary.glide("primary"),
+        onPrimary = target.onPrimary.glide("onPrimary"),
+        primaryContainer = target.primaryContainer.glide("primaryContainer"),
+        onPrimaryContainer = target.onPrimaryContainer.glide("onPrimaryContainer"),
+        inversePrimary = target.inversePrimary.glide("inversePrimary"),
+        secondary = target.secondary.glide("secondary"),
+        onSecondary = target.onSecondary.glide("onSecondary"),
+        secondaryContainer = target.secondaryContainer.glide("secondaryContainer"),
+        onSecondaryContainer = target.onSecondaryContainer.glide("onSecondaryContainer"),
+        background = target.background.glide("background"),
+        onBackground = target.onBackground.glide("onBackground"),
+        surface = target.surface.glide("surface"),
+        onSurface = target.onSurface.glide("onSurface"),
+        surfaceVariant = target.surfaceVariant.glide("surfaceVariant"),
+        onSurfaceVariant = target.onSurfaceVariant.glide("onSurfaceVariant"),
+        surfaceContainerLowest = target.surfaceContainerLowest.glide("surfaceContainerLowest"),
+        surfaceContainerLow = target.surfaceContainerLow.glide("surfaceContainerLow"),
+        surfaceContainer = target.surfaceContainer.glide("surfaceContainer"),
+        surfaceContainerHigh = target.surfaceContainerHigh.glide("surfaceContainerHigh"),
+        surfaceContainerHighest = target.surfaceContainerHighest.glide("surfaceContainerHighest"),
+        inverseSurface = target.inverseSurface.glide("inverseSurface"),
+        inverseOnSurface = target.inverseOnSurface.glide("inverseOnSurface"),
+        outline = target.outline.glide("outline"),
+        outlineVariant = target.outlineVariant.glide("outlineVariant"),
+        error = target.error.glide("error"),
+        onError = target.onError.glide("onError"),
+        errorContainer = target.errorContainer.glide("errorContainer"),
+        onErrorContainer = target.onErrorContainer.glide("onErrorContainer"),
+        tertiary = target.tertiary.glide("tertiary"),
+        onTertiary = target.onTertiary.glide("onTertiary"),
+        tertiaryContainer = target.tertiaryContainer.glide("tertiaryContainer"),
+        onTertiaryContainer = target.onTertiaryContainer.glide("onTertiaryContainer"),
+        surfaceBright = target.surfaceBright.glide("surfaceBright"),
+        surfaceDim = target.surfaceDim.glide("surfaceDim"),
+        surfaceTint = target.surfaceTint.glide("surfaceTint"),
+        scrim = target.scrim.glide("scrim"),
+    )
 }
 
 /** Parlo's own additions to the theme, next to `MaterialTheme`. */

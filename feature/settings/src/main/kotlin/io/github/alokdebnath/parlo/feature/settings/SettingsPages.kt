@@ -5,8 +5,13 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,26 +28,32 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,19 +67,24 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
+import io.github.alokdebnath.parlo.core.designsystem.component.SliderRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallStyle
 import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsPageScreen(
@@ -86,6 +102,8 @@ fun SettingsPageScreen(
         SettingsPage.Appearance -> AppearancePage(navigator, viewModel)
         SettingsPage.Backup -> BackupPage(navigator, viewModel)
         SettingsPage.About -> AboutPage(navigator)
+        SettingsPage.Licence -> LegalTextPage(R.string.feature_settings_licence, "legal/LICENSE", navigator)
+        SettingsPage.Notices -> LegalTextPage(R.string.feature_settings_notices, "legal/NOTICE.md", navigator)
     }
 }
 
@@ -93,10 +111,12 @@ fun SettingsPageScreen(
 internal fun Page(
     title: Int,
     navigator: SettingsNavigator,
-    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+    loaded: Boolean = true,
+    content: LazyListScope.() -> Unit,
 ) {
     LargeHeaderList(title = stringResource(title), navigationIcon = { BackButton(navigator::back) }) {
-        content()
+        // Placeholders until the saved settings are read, so switches never flip from defaults.
+        if (loaded) content() else skeletonCard("loading", rows = 3)
         item(key = "bottom") { Spacer(Modifier.height(32.dp)) }
     }
 }
@@ -110,29 +130,33 @@ private fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsVi
     val number = rememberTextFieldState()
     val unblockedText = stringResource(R.string.feature_settings_unblocked)
     val undo = stringResource(R.string.feature_settings_undo)
+    val importFailed = stringResource(R.string.feature_settings_block_import_failed)
+    val exportDone = stringResource(R.string.feature_settings_block_export_done)
+    val exportFailed = stringResource(R.string.feature_settings_block_export_failed)
+    val requestRole = rememberRoleRequest(viewModel)
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             scope.launch {
                 val count = viewModel.importBlocked(it)
-                val text = resources.getQuantityString(R.plurals.feature_settings_blocked_imported, count, count)
+                val text = if (count == null) {
+                    importFailed
+                } else {
+                    resources.getQuantityString(R.plurals.feature_settings_blocked_imported, count, count)
+                }
                 messenger.show(text)
             }
         }
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        uri?.let { scope.launch { viewModel.exportBlocked(it) } }
+        uri?.let { scope.launch { messenger.show(if (viewModel.exportBlocked(it)) exportDone else exportFailed) } }
     }
 
-    Page(R.string.feature_settings_block_numbers, navigator) {
-        if (!state.isDefaultDialer) {
-            item(key = "needs-default") {
-                Text(
-                    stringResource(R.string.feature_settings_block_needs_default),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = ParloSpacing.textStart, vertical = 8.dp),
-                )
-            }
-        }
+    Page(R.string.feature_settings_block_numbers, navigator, loaded = state.loaded) {
+        defaultAppCard(
+            held = state.isDefaultDialer,
+            subtitle = R.string.feature_settings_block_needs_default,
+            onRequest = requestRole,
+        )
         cardGroup(
             "rules",
             rows = listOf(
@@ -154,36 +178,42 @@ private fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsVi
                 },
             ),
         )
-        item(key = "add") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val canAdd = number.text.any(Char::isDigit) && state.isDefaultDialer
-                fun add() {
-                    if (canAdd) {
-                        viewModel.block(number.text.toString())
-                        number.clearText()
+        cardGroup(
+            "add",
+            rows = listOf {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val canAdd = number.text.any(Char::isDigit) && state.isDefaultDialer
+                    fun add() {
+                        if (canAdd) {
+                            viewModel.block(number.text.toString())
+                            number.clearText()
+                        }
                     }
+                    ParloTextField(
+                        state = number,
+                        hint = stringResource(R.string.feature_settings_block_add_hint),
+                        clearDescription = stringResource(R.string.feature_settings_clear),
+                        modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Phone,
+                            imeAction = ImeAction.Done,
+                        ),
+                        onKeyboardAction = { add() },
+                    )
+                    ParloIconButton(
+                        icon = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.feature_settings_block_add),
+                        onClick = ::add,
+                        enabled = canAdd,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                 }
-                ParloTextField(
-                    state = number,
-                    hint = stringResource(R.string.feature_settings_block_add_hint),
-                    clearDescription = stringResource(R.string.feature_settings_clear),
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
-                    onKeyboardAction = { add() },
-                )
-                ParloIconButton(
-                    icon = Icons.Filled.Add,
-                    contentDescription = stringResource(R.string.feature_settings_block_add),
-                    onClick = ::add,
-                    enabled = canAdd,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
+            },
+        )
         animatedCard(
             "blocked",
             header = resources.getString(R.string.feature_settings_blocked_list),
@@ -209,21 +239,20 @@ private fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsVi
                 CardRow("none") { ParloRow(title = stringResource(R.string.feature_settings_no_blocked)) },
             ),
         )
-        item(key = "io") {
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
-                ParloButton(
-                    text = stringResource(R.string.feature_settings_block_import),
-                    onClick = { importer.launch(arrayOf("text/plain")) },
-                    style = ButtonStyle.Text,
-                )
-                ParloButton(
-                    text = stringResource(R.string.feature_settings_block_export),
-                    onClick = { exporter.launch("blocked-numbers.txt") },
-                    style = ButtonStyle.Text,
-                    enabled = state.blocked.isNotEmpty(),
-                )
-            }
-        }
+        cardGroup(
+            "io",
+            rows = listOf(
+                { Link(R.string.feature_settings_block_import) { importer.launch(arrayOf("text/plain")) } },
+                {
+                    val canExport = state.blocked.isNotEmpty()
+                    ParloRow(
+                        title = stringResource(R.string.feature_settings_block_export),
+                        modifier = Modifier.dimmed(!canExport),
+                        onClick = if (canExport) ({ exporter.launch("blocked-numbers.txt") }) else null,
+                    )
+                },
+            ),
+        )
     }
 }
 
@@ -262,7 +291,7 @@ private fun LazyListScope.animatedCard(key: String, header: String? = null, rows
 @Composable
 private fun CallDisplayPage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    Page(R.string.feature_settings_call_display, navigator) {
+    Page(R.string.feature_settings_call_display, navigator, loaded = state.loaded) {
         item(key = "display") {
             IllustratedChoice(
                 options = CallDisplay.entries,
@@ -300,13 +329,13 @@ internal fun CallStyle.label() = when (this) {
 @Composable
 private fun CallAlertsPage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    Page(R.string.feature_settings_call_alerts, navigator) {
+    val open = rememberIntentLauncher()
+    Page(R.string.feature_settings_call_alerts, navigator, loaded = state.loaded) {
         cardGroup(
             "ringtone",
             rows = listOf {
                 Link(R.string.feature_settings_ringtone, R.string.feature_settings_ringtone_summary) {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }
+                    open(Intent(Settings.ACTION_SOUND_SETTINGS))
                 }
             },
         )
@@ -342,9 +371,9 @@ private fun CallAlertsPage(navigator: SettingsNavigator, viewModel: SettingsView
 @Composable
 private fun AnsweringPage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val open = rememberIntentLauncher()
     val resources = LocalResources.current
-    Page(R.string.feature_settings_answering, navigator) {
+    Page(R.string.feature_settings_answering, navigator, loaded = state.loaded) {
         cardGroup(
             "answer",
             rows = listOf(
@@ -360,31 +389,34 @@ private fun AnsweringPage(navigator: SettingsNavigator, viewModel: SettingsViewM
                     )
                 },
                 {
-                    SwitchRow(
-                        stringResource(R.string.feature_settings_auto_answer),
-                        state.call.autoAnswerOnHeadset,
-                        { on -> viewModel.updateCall { it.copy(autoAnswerOnHeadset = on) } },
-                        subtitle = stringResource(R.string.feature_settings_auto_answer_summary),
-                    )
-                },
-                {
-                    val seconds = state.call.autoAnswerDelaySeconds
-                    androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        Text(pluralStringResource(R.plurals.feature_settings_auto_answer_delay, seconds, seconds))
-                        Slider(
-                            value = seconds.toFloat(),
-                            onValueChange = { value ->
-                                viewModel.updateCall { it.copy(autoAnswerDelaySeconds = value.toInt()) }
-                            },
-                            valueRange = 2f..10f,
-                            steps = 7,
-                            enabled = state.call.autoAnswerOnHeadset,
+                    // The delay belongs to auto answer: it unfolds under the switch when it's on.
+                    Column {
+                        SwitchRow(
+                            stringResource(R.string.feature_settings_auto_answer),
+                            state.call.autoAnswerOnHeadset,
+                            { on -> viewModel.updateCall { it.copy(autoAnswerOnHeadset = on) } },
+                            subtitle = stringResource(R.string.feature_settings_auto_answer_summary),
                         )
+                        AnimatedVisibility(
+                            visible = state.call.autoAnswerOnHeadset,
+                            enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
+                            exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+                        ) {
+                            SliderRow(
+                                title = stringResource(R.string.feature_settings_auto_answer_delay_title),
+                                value = state.call.autoAnswerDelaySeconds,
+                                range = 2..10,
+                                onChange = { seconds ->
+                                    viewModel.updateCall { it.copy(autoAnswerDelaySeconds = seconds) }
+                                },
+                                valueText = { resources.getQuantityString(R.plurals.feature_settings_seconds, it, it) },
+                            )
+                        }
                     }
                 },
                 {
                     Link(R.string.feature_settings_side_key_ends, R.string.feature_settings_side_key_summary) {
-                        runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 },
             ),
@@ -413,12 +445,14 @@ private fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsVi
     val undo = stringResource(R.string.feature_settings_undo)
     val messages = state.call.quickDeclineMessages
     // Identical messages get distinct keys, so each row keeps its identity as others come and go.
-    val seen = mutableMapOf<String, Int>()
-    val keyed = messages.mapIndexed { index, message ->
-        val n = seen.merge(message, 1, Int::plus)
-        Triple(index, message, "$message#$n")
+    val keyed = remember(messages) {
+        val seen = mutableMapOf<String, Int>()
+        messages.mapIndexed { index, message ->
+            val n = seen.merge(message, 1, Int::plus)
+            Triple(index, message, "$message#$n")
+        }
     }
-    Page(R.string.feature_settings_quick_decline, navigator) {
+    Page(R.string.feature_settings_quick_decline, navigator, loaded = state.loaded) {
         animatedCard(
             "messages",
             rows = keyed.map { (index, message, key) ->
@@ -455,11 +489,21 @@ private fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsVi
                 }
             },
         )
+        if (messages.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    stringResource(R.string.feature_settings_no_messages),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.animateItem().padding(horizontal = ParloSpacing.textStart, vertical = 8.dp),
+                )
+            }
+        }
         item(key = "add") {
             ParloButton(
                 text = stringResource(R.string.feature_settings_add_message),
                 onClick = { editing = messages.size },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.animateItem().padding(horizontal = 16.dp, vertical = 8.dp),
                 style = ButtonStyle.Text,
                 icon = Icons.Filled.Add,
             )
@@ -506,7 +550,7 @@ private fun ContactSettingsPage(navigator: SettingsNavigator, viewModel: Setting
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
-    Page(R.string.feature_settings_contacts, navigator) {
+    Page(R.string.feature_settings_contacts, navigator, loaded = state.loaded) {
         if (state.sources.size > 1) {
             cardGroup(
                 "sources",
@@ -609,89 +653,161 @@ private fun ContactSettingsPage(navigator: SettingsNavigator, viewModel: Setting
 @Composable
 private fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val resources = LocalResources.current
-    Page(R.string.feature_settings_appearance, navigator) {
-        cardGroup(
-            "theme",
-            header = resources.getString(R.string.feature_settings_theme),
-            rows = ThemeStyle.entries.map { style ->
-                {
-                    RadioRow(
-                        title = stringResource(
-                            pick(
-                                style == ThemeStyle.Classic,
-                                R.string.feature_settings_theme_classic,
-                                R.string.feature_settings_theme_adaptive,
-                            ),
-                        ),
-                        subtitle = stringResource(
-                            pick(
-                                style == ThemeStyle.Classic,
-                                R.string.feature_settings_theme_classic_summary,
-                                R.string.feature_settings_theme_adaptive_summary,
-                            ),
-                        ),
-                        selected = state.appearance.themeStyle == style,
-                        onSelect = { viewModel.updateAppearance { it.copy(themeStyle = style) } },
-                    )
-                }
-            },
-        )
-        cardGroup(
-            "dark",
-            header = resources.getString(R.string.feature_settings_dark_mode),
-            rows = DarkMode.entries.map { mode ->
-                {
-                    RadioRow(
-                        title = stringResource(
-                            when (mode) {
-                                DarkMode.System -> R.string.feature_settings_dark_system
-                                DarkMode.Light -> R.string.feature_settings_dark_light
-                                DarkMode.Dark -> R.string.feature_settings_dark_dark
-                            },
-                        ),
-                        selected = state.appearance.darkMode == mode,
-                        onSelect = { viewModel.updateAppearance { it.copy(darkMode = mode) } },
-                    )
-                }
-            },
-        )
+    Page(R.string.feature_settings_appearance, navigator, loaded = state.loaded) {
+        item(key = "theme") {
+            IllustratedChoice(
+                options = ThemeStyle.entries,
+                selected = state.appearance.themeStyle,
+                onSelect = { style -> viewModel.updateAppearance { it.copy(themeStyle = style) } },
+                label = { style -> stringResource(style.label()) },
+                description = resources.getString(R.string.feature_settings_theme),
+                modifier = Modifier.animateItem(),
+            ) { style -> ThemeStylePreview(style) }
+        }
+        item(key = "theme-gap") { Spacer(Modifier.height(16.dp)) }
+        item(key = "dark") {
+            IllustratedChoice(
+                options = DarkMode.entries,
+                selected = state.appearance.darkMode,
+                onSelect = { mode -> viewModel.updateAppearance { it.copy(darkMode = mode) } },
+                label = { mode -> stringResource(mode.label()) },
+                description = resources.getString(R.string.feature_settings_dark_mode),
+                modifier = Modifier.animateItem(),
+            ) { mode -> DarkModePreview(mode) }
+        }
     }
+}
+
+internal fun ThemeStyle.label() = when (this) {
+    ThemeStyle.Classic -> R.string.feature_settings_theme_classic
+    ThemeStyle.Adaptive -> R.string.feature_settings_theme_adaptive
+}
+
+internal fun DarkMode.label() = when (this) {
+    DarkMode.System -> R.string.feature_settings_dark_system
+    DarkMode.Light -> R.string.feature_settings_dark_light
+    DarkMode.Dark -> R.string.feature_settings_dark_dark
 }
 
 @Composable
 private fun BackupPage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val messenger = rememberMessenger()
-    val scope = rememberCoroutineScope()
     val saved = stringResource(R.string.feature_settings_backup_done)
+    val saveFailed = stringResource(R.string.feature_settings_backup_failed)
     val restored = stringResource(R.string.feature_settings_restore_done)
-    val failed = stringResource(R.string.feature_settings_restore_failed)
+    val restoreFailed = stringResource(R.string.feature_settings_restore_failed)
+    val working by viewModel.working.collectAsStateWithLifecycle()
+    // The work outlives this screen; its result waits in the view model until it is shown.
+    LaunchedEffect(Unit) {
+        viewModel.results.collect { result ->
+            val message = when (result.action) {
+                BackupAction.Saving -> if (result.success) saved else saveFailed
+                BackupAction.Restoring -> if (result.success) restored else restoreFailed
+            }
+            messenger.show(message)
+        }
+    }
     val exporter =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-            uri?.let {
-                scope.launch {
-                    viewModel.backup(it)
-                    messenger.show(saved)
-                }
-            }
+            uri?.let { viewModel.runBackup(BackupAction.Saving, it) }
         }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let {
-            scope.launch {
-                val message = if (viewModel.restore(it)) restored else failed
-                messenger.show(message)
-            }
-        }
+        uri?.let { viewModel.runBackup(BackupAction.Restoring, it) }
     }
     Page(R.string.feature_settings_backup, navigator) {
         cardGroup(
             "backup",
             rows = listOf(
-                { Link(R.string.feature_settings_backup_export) { exporter.launch("parlo-settings.json") } },
                 {
-                    Link(R.string.feature_settings_backup_import) {
-                        importer.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    BackupRow(
+                        title = R.string.feature_settings_backup_export,
+                        busy = working == BackupAction.Saving,
+                        enabled = working == null,
+                    ) { exporter.launch("parlo-settings.json") }
+                },
+                {
+                    BackupRow(
+                        title = R.string.feature_settings_backup_import,
+                        busy = working == BackupAction.Restoring,
+                        enabled = working == null,
+                    ) { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                },
+            ),
+        )
+    }
+}
+
+/** A backup action: dims while another one runs, and shows "Working" on the one that is running. */
+@Composable
+private fun BackupRow(title: Int, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    ParloRow(
+        title = stringResource(title),
+        modifier = Modifier.dimmed(!enabled && !busy),
+        onClick = if (enabled) onClick else null,
+        subtitleContent = {
+            AnimatedVisibility(
+                visible = busy,
+                enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
+                exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+            ) {
+                Text(
+                    stringResource(R.string.feature_settings_working),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        trailing = {
+            AnimatedVisibility(
+                visible = busy,
+                enter = fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard()),
+                exit = fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard()),
+            ) {
+                CircularProgressIndicator(
+                    Modifier.size(20.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    strokeWidth = 2.dp,
+                )
+            }
+        },
+    )
+}
+
+/** Fades to the disabled look and tells TalkBack the row is disabled. */
+@Composable
+private fun Modifier.dimmed(disabled: Boolean): Modifier {
+    val alpha by animateFloatAsState(if (disabled) DISABLED_ALPHA else 1f, ParloMotion.standard(), label = "dim")
+    return graphicsLayer { this.alpha = alpha }.then(if (disabled) Modifier.semantics { disabled() } else Modifier)
+}
+
+@Composable
+private fun AboutPage(navigator: SettingsNavigator) {
+    val context = LocalContext.current
+    val open = rememberIntentLauncher()
+    val version = remember(context) {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+    Page(R.string.feature_settings_about, navigator) {
+        cardGroup(
+            "about",
+            rows = listOf(
+                { ParloRow(title = stringResource(R.string.feature_settings_version), subtitle = version) },
+                {
+                    Link(R.string.feature_settings_licence, R.string.feature_settings_licence_summary) {
+                        navigator.open(SettingsPage.Licence)
+                    }
+                },
+                {
+                    ParloRow(
+                        title = stringResource(R.string.feature_settings_source),
+                        subtitle = SOURCE_URL,
+                        onClick = { open(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri())) },
+                    )
+                },
+                {
+                    Link(R.string.feature_settings_notices, R.string.feature_settings_notices_summary) {
+                        navigator.open(SettingsPage.Notices)
                     }
                 },
             ),
@@ -699,33 +815,45 @@ private fun BackupPage(navigator: SettingsNavigator, viewModel: SettingsViewMode
     }
 }
 
-@Composable
-private fun AboutPage(navigator: SettingsNavigator) {
-    val context = LocalContext.current
-    val version = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull().orEmpty()
-    Page(R.string.feature_settings_about, navigator) {
-        cardGroup(
-            "about",
-            rows = listOf(
-                { ParloRow(title = stringResource(R.string.feature_settings_version), subtitle = version) },
-                { Link(R.string.feature_settings_licence, R.string.feature_settings_licence_summary) {} },
-                {
-                    ParloRow(
-                        title = stringResource(R.string.feature_settings_source),
-                        subtitle = SOURCE_URL,
-                        onClick = {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri())) }
-                        },
-                    )
-                },
-                { Link(R.string.feature_settings_notices, R.string.feature_settings_notices_summary) {} },
-            ),
-        )
-    }
-}
+private const val DISABLED_ALPHA = 0.38f
 
 internal fun pick(condition: Boolean, whenTrue: Int, whenFalse: Int) = if (condition) whenTrue else whenFalse
 
 private const val SOURCE_URL = "https://github.com/alok-debnath/Parlo"
+
+/**
+ * A bundled text file (the licence, the notices), read off the main thread and shown paragraph
+ * by paragraph in one card, so even the long licence scrolls smoothly.
+ */
+@Composable
+private fun LegalTextPage(title: Int, asset: String, navigator: SettingsNavigator) {
+    val context = LocalContext.current
+    val unreadable = stringResource(R.string.feature_settings_legal_unreadable)
+    val paragraphs by produceState<List<String>?>(null, asset) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.assets.open(asset).bufferedReader().use { it.readText() }
+                    .split(Regex("\\n\\s*\\n"))
+                    .map { paragraph -> paragraph.lines().joinToString(" ") { it.trim() }.trim() }
+                    .filter { it.isNotEmpty() }
+            }.getOrElse { listOf(unreadable) }
+        }
+    }
+    Page(title, navigator, loaded = paragraphs != null) {
+        val shown = paragraphs.orEmpty()
+        shown.forEachIndexed { index, text ->
+            item(key = "p$index", contentType = if (index == shown.size - 1) CARD_END else "paragraph") {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .animateItem()
+                        .groupedItem(roundTop = index == 0, roundBottom = index == shown.size - 1)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}

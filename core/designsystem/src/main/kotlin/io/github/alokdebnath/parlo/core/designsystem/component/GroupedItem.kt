@@ -102,7 +102,13 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Com
     if (header != null) stickySection(key = "$key-header") { header }
     rows.forEachIndexed { index, row ->
         item(key = "$key-$index", contentType = if (index == rows.size - 1) CARD_END else null) {
-            Column(Modifier.groupedItem(index, rows.size)) {
+            // Animated: a card that gains or loses rows (or appears) eases everything below it,
+            // and its corners follow its new first and last rows.
+            Column(
+                Modifier
+                    .animateItem()
+                    .groupedItem(roundTop = index == 0, roundBottom = index == rows.size - 1),
+            ) {
                 row()
                 if (index < rows.size - 1) {
                     HorizontalDivider(
@@ -113,7 +119,7 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Com
             }
         }
     }
-    item(key = "$key-gap") { Spacer(Modifier.height(CARD_GAP)) }
+    item(key = "$key-gap") { Spacer(Modifier.animateItem().height(CARD_GAP)) }
 }
 
 private val CARD_GAP = 16.dp

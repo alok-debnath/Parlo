@@ -610,8 +610,8 @@ data object SpeedDialKey : NavKey
 
 /** Speed dial numbers 2–9; 1 is always voicemail. */
 @Composable
-fun SpeedDialScreen(onBack: () -> Unit, viewModel: DialerViewModel = hiltViewModel()) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltViewModel()) {
+    val entries by viewModel.entries.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -633,15 +633,42 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: DialerViewModel = hiltViewMod
         val keys = (1..9).toList()
         keys.forEachIndexed { index, key ->
             item(key = key, contentType = if (index == keys.size - 1) CARD_END else null) {
-                Box(Modifier.groupedItem(index, keys.size)) {
+                Column(Modifier.animateItem().groupedItem(index, keys.size)) {
                     ParloRow(
-                        title = when (key) {
-                            1 -> stringResource(R.string.feature_dialer_speed_dial_voicemail)
-                            else -> state.speedDial[key] ?: stringResource(R.string.feature_dialer_speed_dial_empty)
+                        title = key.toString(),
+                        onClick = if (key == 1 || entries == null) null else ({ editing = key }),
+                        subtitleContent = {
+                            val label = when (key) {
+                                1 -> stringResource(R.string.feature_dialer_speed_dial_voicemail)
+
+                                // Blank until the saved numbers are read, so no key flashes as empty.
+                                else -> entries?.let { saved ->
+                                    saved[key]?.let { it.contactName ?: it.number }
+                                        ?: stringResource(R.string.feature_dialer_speed_dial_empty)
+                                }.orEmpty()
+                            }
+                            AnimatedContent(
+                                targetState = label,
+                                transitionSpec = {
+                                    fadeIn(ParloMotion.standard()) togetherWith
+                                        fadeOut(ParloMotion.standard())
+                                },
+                                label = "speed dial $key",
+                            ) { text ->
+                                Text(
+                                    text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         },
-                        onClick = if (key == 1) null else ({ editing = key }),
-                        leading = { Text(key.toString(), style = MaterialTheme.typography.titleLarge) },
                     )
+                    if (index < keys.size - 1) {
+                        HorizontalDivider(
+                            Modifier.padding(horizontal = ParloSpacing.rowInset),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        )
+                    }
                 }
             }
         }
@@ -649,7 +676,12 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: DialerViewModel = hiltViewMod
     val editedKey = rememberLastNonNull(editing)
     var number by rememberSaveable { mutableStateOf("") }
     // The field starts from the saved number each time the dialog opens.
-    LaunchedEffect(editing) { editing?.let { number = state.speedDial[it].orEmpty() } }
+    // It waits for the saved numbers, so Save can't overwrite one with a blank field.
+    val loaded = entries != null
+    LaunchedEffect(editing, loaded) {
+        val saved = entries
+        if (editing != null && saved != null) number = saved[editing]?.number.orEmpty()
+    }
     // A number chosen from the contact list lands in the field, to be checked and saved.
     LaunchedEffect(picked) {
         picked?.let {
@@ -658,18 +690,19 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: DialerViewModel = hiltViewMod
         }
     }
     val saveNumber = {
-        editing?.let { viewModel.setSpeedDial(it, number) }
+        editing?.let { viewModel.set(it, number) }
         editing = null
     }
     ParloDialog(
         visible = editing != null,
         onDismiss = { editing = null },
         confirmLabel = stringResource(R.string.feature_dialer_save),
-        onConfirm = { editedKey?.let { viewModel.setSpeedDial(it, number) } },
+        confirmEnabled = loaded,
+        onConfirm = { editedKey?.let { viewModel.set(it, number) } },
         dismissLabel = stringResource(R.string.feature_dialer_cancel),
         title = editedKey?.let { stringResource(R.string.feature_dialer_speed_dial_assign_title, it) },
         neutralLabel = stringResource(R.string.feature_dialer_remove),
-        onNeutral = { editedKey?.let { viewModel.setSpeedDial(it, null) } },
+        onNeutral = { editedKey?.let { viewModel.set(it, null) } },
         neutralDestructive = true,
     ) {
         Column(

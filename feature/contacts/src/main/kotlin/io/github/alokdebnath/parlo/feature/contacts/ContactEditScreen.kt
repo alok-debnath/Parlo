@@ -5,11 +5,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,8 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,15 +57,20 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
+import io.github.alokdebnath.parlo.core.designsystem.component.CheckRow
+import io.github.alokdebnath.parlo.core.designsystem.component.GroupDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.StructuredName
 import kotlinx.coroutines.launch
 
@@ -114,114 +121,139 @@ fun ContactEditScreen(
                     modifier = Modifier.weight(1f),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_save),
-                    style = ButtonStyle.Text,
-                    enabled = !state.saving && !draft.isEmpty,
-                    onClick = {
-                        scope.launch {
-                            val id = viewModel.save()
-                            if (id != null) {
-                                onSaved(id)
-                            } else {
-                                messenger.show(failedText)
-                            }
+                AnimatedContent(
+                    targetState = state.saving,
+                    transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
+                    label = "save progress",
+                ) { saving ->
+                    if (saving) {
+                        Box(Modifier.size(SAVE_SLOT_WIDTH, SAVE_SLOT_HEIGHT), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
                         }
-                    },
-                )
-            }
-        }
-        if (state.loading) return@Column
-
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(
-                rememberScrollState(),
-            ).padding(horizontal = 20.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .size(112.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .pressable(onClick = {
-                            photoPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
-                        }, pressedScale = 0.94f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (state.photoPreview != null) {
-                        AsyncImage(
-                            model = state.photoPreview,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(112.dp),
-                        )
                     } else {
-                        Icon(
-                            Icons.Filled.PhotoCamera,
-                            contentDescription = stringResource(R.string.feature_contacts_add_photo),
+                        ParloButton(
+                            text = stringResource(R.string.feature_contacts_save),
+                            style = ButtonStyle.Text,
+                            enabled = !draft.isEmpty,
+                            onClick = {
+                                scope.launch {
+                                    val id = viewModel.save()
+                                    if (id != null) {
+                                        onSaved(id)
+                                    } else {
+                                        messenger.show(failedText)
+                                    }
+                                }
+                            },
                         )
                     }
                 }
             }
-            Reveal(state.photoPreview != null, Modifier.align(Alignment.CenterHorizontally)) {
+        }
+        AnimatedContent(
+            targetState = state.loading,
+            modifier = Modifier.weight(1f),
+            transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
+            label = "edit loading",
+        ) { loading ->
+            if (loading) {
+                LazyColumn(Modifier.fillMaxSize(), userScrollEnabled = false) { skeletonCard("edit", rows = 4) }
+                return@AnimatedContent
+            }
+            Column(
+                Modifier.fillMaxSize().verticalScroll(
+                    rememberScrollState(),
+                ).padding(horizontal = ParloSpacing.cardMargin).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(112.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .pressable(onClick = {
+                                photoPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                            }, pressedScale = 0.94f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (state.photoPreview != null) {
+                            AsyncImage(
+                                model = state.photoPreview,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(112.dp),
+                            )
+                        } else {
+                            Icon(
+                                Icons.Filled.PhotoCamera,
+                                contentDescription = stringResource(R.string.feature_contacts_add_photo),
+                            )
+                        }
+                    }
+                }
+                Reveal(state.photoPreview != null, Modifier.align(Alignment.CenterHorizontally)) {
+                    ParloButton(
+                        text = stringResource(R.string.feature_contacts_remove_photo),
+                        style = ButtonStyle.Text,
+                        onClick = viewModel::removePhoto,
+                    )
+                }
+                Reveal(state.isNew && !draft.isProfile && state.accounts.size > 1) {
+                    EditorCard(spacing = 0.dp, padding = 0.dp) {
+                        ParloRow(
+                            title = stringResource(R.string.feature_contacts_saved_in),
+                            value = draft.account?.label ?: stringResource(R.string.feature_contacts_device),
+                            onClick = { showAccounts = true },
+                        )
+                    }
+                }
+
+                SectionHeader(stringResource(R.string.feature_contacts_name))
+                NameFields(draft.name, fullName, onToggle = { fullName = !fullName }) { name ->
+                    viewModel.update { it.copy(name = name) }
+                }
+
+                SectionHeader(stringResource(R.string.feature_contacts_phone_numbers))
+                LabeledFieldList(
+                    kind = FieldKind.Phone,
+                    values = draft.phones,
+                    onChange = { list -> viewModel.update { it.copy(phones = list) } },
+                    placeholder = stringResource(R.string.feature_contacts_phone_numbers),
+                    addLabel = stringResource(R.string.feature_contacts_add_phone),
+                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                )
+                SectionHeader(stringResource(R.string.feature_contacts_emails))
+                LabeledFieldList(
+                    kind = FieldKind.Email,
+                    values = draft.emails,
+                    onChange = { list -> viewModel.update { it.copy(emails = list) } },
+                    placeholder = stringResource(R.string.feature_contacts_emails),
+                    addLabel = stringResource(R.string.feature_contacts_add_email),
+                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Email),
+                )
+
                 ParloButton(
-                    text = stringResource(R.string.feature_contacts_remove_photo),
+                    text = stringResource(
+                        if (moreFields) {
+                            R.string.feature_contacts_fewer_fields
+                        } else {
+                            R.string.feature_contacts_more_fields
+                        },
+                    ),
                     style = ButtonStyle.Text,
-                    onClick = viewModel::removePhoto,
+                    icon = if (moreFields) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    onClick = { moreFields = !moreFields },
                 )
+                AnimatedVisibility(
+                    visible = moreFields,
+                    enter = expandVertically(ParloMotion.standard()) +
+                        fadeIn(ParloMotion.standard()),
+                    exit = shrinkVertically(ParloMotion.standard()) +
+                        fadeOut(ParloMotion.standard()),
+                ) { MoreFields(state, viewModel) }
+                Spacer(Modifier.height(48.dp))
             }
-            if (state.isNew && !draft.isProfile && state.accounts.size > 1) {
-                val device = stringResource(R.string.feature_contacts_device)
-                AssistChip(
-                    onClick = { showAccounts = true },
-                    label = {
-                        val where = draft.account?.label ?: device
-                        Text(stringResource(R.string.feature_contacts_saved_in) + ": " + where)
-                    },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-            }
-
-            SectionHeader(stringResource(R.string.feature_contacts_name), Modifier.padding(start = 0.dp))
-            NameFields(draft.name, fullName, onToggle = { fullName = !fullName }) { name ->
-                viewModel.update { it.copy(name = name) }
-            }
-
-            SectionHeader(stringResource(R.string.feature_contacts_phone_numbers))
-            LabeledFieldList(
-                kind = FieldKind.Phone,
-                values = draft.phones,
-                onChange = { list -> viewModel.update { it.copy(phones = list) } },
-                placeholder = stringResource(R.string.feature_contacts_phone_numbers),
-                addLabel = stringResource(R.string.feature_contacts_add_phone),
-                keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            )
-            SectionHeader(stringResource(R.string.feature_contacts_emails))
-            LabeledFieldList(
-                kind = FieldKind.Email,
-                values = draft.emails,
-                onChange = { list -> viewModel.update { it.copy(emails = list) } },
-                placeholder = stringResource(R.string.feature_contacts_emails),
-                addLabel = stringResource(R.string.feature_contacts_add_email),
-                keyboard = KeyboardOptions(keyboardType = KeyboardType.Email),
-            )
-
-            ParloButton(
-                text = stringResource(
-                    if (moreFields) R.string.feature_contacts_fewer_fields else R.string.feature_contacts_more_fields,
-                ),
-                style = ButtonStyle.Text,
-                icon = if (moreFields) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                onClick = { moreFields = !moreFields },
-            )
-            AnimatedVisibility(
-                visible = moreFields,
-                enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
-                exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
-            ) { MoreFields(state, viewModel) }
-            Spacer(Modifier.height(48.dp))
         }
     }
 
@@ -259,7 +291,13 @@ private fun NameFields(
             }
             ParloIconButton(
                 if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                stringResource(R.string.feature_contacts_more_fields),
+                stringResource(
+                    if (expanded) {
+                        R.string.feature_contacts_fewer_name_fields
+                    } else {
+                        R.string.feature_contacts_more_name_fields
+                    },
+                ),
                 onClick = onToggle,
             )
         }
@@ -361,18 +399,19 @@ private fun MoreFields(state: ContactEditUiState, viewModel: ContactEditViewMode
         }
         if (state.groups.isNotEmpty() && !draft.isProfile) {
             SectionHeader(stringResource(R.string.feature_contacts_groups))
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.groups.forEach { group ->
+            EditorCard(spacing = 0.dp, padding = 0.dp) {
+                state.groups.forEachIndexed { index, group ->
                     val member = group.id in draft.groupIds
-                    FilterChip(
-                        selected = member,
-                        onClick = {
+                    CheckRow(
+                        title = group.title,
+                        checked = member,
+                        onCheckedChange = { on ->
                             viewModel.update {
-                                it.copy(groupIds = if (member) it.groupIds - group.id else it.groupIds + group.id)
+                                it.copy(groupIds = if (on) it.groupIds + group.id else it.groupIds - group.id)
                             }
                         },
-                        label = { Text(group.title) },
                     )
+                    if (index < state.groups.size - 1) GroupDivider()
                 }
             }
         }
@@ -388,3 +427,6 @@ private fun Field(value: String, label: Int, onChange: (String) -> Unit) {
         clearDescription = stringResource(R.string.feature_contacts_clear),
     )
 }
+
+private val SAVE_SLOT_WIDTH = 64.dp
+private val SAVE_SLOT_HEIGHT = 40.dp

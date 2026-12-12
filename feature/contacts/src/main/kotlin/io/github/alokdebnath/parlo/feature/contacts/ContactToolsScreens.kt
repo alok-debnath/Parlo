@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,8 +19,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,13 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
+import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
+import io.github.alokdebnath.parlo.core.designsystem.component.CheckRow
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
@@ -50,8 +48,11 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
-import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
+import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
+import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
+import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.DuplicateReason
 import java.util.concurrent.TimeUnit
 
@@ -79,7 +80,11 @@ fun ContactGroupsScreen(navigator: ContactsNavigator, viewModel: ContactGroupsVi
             )
         },
     ) {
-        val list = groups ?: return@LargeHeaderList
+        val list = groups
+        if (list == null) {
+            skeletonCard("groups")
+            return@LargeHeaderList
+        }
         if (list.isEmpty()) {
             item {
                 EmptyState(
@@ -91,8 +96,8 @@ fun ContactGroupsScreen(navigator: ContactsNavigator, viewModel: ContactGroupsVi
             }
         }
         list.forEachIndexed { index, group ->
-            item(key = group.id) {
-                Box(Modifier.groupedItem(index, list.size)) {
+            item(key = group.id, contentType = if (index == list.size - 1) CARD_END else null) {
+                Box(Modifier.animateItem().groupedItem(index, list.size)) {
                     ParloRow(
                         title = group.title,
                         subtitle = pluralStringResource(
@@ -127,7 +132,7 @@ fun ContactGroupScreen(
             it.create(groupId)
         },
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val members by viewModel.members.collectAsStateWithLifecycle()
     var renaming by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -135,13 +140,17 @@ fun ContactGroupScreen(
 
     LargeHeaderList(
         title = shownTitle,
-        subtitle = pluralStringResource(R.plurals.feature_contacts_members, state.members.size, state.members.size),
+        subtitle = members?.let { pluralStringResource(R.plurals.feature_contacts_members, it.size, it.size) },
         navigationIcon = { BackButton(navigator::back) },
         actions = {
             ParloIconButton(
                 Icons.Filled.PersonAdd,
                 stringResource(R.string.feature_contacts_add_members),
-                onClick = { picking = true },
+                enabled = members != null,
+                onClick = {
+                    viewModel.loadEveryone()
+                    picking = true
+                },
             )
             ParloIconButton(
                 Icons.Filled.Edit,
@@ -155,7 +164,12 @@ fun ContactGroupScreen(
             )
         },
     ) {
-        if (state.members.isEmpty()) {
+        val list = members
+        if (list == null) {
+            skeletonCard("members")
+            return@LargeHeaderList
+        }
+        if (list.isEmpty()) {
             item {
                 EmptyState(
                     Icons.Filled.Group,
@@ -165,9 +179,9 @@ fun ContactGroupScreen(
                 )
             }
         }
-        state.members.forEachIndexed { index, contact ->
-            item(key = contact.id) {
-                Box(Modifier.groupedItem(index, state.members.size)) {
+        list.forEachIndexed { index, contact ->
+            item(key = contact.id, contentType = if (index == list.size - 1) CARD_END else null) {
+                Box(Modifier.animateItem().groupedItem(index, list.size)) {
                     ContactRow(contact, contact.name, selecting = false, selected = false, onClick = {
                         navigator.openContact(contact.id)
                     }, onLongClick = {})
@@ -196,32 +210,46 @@ fun ContactGroupScreen(
         title = stringResource(R.string.feature_contacts_delete_group),
         destructive = true,
     )
+    MemberPicker(
+        visible = picking,
+        everyone = viewModel.everyone.collectAsStateWithLifecycle().value,
+        current = members.orEmpty().map { it.id }.toSet(),
+        onDismiss = { picking = false },
+        onDone = viewModel::setMembers,
+    )
+}
+
+@Composable
+private fun MemberPicker(
+    visible: Boolean,
+    everyone: List<ContactSummary>?,
+    current: Set<Long>,
+    onDismiss: () -> Unit,
+    onDone: (Set<Long>) -> Unit,
+) {
     var chosen by remember { mutableStateOf(emptySet<Long>()) }
     // Each opening starts from the current members.
-    LaunchedEffect(picking) { if (picking) chosen = state.members.map { it.id }.toSet() }
+    LaunchedEffect(visible) { if (visible) chosen = current }
     ParloDialog(
-        visible = picking,
-        onDismiss = { picking = false },
+        visible = visible,
+        onDismiss = onDismiss,
         confirmLabel = stringResource(R.string.feature_contacts_done),
-        onConfirm = { viewModel.setMembers(chosen) },
+        onConfirm = { onDone(chosen) },
         dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = stringResource(R.string.feature_contacts_add_members),
     ) {
-        LazyColumn(Modifier.heightIn(max = 420.dp).padding(horizontal = 24.dp, vertical = 8.dp)) {
-            items(state.everyone, key = { it.id }) { contact ->
-                val checked = contact.id in chosen
-                Row(
-                    modifier = Modifier.fillMaxWidth().toggleable(
-                        value = checked,
-                        role = Role.Checkbox,
-                        interactionSource = null,
-                        indication = null,
-                        onValueChange = { on -> chosen = if (on) chosen + contact.id else chosen - contact.id },
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = checked, onCheckedChange = null)
-                    Text(contact.name)
+        LazyColumn(Modifier.heightIn(max = 420.dp).padding(vertical = 8.dp)) {
+            if (everyone == null) {
+                skeletonCard("everyone", rows = 3)
+            } else {
+                items(everyone, key = { it.id }) { contact ->
+                    CheckRow(
+                        title = contact.name,
+                        checked = contact.id in chosen,
+                        onCheckedChange = { on -> chosen = if (on) chosen + contact.id else chosen - contact.id },
+                        modifier = Modifier.animateItem(),
+                        leading = { Avatar(name = contact.name, photoUri = contact.photoUri, size = 40.dp) },
+                    )
                 }
             }
         }
@@ -231,6 +259,10 @@ fun ContactGroupScreen(
 @Composable
 fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashViewModel = hiltViewModel()) {
     val items by viewModel.items.collectAsStateWithLifecycle()
+    // One reading of the clock for the page, not one per recomposition.
+    val now = remember { System.currentTimeMillis() }
+    var confirmEmpty by rememberSaveable { mutableStateOf(false) }
+    var confirmForever by rememberSaveable { mutableStateOf<Long?>(null) }
     LargeHeaderList(
         title = stringResource(R.string.feature_contacts_trash),
         subtitle = stringResource(R.string.feature_contacts_trash_explain),
@@ -240,12 +272,16 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
                 ParloIconButton(
                     Icons.Filled.DeleteSweep,
                     stringResource(R.string.feature_contacts_empty_trash),
-                    onClick = viewModel::emptyTrash,
+                    onClick = { confirmEmpty = true },
                 )
             }
         },
     ) {
-        val list = items ?: return@LargeHeaderList
+        val list = items
+        if (list == null) {
+            skeletonCard("trash")
+            return@LargeHeaderList
+        }
         if (list.isEmpty()) {
             item {
                 EmptyState(
@@ -257,13 +293,11 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
             }
         }
         list.forEachIndexed { index, contact ->
-            item(key = contact.id) {
-                val daysLeft = (
-                    30 - TimeUnit.MILLISECONDS.toDays(
-                        System.currentTimeMillis() - contact.deletedAtMillis,
-                    )
-                    ).toInt().coerceAtLeast(0)
-                Column(Modifier.groupedItem(index, list.size)) {
+            item(key = contact.id, contentType = if (index == list.size - 1) CARD_END else null) {
+                val daysLeft = remember(contact.deletedAtMillis) {
+                    (30 - TimeUnit.MILLISECONDS.toDays(now - contact.deletedAtMillis)).toInt().coerceAtLeast(0)
+                }
+                Column(Modifier.animateItem().groupedItem(index, list.size)) {
                     ParloRow(
                         title = contact.name,
                         subtitle = pluralStringResource(R.plurals.feature_contacts_days_left, daysLeft, daysLeft),
@@ -277,7 +311,7 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
                             ParloIconButton(
                                 Icons.Filled.Delete,
                                 stringResource(R.string.feature_contacts_delete_forever),
-                                onClick = { viewModel.deleteForever(contact.id) },
+                                onClick = { confirmForever = contact.id },
                             )
                         },
                     )
@@ -285,11 +319,35 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
             }
         }
     }
+    ParloDialog(
+        visible = confirmEmpty,
+        onDismiss = { confirmEmpty = false },
+        confirmLabel = stringResource(R.string.feature_contacts_empty_trash),
+        onConfirm = viewModel::emptyTrash,
+        dismissLabel = stringResource(R.string.feature_contacts_cancel),
+        title = stringResource(R.string.feature_contacts_empty_trash_title),
+        text = stringResource(R.string.feature_contacts_delete_forever_explain),
+        destructive = true,
+    )
+    val forever = rememberLastNonNull(confirmForever)
+    ParloDialog(
+        visible = confirmForever != null,
+        onDismiss = { confirmForever = null },
+        confirmLabel = stringResource(R.string.feature_contacts_delete_forever),
+        onConfirm = { forever?.let(viewModel::deleteForever) },
+        dismissLabel = stringResource(R.string.feature_contacts_cancel),
+        title = stringResource(R.string.feature_contacts_delete_forever_title),
+        text = stringResource(R.string.feature_contacts_delete_forever_explain),
+        destructive = true,
+    )
 }
 
 @Composable
 fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDuplicatesViewModel = hiltViewModel()) {
     val sets by viewModel.sets.collectAsStateWithLifecycle()
+    var confirmMergeAll by rememberSaveable { mutableStateOf(false) }
+    val sameName = stringResource(R.string.feature_contacts_same_name)
+    val sameNumber = stringResource(R.string.feature_contacts_same_number)
     LargeHeaderList(
         title = stringResource(R.string.feature_contacts_duplicates),
         navigationIcon = { BackButton(navigator::back) },
@@ -298,12 +356,16 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
                 ParloButton(
                     text = stringResource(R.string.feature_contacts_merge_all),
                     style = ButtonStyle.Text,
-                    onClick = viewModel::mergeAll,
+                    onClick = { confirmMergeAll = true },
                 )
             }
         },
     ) {
-        val list = sets ?: return@LargeHeaderList
+        val list = sets
+        if (list == null) {
+            skeletonCard("duplicates")
+            return@LargeHeaderList
+        }
         if (list.isEmpty()) {
             item {
                 EmptyState(
@@ -314,44 +376,36 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
                 )
             }
         }
-        list.forEachIndexed { setIndex, set ->
-            item(key = "set-$setIndex") {
-                SectionHeader(
-                    stringResource(
-                        if (set.reason ==
-                            DuplicateReason.SameName
-                        ) {
-                            R.string.feature_contacts_same_name
-                        } else {
-                            R.string.feature_contacts_same_number
-                        },
-                    ),
-                )
-                Column(Modifier.groupedItem(0, 1)) {
-                    set.contacts.forEachIndexed { index, contact ->
-                        ParloRow(title = contact.name, leading = {
-                            Avatar(name = contact.name, photoUri = contact.photoUri)
-                        })
-                        if (index <
-                            set.contacts.size - 1
-                        ) {
-                            HorizontalDivider(
-                                Modifier.padding(start = 76.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                            )
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
-                        ParloButton(
-                            text = stringResource(R.string.feature_contacts_merge),
-                            style = ButtonStyle.Text,
-                            onClick = { viewModel.merge(set) },
-                        )
-                    }
+        list.forEach { set ->
+            // Keyed by the contacts, so merging one set doesn't re-key the sets after it.
+            val key = "set-" + set.contacts.joinToString("-") { it.id.toString() }
+            val rows = set.contacts.map<_, @Composable () -> Unit> { contact ->
+                {
+                    ParloRow(title = contact.name, leading = {
+                        Avatar(name = contact.name, photoUri = contact.photoUri)
+                    })
+                }
+            } + {
+                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
+                    ParloButton(
+                        text = stringResource(R.string.feature_contacts_merge),
+                        style = ButtonStyle.Text,
+                        onClick = { viewModel.merge(set) },
+                    )
                 }
             }
+            cardGroup(key, if (set.reason == DuplicateReason.SameName) sameName else sameNumber, rows)
         }
     }
+    ParloDialog(
+        visible = confirmMergeAll,
+        onDismiss = { confirmMergeAll = false },
+        confirmLabel = stringResource(R.string.feature_contacts_merge_all),
+        onConfirm = viewModel::mergeAll,
+        dismissLabel = stringResource(R.string.feature_contacts_cancel),
+        title = stringResource(R.string.feature_contacts_merge_all_title),
+        text = stringResource(R.string.feature_contacts_merge_all_explain),
+    )
 }
 
 @Composable

@@ -79,7 +79,6 @@
     <string name="feature_recorder_restore_running">Looking for recordings…</string>
     <string name="feature_recorder_restore_denied">Parlo only needs to see your audio files to find the recordings it kept. Nothing leaves your phone.</string>
     <string name="feature_recorder_restore_denied_permanent">Access to audio files is turned off. Allow it in the app settings to restore recordings.</string>
-    <string name="feature_recorder_restore_open_settings">Open settings</string>
     <string name="feature_recorder_restore_failed">The recordings could not be restored.</string>
     <string name="feature_recorder_restore_none">Nothing new to restore.</string>
     <string name="feature_recorder_restore_done">Restored %1$s and %2$s.</string>

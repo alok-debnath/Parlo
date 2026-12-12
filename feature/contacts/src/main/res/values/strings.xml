@@ -112,6 +112,8 @@
     <string name="feature_contacts_note">Notes</string>
     <string name="feature_contacts_more_fields">More fields</string>
     <string name="feature_contacts_fewer_fields">Fewer fields</string>
+    <string name="feature_contacts_more_name_fields">More name fields</string>
+    <string name="feature_contacts_fewer_name_fields">Fewer name fields</string>
     <string name="feature_contacts_remove">Remove</string>
     <string name="feature_contacts_label">Label</string>
     <string name="feature_contacts_custom_label">Custom label</string>
@@ -140,6 +142,9 @@
     <string name="feature_contacts_restore">Restore</string>
     <string name="feature_contacts_delete_forever">Delete forever</string>
     <string name="feature_contacts_empty_trash">Empty trash</string>
+    <string name="feature_contacts_empty_trash_title">Empty the trash?</string>
+    <string name="feature_contacts_delete_forever_title">Delete this contact forever?</string>
+    <string name="feature_contacts_delete_forever_explain">This can\'t be undone.</string>
     <plurals name="feature_contacts_days_left">
         <item quantity="one">%d day left</item>
         <item quantity="other">%d days left</item>
@@ -149,6 +154,8 @@
     <string name="feature_contacts_no_duplicates">No duplicates found</string>
     <string name="feature_contacts_merge">Merge</string>
     <string name="feature_contacts_merge_all">Merge all</string>
+    <string name="feature_contacts_merge_all_title">Merge all duplicates?</string>
+    <string name="feature_contacts_merge_all_explain">Contacts in each set are joined into one.</string>
     <string name="feature_contacts_same_name">Same name</string>
     <string name="feature_contacts_same_number">Same phone number</string>
 </resources>

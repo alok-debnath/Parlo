@@ -63,7 +63,7 @@ internal fun CallLogEntry.displayName(resolvedName: String?): String = when {
 
 @Composable
 internal fun dayLabel(day: LocalDate): String {
-    val today = remember { LocalDate.now() }
+    val today = LocalDate.now()
     val locale = LocalConfiguration.current.locales[0]
     val weekday = remember(locale) { DateTimeFormatter.ofPattern("EEEE", locale) }
     val dayMonth = remember(locale) {

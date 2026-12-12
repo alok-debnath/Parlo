@@ -18,6 +18,8 @@ enum class SettingsPage : NavKey {
     Appearance,
     Backup,
     About,
+    Licence,
+    Notices,
 }
 
 @Serializable

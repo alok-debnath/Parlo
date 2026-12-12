@@ -14,9 +14,11 @@ import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.DuplicateSet
 import io.github.alokdebnath.parlo.core.model.TrashedContact
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -30,23 +32,28 @@ class ContactGroupsViewModel @Inject constructor(private val groups: ContactGrou
     }
 }
 
-data class GroupUiState(
-    val members: List<ContactSummary> = emptyList(),
-    val everyone: List<ContactSummary> = emptyList(),
-)
-
 @HiltViewModel(assistedFactory = ContactGroupViewModel.Factory::class)
 class ContactGroupViewModel @AssistedInject constructor(
     @Assisted private val groupId: Long,
     private val groups: ContactGroupsRepository,
-    contacts: ContactsRepository,
+    private val contacts: ContactsRepository,
 ) : ViewModel() {
-    val uiState: StateFlow<GroupUiState> = combine(
-        groups.observeMembers(groupId),
-        contacts.observeContacts(),
-        ::GroupUiState,
-    )
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GroupUiState())
+    /** Null until the first read, so the page doesn't flash "No members". */
+    val members: StateFlow<List<ContactSummary>?> = groups.observeMembers(groupId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _everyone = MutableStateFlow<List<ContactSummary>?>(null)
+
+    /** Every contact, for the member picker; empty until [loadEveryone] is called. */
+    val everyone: StateFlow<List<ContactSummary>?> = _everyone.asStateFlow()
+
+    /** Reads the whole contact list, only when the picker opens. */
+    fun loadEveryone() {
+        viewModelScope.launch {
+            // A failed read leaves an empty list, so the picker never sits on its skeleton.
+            _everyone.value = runCatching { contacts.observeContacts().first() }.getOrDefault(emptyList())
+        }
+    }
 
     fun rename(title: String) {
         viewModelScope.launch { groups.rename(groupId, title) }
@@ -60,7 +67,8 @@ class ContactGroupViewModel @AssistedInject constructor(
     }
 
     fun setMembers(ids: Set<Long>) {
-        val current = uiState.value.members.map { it.id }.toSet()
+        // Not loaded yet: members would read as empty and every one would be added again.
+        val current = members.value?.map { it.id }?.toSet() ?: return
         viewModelScope.launch {
             groups.addMembers(groupId, ids - current)
             groups.removeMembers(groupId, current - ids)

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="feature_settings_not_available">Not available on this phone</string>
     <string name="feature_settings_title">Settings</string>
     <string name="feature_settings_back">Back</string>
 
@@ -45,6 +46,9 @@
         <item quantity="one">Blocked %d number</item>
         <item quantity="other">Blocked %d numbers</item>
     </plurals>
+    <string name="feature_settings_block_import_failed">Could not read that file</string>
+    <string name="feature_settings_block_export_done">Blocked numbers exported</string>
+    <string name="feature_settings_block_export_failed">Could not save the file</string>
     <string name="feature_settings_block_needs_default">Make Parlo your default phone app to manage blocked numbers.</string>
 
     <!-- Call display -->
@@ -70,12 +74,18 @@
         <item quantity="one">After %d second</item>
         <item quantity="other">After %d seconds</item>
     </plurals>
+    <string name="feature_settings_auto_answer_delay_title">Delay before answering</string>
+    <plurals name="feature_settings_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
     <string name="feature_settings_side_key_ends">Press Side key to end calls</string>
     <string name="feature_settings_side_key_summary">Set in Android\'s accessibility settings</string>
     <string name="feature_settings_proximity">Turn off screen during calls</string>
     <string name="feature_settings_proximity_summary">When the phone is near your ear</string>
 
     <!-- Quick decline -->
+    <string name="feature_settings_no_messages">No quick decline messages. Add one to offer it when you decline a call.</string>
     <string name="feature_settings_add_message">Add message</string>
     <string name="feature_settings_message_hint">Message</string>
     <string name="feature_settings_delete">Delete</string>
@@ -109,6 +119,8 @@
     <string name="feature_settings_backup_import">Restore settings from a file</string>
     <string name="feature_settings_backup_done">Settings saved</string>
     <string name="feature_settings_restore_done">Settings restored</string>
+    <string name="feature_settings_backup_failed">Could not save the backup</string>
+    <string name="feature_settings_working">Working…</string>
     <string name="feature_settings_restore_failed">That file isn\'t a Parlo settings backup</string>
 
     <!-- About -->
@@ -139,4 +151,5 @@
         <item quantity="one">%d message</item>
         <item quantity="other">%d messages</item>
     </plurals>
+    <string name="feature_settings_legal_unreadable">This text couldn\'t be opened.</string>
 </resources>

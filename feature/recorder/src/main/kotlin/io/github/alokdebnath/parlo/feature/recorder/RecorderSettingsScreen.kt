@@ -14,6 +14,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -23,6 +24,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,16 +53,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -72,7 +78,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
-import io.github.alokdebnath.parlo.core.designsystem.component.ListGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
@@ -87,6 +92,7 @@ import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.recorder.PairingService
 import io.github.alokdebnath.parlo.core.recorder.RecorderAvailability
 import io.github.alokdebnath.parlo.core.recorder.RecorderManager
+import io.github.alokdebnath.parlo.core.recorder.RecorderProblem
 import io.github.alokdebnath.parlo.core.recorder.RecorderState
 import io.github.alokdebnath.parlo.core.recorder.RestoreRecordings
 import io.github.alokdebnath.parlo.core.recorder.RestoreResult
@@ -250,7 +256,7 @@ fun RecorderSettingsScreen(
             )
         },
     ) {
-        item(key = "status") { RecorderStatusCard(state, viewModel, context) }
+        singleCard("status") { RecorderStatusCard(state, viewModel, context) }
         cardGroup(
             "auto",
             header = resources.getString(R.string.feature_recorder_record_auto),
@@ -265,9 +271,7 @@ fun RecorderSettingsScreen(
             },
         )
         if (state.settings.autoRecord == AutoRecord.SelectedNumbers) {
-            item(key = "numbers") {
-                SelectedNumbers(state.settings.selectedNumbers, viewModel, Modifier.animateItem())
-            }
+            singleCard("numbers") { SelectedNumbers(state.settings.selectedNumbers, viewModel) }
         }
         cardGroup(
             "mode",
@@ -307,10 +311,17 @@ fun RecorderSettingsScreen(
             rows = listOf(
                 { ParloRow(title = stringResource(R.string.feature_recorder_recordings), onClick = onOpenRecordings) },
                 {
+                    val running = state.restore == RestoreStatus.Running
+                    val blocked = (state.restore as? RestoreStatus.Denied)?.permanent == true
                     ParloRow(
                         title = stringResource(R.string.feature_recorder_restore),
-                        subtitle = stringResource(R.string.feature_recorder_restore_summary),
-                        onClick = { askToRestore.launch(RestoreRecordings.permission) },
+                        modifier = Modifier.dimmed(running),
+                        subtitleContent = { RestoreSubtitle(state.restore) },
+                        onClick = when {
+                            running -> null
+                            blocked -> ({ context.openAppSettings() })
+                            else -> ({ askToRestore.launch(RestoreRecordings.permission) })
+                        },
                     )
                 },
                 {
@@ -321,9 +332,6 @@ fun RecorderSettingsScreen(
                 },
             ),
         )
-        item(key = "restore_status") {
-            RestoreStatusBlock(state.restore, onOpenSettings = { context.openAppSettings() })
-        }
         item(key = "consent") {
             Text(
                 text = stringResource(R.string.feature_recorder_record_consent),
@@ -336,86 +344,97 @@ fun RecorderSettingsScreen(
     }
 }
 
+/** What the status card says; the whole card body swaps when any of it changes. */
+private data class StatusContent(
+    val availability: RecorderAvailability,
+    val problem: RecorderProblem?,
+    val developerOptionsOn: Boolean,
+)
+
 @Composable
-private fun RecorderStatusCard(
+private fun ColumnScope.RecorderStatusCard(
     state: RecordingSettingsUiState,
     viewModel: RecordingSettingsViewModel,
     context: Context,
 ) {
     val recorder = state.recorder
-    ListGroup(Modifier.padding(bottom = 12.dp)) {
+    AnimatedContent(
+        targetState = StatusContent(recorder.availability, recorder.problem, state.developerOptionsOn),
+        transitionSpec = {
+            (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.96f))
+                .togetherWith(fadeOut(ParloMotion.standard()))
+                .using(SizeTransform(clip = false))
+        },
+        label = "recorder status",
+    ) { content ->
+        val availability = content.availability
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(recorder.availability.title()), style = MaterialTheme.typography.titleLarge)
-            val explanation = recorder.problem?.let { stringResource(it.message()) }
-                ?: stringResource(recorder.availability.summary(state.developerOptionsOn))
+            Text(stringResource(availability.title()), style = MaterialTheme.typography.titleLarge)
+            val explanation = content.problem?.let { stringResource(it.message()) }
+                ?: stringResource(availability.summary(content.developerOptionsOn))
             Text(
                 explanation,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            AnimatedContent(
-                targetState = recorder.availability,
+            Row(
                 modifier = Modifier.padding(top = 8.dp),
-                transitionSpec = {
-                    (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.96f))
-                        .togetherWith(fadeOut(ParloMotion.standard()))
-                        .using(SizeTransform(clip = false))
-                },
-                label = "recorder actions",
-            ) { availability ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    when (availability) {
-                        RecorderAvailability.NotPaired -> ParloButton(
-                            text = stringResource(R.string.feature_recorder_record_set_up),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when (availability) {
+                    RecorderAvailability.NotPaired -> ParloButton(
+                        text = stringResource(R.string.feature_recorder_record_set_up),
+                        onClick = {
+                            PairingService.start(context)
+                            context.openDeveloperOptions()
+                        },
+                    )
+
+                    RecorderAvailability.Stopped -> {
+                        ParloButton(
+                            text = stringResource(R.string.feature_recorder_record_start),
+                            onClick = viewModel::startRecorder,
+                        )
+                        ParloButton(
+                            text = stringResource(R.string.feature_recorder_record_pair_again),
                             onClick = {
                                 PairingService.start(context)
                                 context.openDeveloperOptions()
                             },
-                        )
-
-                        RecorderAvailability.Stopped -> {
-                            ParloButton(
-                                text = stringResource(R.string.feature_recorder_record_start),
-                                onClick = viewModel::startRecorder,
-                            )
-                            ParloButton(
-                                text = stringResource(R.string.feature_recorder_record_pair_again),
-                                onClick = {
-                                    PairingService.start(context)
-                                    context.openDeveloperOptions()
-                                },
-                                style = ButtonStyle.Text,
-                            )
-                        }
-
-                        RecorderAvailability.Starting -> Row(
-                            modifier = Modifier.heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text(
-                                stringResource(R.string.feature_recorder_record_state_starting),
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-
-                        RecorderAvailability.Running -> ParloButton(
-                            text = stringResource(R.string.feature_recorder_record_stop),
-                            onClick = viewModel::stopRecorder,
-                            style = ButtonStyle.Tonal,
-                        )
-                    }
-                    if (availability != RecorderAvailability.NotPaired) {
-                        ParloButton(
-                            text = stringResource(R.string.feature_recorder_record_unpair),
-                            onClick = viewModel::unpair,
                             style = ButtonStyle.Text,
                         )
                     }
+
+                    RecorderAvailability.Starting -> Row(
+                        modifier = Modifier.heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            trackColor = Color.Transparent,
+                            strokeWidth = 2.dp,
+                        )
+                        Text(
+                            stringResource(R.string.feature_recorder_record_state_starting),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+
+                    RecorderAvailability.Running -> ParloButton(
+                        text = stringResource(R.string.feature_recorder_record_stop),
+                        onClick = viewModel::stopRecorder,
+                        style = ButtonStyle.Tonal,
+                    )
+                }
+                if (availability != RecorderAvailability.NotPaired) {
+                    ParloButton(
+                        text = stringResource(R.string.feature_recorder_record_unpair),
+                        onClick = viewModel::unpair,
+                        style = ButtonStyle.Text,
+                    )
                 }
             }
         }
@@ -423,11 +442,7 @@ private fun RecorderStatusCard(
 }
 
 @Composable
-private fun SelectedNumbers(
-    numbers: Set<String>,
-    viewModel: RecordingSettingsViewModel,
-    modifier: Modifier = Modifier,
-) {
+private fun SelectedNumbers(numbers: Set<String>, viewModel: RecordingSettingsViewModel) {
     val input = rememberTextFieldState()
     // Removal is saved at once; the row just stays drawn until its exit animation is done.
     var removing by remember { mutableStateOf(emptySet<String>()) }
@@ -439,7 +454,7 @@ private fun SelectedNumbers(
             input.clearText()
         }
     }
-    ListGroup(modifier.padding(bottom = 12.dp).animateContentSize(ParloMotion.standard())) {
+    Column(Modifier.animateContentSize(ParloMotion.standard())) {
         (numbers + removing).sorted().forEach { number ->
             key(number) {
                 val shown = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -497,36 +512,35 @@ private fun SelectedNumbers(
 
 private const val REMOVE_MILLIS = 250L
 
+/** The restore row's second line: what it does, then what the last run did, with progress while it works. */
 @Composable
-private fun RestoreStatusBlock(status: RestoreStatus, onOpenSettings: () -> Unit) {
+private fun RestoreSubtitle(status: RestoreStatus) {
     AnimatedContent(
         targetState = status,
         transitionSpec = { fadeIn(tween(FADE_MILLIS)) togetherWith fadeOut(tween(FADE_MILLIS)) },
         contentKey = { it::class },
         label = "restoreStatus",
     ) { shown ->
-        if (shown == RestoreStatus.Idle) {
-            Spacer(Modifier.height(0.dp))
-        } else {
-            Column(
-                modifier = Modifier
-                    .padding(horizontal = ParloSpacing.textStart, vertical = 8.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (shown == RestoreStatus.Running) LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(
-                    text = restoreMessage(shown),
-                    style = MaterialTheme.typography.bodyMedium,
+        Column(
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val idle = shown == RestoreStatus.Idle
+            Text(
+                text = if (idle) stringResource(R.string.feature_recorder_restore_summary) else restoreMessage(shown),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                color = if (idle) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+            )
+            if (shown == RestoreStatus.Running) {
+                LinearProgressIndicator(
+                    Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 )
-                if (shown is RestoreStatus.Denied && shown.permanent) {
-                    ParloButton(
-                        text = stringResource(R.string.feature_recorder_restore_open_settings),
-                        onClick = onOpenSettings,
-                        style = ButtonStyle.Text,
-                    )
-                }
             }
         }
     }
@@ -581,6 +595,14 @@ private fun Context.openAppSettings() {
 
 private const val RESTORE_STATUS_MILLIS = 6_000L
 private const val FADE_MILLIS = 150
+private const val DISABLED_ALPHA = 0.38f
+
+/** Fades to the disabled look and tells TalkBack the row is disabled. */
+@Composable
+private fun Modifier.dimmed(disabled: Boolean): Modifier {
+    val alpha by animateFloatAsState(if (disabled) DISABLED_ALPHA else 1f, ParloMotion.standard(), label = "dim")
+    return graphicsLayer { this.alpha = alpha }.then(if (disabled) Modifier.semantics { disabled() } else Modifier)
+}
 
 private fun Context.openDeveloperOptions() {
     try {
