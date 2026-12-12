@@ -127,6 +127,23 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | ⬜ VoIP calls (WhatsApp, Telegram, Signal) on Android 14+ | ShizuCallRecorder, JemRec |
 | ⬜ Setup guide for Developer options and pairing, including manufacturer quirks | JemRec |
 
+#### Why the recorder needs debugging left on
+
+Checked on the Android 15 emulator on 2026-12-12:
+
+- **Parlo can't be granted the permission.** `CAPTURE_AUDIO_OUTPUT` is `signature|privileged|role`. `pm grant` refuses it, and every system role that carries it (`SYSTEM_SPEECH_RECOGNIZER`, `SYSTEM_AUDIO_INTELLIGENCE` and others) rejects Parlo with "Package does not qualify for the role". Only the shell user holds it, so recording must happen in a process running as shell.
+- **The shell process can't outlive adbd.** A process started over ADB, even with `setsid nohup`, stays in adbd's cgroup (`/uid_0/pid_<adbd>`), and shell may not move itself out (`cgroup.procs` and `mkdir` are denied). When adbd stops, init kills the whole cgroup.
+- adbd keeps running while **USB debugging** is on, even with no cable and with wireless debugging off. With USB debugging off, adbd runs only while wireless debugging is on, and wireless debugging turns off when Wi-Fi drops.
+
+So there are two ways to run the recorder, and the setup guide must explain both:
+
+| Mode | Stays on | Records calls when | Catch |
+|---|---|---|---|
+| Keep USB debugging on (default) | Developer options, USB debugging | Always, until a reboot | Some banking and payment apps refuse to run while debugging is on; some manufacturers switch USB debugging off by themselves |
+| Start per call | Developer options, wireless debugging | Only on a Wi-Fi network that wireless debugging trusts | No recording on mobile data; the recorder starts a second or two into the call |
+
+After a reboot, both modes need wireless debugging and Wi-Fi once to start the recorder again.
+
 ### Phase 7: Settings and polish
 
 | Feature | Reference |

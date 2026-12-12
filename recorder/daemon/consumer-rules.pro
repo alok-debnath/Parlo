@@ -2,3 +2,5 @@
 -keep class io.github.alokdebnath.parlo.recorder.daemon.RecorderDaemon {
     public static void main(java.lang.String[]);
 }
+# ShellContext overrides framework methods that the audio framework calls by name.
+-keep class io.github.alokdebnath.parlo.recorder.daemon.ShellContext { *; }
