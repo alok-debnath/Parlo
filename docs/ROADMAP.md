@@ -24,7 +24,15 @@ Where Parlo's code is substantially derived from a reference app, the file keeps
 
 ## Design direction
 
-Parlo's look takes inspiration from **Nothing OS 5.0** (2026): a mostly monochrome interface, bold type, and dot-matrix display lettering for numbers and headings. It is inspiration only: Nothing's fonts and graphics are not used. Dot-matrix lettering uses an open font such as [Doto](https://fonts.google.com/specimen/Doto) (SIL Open Font License). Contrast and TalkBack support come first.
+**Base: Samsung One UI's Phone app**: its feature set, its layout and its behaviour. Examples:
+
+- Large headers that take the top third of the screen, so the content sits within thumb reach, and collapse into a small bar as you scroll.
+- Recents grouped by day. Tap a call to expand it with call, message and details buttons; swipe right to call back, left to message.
+- Settings grouped into rounded cards, with clear categories.
+
+**From Nothing OS: the cleanliness**: a monochrome palette, the Geist typeface (Nothing OS 5.0's system font, SIL OFL licence) and subtle frosted-glass bars.
+
+Only the look and behaviour are copied. Samsung's and Nothing's fonts, icons and images are not used.
 
 ## Phases
 
@@ -50,12 +58,19 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | ⬜ Missed-call notification with Call back and Message | Koler `MissedCallNotification` |
 | ⬜ Emergency numbers and MMI codes such as `*#06#` | Fossify Phone (`CALL_PRIVILEGED`) |
 | ⬜ Own ringer (replaces Telecom's), respecting silent, vibrate and Do Not Disturb | Fossify Phone `CallService` |
+| ⬜ Answering and ending: Volume up answers, Side key ends, answer automatically on a headset after a delay | One UI |
+| ⬜ Call alerts: vibrate when answered, vibrate when the call ends, call-end tone | One UI |
+| ⬜ Quick decline messages, editable | One UI |
+| ⬜ Call background: a colour, gradient or picture behind the call screen | One UI |
+| ⬜ Call display while using other apps: full screen or pop-up | One UI |
 
 ### Phase 2: Call history
 
 | Feature | Reference |
 |---|---|
-| ⬜ Call history from the system call log, live-updating | Fossify Phone `RecentsHelper`, Koler `RecentRepository` |
+| ⬜ Call history from the system call log, live-updating, grouped by day | Fossify Phone `RecentsHelper`, Koler `RecentRepository` |
+| ⬜ Tap a call to expand it with call, message and details; swipe right to call, left to message | One UI |
+| ⬜ Select several calls with a long press, then delete or block | One UI |
 | ⬜ Group calls in a row from the same number; call details per group | Fossify Phone `ShowGroupedCallsDialog` |
 | ⬜ Filter by missed, incoming, outgoing or SIM; search | Fossify Phone |
 | ⬜ Delete single calls or all; export call history | Fossify Phone `ExportCallHistoryDialog` |
@@ -74,6 +89,11 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | ⬜ Import and export vCard (`.vcf`); scheduled automatic backups | Fossify Contacts `VcfImporter`, `VcfExporter`, `AutomaticBackupReceiver` |
 | ⬜ Find and merge duplicates | Fossify Commons |
 | ⬜ Handle "insert or edit contact" requests from other apps | Fossify Contacts `InsertOrEditContactActivity` |
+| ⬜ My profile card at the top of contacts | One UI |
+| ⬜ Trash: deleted contacts kept for 30 days and can be restored | One UI |
+| ⬜ A–Z index scroller along the edge of the list | One UI |
+| ⬜ Sort by first or last name; name format | One UI |
+| ⬜ Default storage location for new contacts (phone, SIM or an account) | One UI |
 
 ### Phase 4: Keypad and speed dial
 
@@ -100,7 +120,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | ⬜ Start the recorder as the shell user; turn wireless debugging off again | JemRec `DaemonLauncher` |
 | ⬜ Record both sides with `VOICE_CALL`; uplink and downlink as separate channels | ShizuCallRecorder `AudioRecordCapture` |
 | ⬜ Formats: AAC, Opus, FLAC, WAV; quality settings | ShizuCallRecorder |
-| ⬜ Rules: record all, none, or ask; per contact; contacts only; unknown numbers only | ShizuCallRecorder `RecordingDecisionEngine` |
+| ⬜ Auto record: all calls, calls from unsaved numbers, or calls with specific numbers (One UI's options) | One UI, ShizuCallRecorder `RecordingDecisionEngine` |
 | ⬜ Record button on the in-call screen; optional record button over other apps | JemRec |
 | ⬜ Recordings library: player, search, share, delete, notes | ShizuCallRecorder |
 | ⬜ Bring the recorder back after a reboot | JemRec |
@@ -111,8 +131,8 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 
 | Feature | Reference |
 |---|---|
-| ⬜ Settings: default tab, tabs shown, sort order, name format | Fossify Phone `SettingsActivity` |
-| ⬜ Themes: Material You, light, dark, black; accent colours | Fossify Commons `CustomizationActivity` |
+| ⬜ Call settings organised as One UI does: Block numbers, Record calls, Call display, Call background, Call alerts and ringtone, Answering and ending calls, Quick decline messages, Voicemail, Supplementary services, Other call settings | One UI |
+| ⬜ Themes: Classic monochrome or wallpaper colours; light, dark or system | — |
 | ⬜ Backup and restore of Parlo's own settings | — |
 | ⬜ Translations, accessibility (TalkBack), large fonts | — |
 | ⬜ Home screen shortcuts and widgets | — |

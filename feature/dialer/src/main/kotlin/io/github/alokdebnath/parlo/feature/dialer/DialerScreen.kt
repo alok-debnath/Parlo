@@ -131,7 +131,7 @@ private fun Keypad(
 @Preview(showBackground = true)
 @Composable
 private fun KeypadPreview() {
-    ParloTheme(dynamicColor = false) {
+    ParloTheme {
         Keypad(number = "+91 98765", onKey = {}, onDelete = {}, onCall = {})
     }
 }

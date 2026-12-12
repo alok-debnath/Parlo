@@ -5,4 +5,7 @@ plugins {
 
 dependencies {
     api(libs.androidx.compose.material.icons.extended)
+    api(libs.haze)
+    api(libs.haze.blur)
+    implementation(libs.coil.compose)
 }

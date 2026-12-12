@@ -17,7 +17,13 @@ import androidx.compose.ui.unit.dp
 
 /** A centred icon, title and message, for screens with nothing to show yet. */
 @Composable
-fun EmptyState(icon: ImageVector, title: String, message: String, modifier: Modifier = Modifier) {
+fun EmptyState(
+    icon: ImageVector,
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
+) {
     Column(
         modifier = modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -26,8 +32,8 @@ fun EmptyState(icon: ImageVector, title: String, message: String, modifier: Modi
         Icon(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(48.dp),
-            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(40.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(text = title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(
@@ -36,5 +42,6 @@ fun EmptyState(icon: ImageVector, title: String, message: String, modifier: Modi
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        action?.invoke()
     }
 }

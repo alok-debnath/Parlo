@@ -106,7 +106,7 @@ private fun CallState.label(): Int = when (this) {
 @Preview
 @Composable
 private fun IncomingPreview() {
-    ParloTheme(dynamicColor = false) {
+    ParloTheme {
         InCallContent(
             call = OngoingCall("1", "+91 98765 43210", CallState.Ringing, CallDirection.Incoming),
             onAnswer = {},
