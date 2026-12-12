@@ -1,7 +1,7 @@
 package io.github.alokdebnath.parlo.core.model
 
 data class AppearanceSettings(
-    val themeStyle: ThemeStyle = ThemeStyle.Classic,
+    val themeStyle: ThemeStyle = ThemeStyle.Adaptive,
     val darkMode: DarkMode = DarkMode.System,
 )
 
@@ -10,7 +10,10 @@ enum class ThemeStyle {
     /** Parlo's own palette: grouped greys with a blue accent. Stored as "Classic" for old backups. */
     Classic,
 
-    /** Colours taken from the wallpaper (Android 12+); falls back to Classic below that. */
+    /**
+     * The device's Material You colours (Android 12+), in whatever palette style the user picked
+     * for the system, such as tonal or expressive; falls back to Classic below Android 12. The default.
+     */
     Adaptive,
 }
 

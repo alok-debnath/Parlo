@@ -58,7 +58,7 @@ internal fun callStatus(call: OngoingCall): String = when (call.state) {
 }
 
 @Composable
-private fun rememberElapsed(sinceMillis: Long): String {
+internal fun rememberElapsed(sinceMillis: Long): String {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(sinceMillis) {
         while (true) {

@@ -2,21 +2,18 @@ package io.github.alokdebnath.parlo.feature.incall
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,15 +22,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Voicemail
+import androidx.compose.material.icons.outlined.Voicemail
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,19 +43,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -67,8 +70,8 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
 import io.github.alokdebnath.parlo.core.model.CallCapability
 import io.github.alokdebnath.parlo.core.model.OngoingCall
-import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -84,15 +87,18 @@ internal fun IncomingCall(call: OngoingCall, state: InCallUiState, viewModel: In
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CallerHeader(
-            call,
-            state,
-            callStatus(call),
-            Modifier.padding(top = 32.dp).graphicsLayer {
+        Column(
+            Modifier.graphicsLayer {
                 alpha = entrance.value
                 translationY = (1f - entrance.value) * 40.dp.toPx()
             },
-        )
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CallStatusLine(call, callStatus(call), sideClearance = 24.dp)
+            }
+            Spacer(Modifier.height(24.dp))
+            CallTitle(call, state)
+        }
         Spacer(Modifier.weight(1f))
         PulsingAvatar(name = caller.name, photoUri = caller.photoUri)
         Spacer(Modifier.weight(1f))
@@ -105,17 +111,17 @@ internal fun IncomingCall(call: OngoingCall, state: InCallUiState, viewModel: In
         ) {
             val canMessage = CallCapability.RespondViaText in call.capabilities
             if (canMessage || state.canAssist) {
-                Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     if (canMessage) {
                         SecondaryAction(
-                            icon = Icons.AutoMirrored.Filled.Message,
+                            icon = Icons.AutoMirrored.Outlined.Message,
                             label = stringResource(R.string.feature_incall_decline_with_message),
                             onClick = { showMessages = true },
                         )
                     }
                     if (state.canAssist) {
                         SecondaryAction(
-                            icon = Icons.Filled.Voicemail,
+                            icon = Icons.Outlined.Voicemail,
                             label = stringResource(R.string.feature_incall_send_to_assistant),
                             onClick = { viewModel.sendToAssistant(call) },
                         )
@@ -141,231 +147,186 @@ internal fun IncomingCall(call: OngoingCall, state: InCallUiState, viewModel: In
 /** The caller's avatar with soft rings spreading out from it while the phone rings. */
 @Composable
 private fun PulsingAvatar(name: String?, photoUri: String?) {
-    val transition = rememberInfiniteTransition(label = "pulse")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(PULSE_MILLIS, easing = LinearEasing)),
-        label = "phase",
-    )
-    val breath by transition.animateFloat(
+    // A slow, barely there breath: alive, not attention-seeking.
+    val breath by rememberInfiniteTransition(label = "breath").animateFloat(
         initialValue = 1f,
-        targetValue = 1.04f,
+        targetValue = 1.025f,
         animationSpec = infiniteRepeatable(tween(PULSE_MILLIS / 2, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breath",
     )
-    val ring = MaterialTheme.colorScheme.onSurface
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(280.dp)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val base = 66.dp.toPx()
-            val reach = size.minDimension / 2 - base
-            repeat(RINGS) { i ->
-                val t = (phase + i.toFloat() / RINGS) % 1f
-                drawCircle(
-                    color = ring.copy(alpha = 0.16f * (1f - t)),
-                    radius = base + reach * t,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
-                )
-            }
-        }
-        Avatar(
-            name = name,
-            photoUri = photoUri,
-            size = 132.dp,
-            modifier = Modifier.graphicsLayer {
-                scaleX = breath
-                scaleY = breath
-            },
-        )
-    }
+    Avatar(
+        name = name,
+        photoUri = photoUri,
+        size = 104.dp,
+        modifier = Modifier.graphicsLayer {
+            scaleX = breath
+            scaleY = breath
+        },
+    )
 }
 
 /**
- * One slider for both answers: drag the knob right to answer or left to decline. A drag, not a
- * tap, so a phone in a pocket can't pick up or hang up. The knob turns green or red as it goes,
- * ticks when it passes the point of no return, and nudges now and then to show it moves.
- * TalkBack users get plain Answer and Decline actions.
+ * One UI's answer control: a green phone on the left and a red one on the right. Drag either
+ * one outwards past the ring that grows around it to answer or decline; let go sooner and it
+ * springs home. TalkBack users get plain Answer and Decline actions.
  */
 @Composable
 private fun AnswerSlider(onAnswer: () -> Unit, onDecline: () -> Unit) {
-    val haptics = rememberHaptics()
-    val scope = rememberCoroutineScope()
-    val offset = remember { Animatable(0f) }
-    var armed by remember { mutableStateOf(0) }
+    // One decision per call: once either circle fires, both stop listening.
     var done by remember { mutableStateOf(false) }
-    val answerLabel = stringResource(R.string.feature_incall_answer)
-    val declineLabel = stringResource(R.string.feature_incall_decline)
-    val density = LocalDensity.current
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .padding(horizontal = 24.dp)
-            .fillMaxWidth()
-            .height(KNOB + 16.dp)
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-            .semantics {
-                contentDescription = "$answerLabel / $declineLabel"
-                customActions = listOf(
-                    CustomAccessibilityAction(answerLabel) {
-                        onAnswer()
-                        true
-                    },
-                    CustomAccessibilityAction(declineLabel) {
-                        onDecline()
-                        true
-                    },
-                )
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        val travel = with(density) { (maxWidth - KNOB - 16.dp).toPx() / 2 }
-        val threshold = travel * 0.75f
-        val progress = (offset.value / travel).coerceIn(-1f, 1f)
-
-        // Idle hint: a small nudge each way every few seconds.
-        LaunchedEffect(Unit) {
-            while (!done) {
-                delay(HINT_PAUSE_MILLIS)
-                if (offset.value == 0f && !done) {
-                    offset.animateTo(
-                        0f,
-                        keyframes {
-                            durationMillis = 900
-                            with(density) { 18.dp.toPx() } at 220
-                            0f at 450
-                            with(density) { -18.dp.toPx() } at 670
-                            0f at 900
-                        },
-                    )
-                }
-            }
-        }
-
-        // "Decline" at the red end, "Answer" at the green end, fading as the knob heads away.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.graphicsLayer { alpha = 1f - progress.coerceAtLeast(0f) },
-            ) {
-                Icon(Icons.Filled.CallEnd, contentDescription = null, tint = ParloRed, modifier = Modifier.size(20.dp))
-                Text(
-                    declineLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.graphicsLayer { alpha = 1f + progress.coerceAtMost(0f) },
-            ) {
-                Text(
-                    answerLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Icon(Icons.Filled.Call, contentDescription = null, tint = ParloGreen, modifier = Modifier.size(20.dp))
-            }
-        }
-
-        val knobColor = when {
-            progress > 0f -> lerp(MaterialTheme.colorScheme.onSurface, ParloGreen, (progress * 1.4f).coerceAtMost(1f))
-            progress < 0f -> lerp(MaterialTheme.colorScheme.onSurface, ParloRed, (-progress * 1.4f).coerceAtMost(1f))
-            else -> MaterialTheme.colorScheme.onSurface
-        }
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .size(KNOB)
-                .graphicsLayer {
-                    val s = 1f + abs(progress) * 0.08f
-                    scaleX = s
-                    scaleY = s
-                }
-                .clip(CircleShape)
-                .background(knobColor)
-                .draggable(
-                    orientation = Orientation.Horizontal,
-                    enabled = !done,
-                    onDragStarted = { haptics.tap() },
-                    state = rememberDraggableState { delta ->
-                        scope.launch {
-                            val next = (offset.value + delta).coerceIn(-travel, travel)
-                            offset.snapTo(next)
-                            val side = when {
-                                next >= threshold -> 1
-                                next <= -threshold -> -1
-                                else -> 0
-                            }
-                            if (side != armed) {
-                                armed = side
-                                if (side != 0) haptics.threshold()
-                            }
-                        }
-                    },
-                    onDragStopped = {
-                        when (armed) {
-                            1 -> {
-                                done = true
-                                haptics.confirm()
-                                offset.animateTo(travel, ParloMotion.standard())
-                                onAnswer()
-                            }
-
-                            -1 -> {
-                                done = true
-                                haptics.reject()
-                                offset.animateTo(-travel, ParloMotion.standard())
-                                onDecline()
-                            }
-
-                            else -> offset.animateTo(0f, ParloMotion.bouncy())
-                        }
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                if (progress < 0f) Icons.Filled.CallEnd else Icons.Filled.Call,
-                contentDescription = null,
-                tint = if (progress == 0f) MaterialTheme.colorScheme.surface else Color.White,
-                modifier = Modifier.size(30.dp),
-            )
+    // If Telecom doesn't act on the choice, give the circles back after a moment.
+    LaunchedEffect(done) {
+        if (done) {
+            delay(RETRY_AFTER_MILLIS)
+            done = false
         }
     }
-}
-
-/** A small round translucent button with a label, for secondary choices on the ringing screen. */
-@Composable
-private fun SecondaryAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.pressable(onClick = onClick, pressedScale = 0.9f),
-    ) {
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null)
+    val haptics = rememberHaptics()
+    fun decide(action: () -> Unit) {
+        if (!done) {
+            done = true
+            haptics.confirm()
+            action()
         }
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(top = 6.dp),
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 44.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        DragCircle(
+            icon = Icons.Filled.Call,
+            label = stringResource(R.string.feature_incall_answer),
+            color = ParloGreen,
+            enabled = !done,
+            onAction = { decide(onAnswer) },
+        )
+        DragCircle(
+            icon = Icons.Filled.CallEnd,
+            label = stringResource(R.string.feature_incall_decline),
+            color = ParloRed,
+            enabled = !done,
+            onAction = { decide(onDecline) },
         )
     }
 }
 
-private val KNOB = 64.dp
-private const val RINGS = 3
+/** Holds the running spring-home animation, so a new drag can stop it. */
+private class SpringBack {
+    var job: Job? = null
+}
+
+private const val RETRY_AFTER_MILLIS = 4_000L
+private val CircleSize = 64.dp
+private val DragDistance = 90.dp
+
+@Composable
+private fun DragCircle(icon: ImageVector, label: String, color: Color, enabled: Boolean, onAction: () -> Unit) {
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    // Where the finger has pulled the circle; updated synchronously on every drag event.
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val springBack = remember { SpringBack() }
+    val action by rememberUpdatedState(onAction)
+    val reach = with(LocalDensity.current) { DragDistance.toPx() }
+    val progress = (offset.getDistance() / reach).coerceIn(0f, 1f)
+    val armed = progress >= 1f
+    LaunchedEffect(armed) { if (armed) haptics.threshold() }
+    // A gentle nudge while it waits, so it reads as something to drag.
+    val nudge by rememberInfiniteTransition(label = "nudge").animateFloat(
+        initialValue = 1f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "nudge",
+    )
+    fun home() {
+        springBack.job?.cancel()
+        val from = offset
+        springBack.job = scope.launch {
+            animate(Offset.VectorConverter, from, Offset.Zero, animationSpec = ParloMotion.bouncy()) { value, _ ->
+                offset = value
+            }
+        }
+    }
+    // Given back after a choice that didn't take: return to rest.
+    LaunchedEffect(enabled) { if (enabled && offset != Offset.Zero) home() }
+    Box(
+        modifier = Modifier
+            .size(CircleSize)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                role = Role.Button
+                onClick(label) {
+                    action()
+                    true
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        // The ring the circle has to reach; it fades in as the drag starts.
+        Box(
+            Modifier
+                .requiredSize(CircleSize + DragDistance * 2)
+                .graphicsLayer {
+                    alpha = if (progress > 0f) 0.2f + 0.5f * progress else 0f
+                    val s = 0.6f + 0.4f * progress
+                    scaleX = s
+                    scaleY = s
+                }
+                .border(1.5.dp, color.copy(alpha = 0.6f), CircleShape)
+                .background(color.copy(alpha = 0.06f), CircleShape),
+        )
+        Box(
+            Modifier
+                .offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
+                .graphicsLayer {
+                    val s = if (progress == 0f) nudge else 1f + 0.06f * progress
+                    scaleX = s
+                    scaleY = s
+                }
+                .size(CircleSize)
+                .background(color, CircleShape)
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectDragGestures(
+                        onDragStart = {
+                            springBack.job?.cancel()
+                            haptics.tap()
+                        },
+                        onDragEnd = { if (offset.getDistance() >= reach) action() else home() },
+                        onDragCancel = { home() },
+                    ) { change, drag ->
+                        change.consume()
+                        // Follow the finger, stopping a little past the ring.
+                        val next = offset + drag
+                        val max = reach * 1.1f
+                        val d = next.getDistance()
+                        offset = if (d > max) next * (max / d) else next
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+        }
+    }
+}
+
+@Composable
+private fun SecondaryAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .widthIn(min = 96.dp)
+            .pressable(onClick = onClick, pressedScale = 0.94f, ripple = false)
+            .padding(vertical = 8.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 private const val PULSE_MILLIS = 2400
-private const val HINT_PAUSE_MILLIS = 3500L

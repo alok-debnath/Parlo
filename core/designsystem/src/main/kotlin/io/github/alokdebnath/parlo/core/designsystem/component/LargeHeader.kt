@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -21,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,18 +39,23 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 
 /**
- * A screen with a large title that becomes the top bar's title as the list scrolls.
+ * A screen with One UI's extended app bar: a large title at the top, the bar (back button and
+ * actions) under it, then the content. Scrolling slides the bar up to the top and moves the
+ * title into it, shrinking on the way, as one piece of text the eye can follow. When scrolling
+ * stops halfway, the header settles fully open or fully closed.
  *
- * The title is one piece of text: scrolling moves it from its large position under the bar into
- * the bar and shrinks it on the way, so the eye can follow it. When scrolling stops halfway,
- * the header settles fully open or fully closed. [actions] stay in the bar at all times.
+ * Every screen uses this, so titles, bars and content line up the same way everywhere.
  */
 @Composable
 fun LargeHeaderList(
@@ -69,7 +74,7 @@ fun LargeHeaderList(
     // Sizes follow the title's own line height, so large font settings still fit.
     val lineHeight = with(density) { titleStyle.lineHeight.toDp() }
     val subtitleHeight = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
-    val titleArea = lineHeight + 20.dp + if (subtitle != null) subtitleHeight else 0.dp
+    val titleArea = TITLE_TOP + lineHeight + TITLE_BOTTOM + if (subtitle != null) subtitleHeight else 0.dp
     val titleAreaPx = with(density) { titleArea.toPx() }
     val collapse by remember(state, titleAreaPx) {
         derivedStateOf {
@@ -85,10 +90,11 @@ fun LargeHeaderList(
     LaunchedEffect(state, titleAreaPx) {
         snapshotFlow { state.isScrollInProgress }
             .filter { !it }
-            .collect {
+            // collectLatest: a new scroll cancels a settle in progress without ending this loop.
+            .collectLatest {
                 if (state.firstVisibleItemIndex == 0) {
                     val offset = state.firstVisibleItemScrollOffset.toFloat()
-                    if (offset > 0f && offset < titleAreaPx) {
+                    if (offset > 1f && offset < titleAreaPx - 1f) {
                         // A list too short to scroll the title away springs back open instead.
                         val forward = offset > titleAreaPx / 2 && state.canScrollForward
                         state.animateScrollBy(if (forward) titleAreaPx - offset else -offset)
@@ -100,11 +106,12 @@ fun LargeHeaderList(
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val startLarge = 24.dp
-    val startSmall = if (navigationIcon != null) 60.dp else 20.dp
+    val startLarge = ParloSpacing.textStart
+    val startSmall = if (navigationIcon != null) 60.dp else ParloSpacing.textStart
     val scaleSmall = SMALL_TITLE_SIZE / LARGE_TITLE_SIZE
 
-    Box(modifier.fillMaxSize()) {
+    // Opaque, so screens never show through each other while they slide.
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyColumn(
             state = state,
             contentPadding = PaddingValues(
@@ -119,29 +126,22 @@ fun LargeHeaderList(
             content()
         }
 
-        // The bar: solid once the title has moved in, so content scrolls under a clean edge.
-        Column(Modifier.fillMaxWidth()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(statusBar + BAR_HEIGHT)
-                    .graphicsLayer { alpha = collapse }
-                    .background(MaterialTheme.colorScheme.background),
-            )
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.graphicsLayer { alpha = ((collapse - 0.8f) * 5f).coerceIn(0f, 1f) },
-            )
-        }
+        // Solid behind the bar once it reaches the top, so content scrolls under a clean edge.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(statusBar + BAR_HEIGHT)
+                .graphicsLayer { alpha = ((collapse - 0.6f) * 2.5f).coerceIn(0f, 1f) }
+                .background(MaterialTheme.colorScheme.background),
+        )
 
         Column(
             Modifier
-                .padding(top = statusBar + BAR_HEIGHT + 4.dp, start = startLarge, end = 24.dp)
+                .padding(top = statusBar + TITLE_TOP, start = startLarge, end = ParloSpacing.textStart)
                 .graphicsLayer {
-                    // Large position → bar position, shrinking about the text's start.
-                    // Moving up by the title area's offset plus centring the small line in the bar.
+                    // Large position → the bar's centre, shrinking about the text's start.
                     val barCentre = (BAR_HEIGHT.toPx() - lineHeight.toPx() * scaleSmall) / 2f
-                    translationY = lerp(0f, barCentre - (BAR_HEIGHT + 4.dp).toPx(), collapse)
+                    translationY = lerp(0f, barCentre - TITLE_TOP.toPx(), collapse)
                     val shift = lerp(0f, (startSmall - startLarge).toPx(), collapse)
                     translationX = if (rtl) -shift else shift
                     val scale = lerp(1f, scaleSmall, collapse)
@@ -169,12 +169,14 @@ fun LargeHeaderList(
             }
         }
 
+        // The bar sits under the title and rides up with the scroll until it reaches the top.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .offset { IntOffset(0, ((1f - collapse) * titleAreaPx).roundToInt()) }
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .height(BAR_HEIGHT)
-                .padding(start = 4.dp, end = 4.dp),
+                .padding(start = 4.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navigationIcon?.invoke()
@@ -185,7 +187,9 @@ fun LargeHeaderList(
 }
 
 private val BAR_HEIGHT = 56.dp
-private const val LARGE_TITLE_SIZE = 34f
+private val TITLE_TOP = 20.dp
+private val TITLE_BOTTOM = 4.dp
+private const val LARGE_TITLE_SIZE = 32f
 private const val SMALL_TITLE_SIZE = 20f
 
 /** A small caption above a group of rows. */
@@ -196,7 +200,7 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
-            .padding(start = 32.dp, end = 32.dp, top = 20.dp, bottom = 8.dp)
+            .padding(start = ParloSpacing.textStart, end = ParloSpacing.textStart, top = 16.dp, bottom = 8.dp)
             .semantics { heading() },
     )
 }

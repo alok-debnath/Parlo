@@ -63,6 +63,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.GreetingChoice
 import io.github.alokdebnath.parlo.core.model.UplinkRoute
@@ -479,7 +480,7 @@ fun CallAssistantSettingsScreen(
                 text = stringResource(R.string.feature_recorder_assistant_route_note),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = ParloSpacing.textStart, vertical = 8.dp),
             )
         }
         item(key = "bottom") { Spacer(Modifier.height(32.dp)) }

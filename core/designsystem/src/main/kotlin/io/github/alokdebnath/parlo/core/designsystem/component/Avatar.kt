@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -30,10 +31,8 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.AvatarColorsLight
 @Composable
 fun Avatar(name: String?, modifier: Modifier = Modifier, photoUri: String? = null, size: Dp = 44.dp) {
     val initial = name?.firstOrNull { it.isLetter() }?.uppercaseChar()
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (container, letter) = if (initial != null && photoUri == null) {
-        val palette = if (dark) AvatarColorsDark else AvatarColorsLight
-        palette[Math.floorMod(name.hashCode(), palette.size)]
+        avatarColors(name)
     } else {
         MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -54,8 +53,8 @@ fun Avatar(name: String?, modifier: Modifier = Modifier, photoUri: String? = nul
 
             initial != null -> Text(
                 text = initial.toString(),
-                fontSize = (size.value * 0.42f).sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = (size.value * 0.40f).sp,
+                fontWeight = FontWeight.Medium,
                 color = letter,
             )
 
@@ -67,4 +66,12 @@ fun Avatar(name: String?, modifier: Modifier = Modifier, photoUri: String? = nul
             )
         }
     }
+}
+
+/** The muted tile and letter colours (in that order) a name gets when it has no photo. */
+@Composable
+fun avatarColors(name: String?): Pair<Color, Color> {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = if (dark) AvatarColorsDark else AvatarColorsLight
+    return palette[Math.floorMod(name.hashCode(), palette.size)]
 }

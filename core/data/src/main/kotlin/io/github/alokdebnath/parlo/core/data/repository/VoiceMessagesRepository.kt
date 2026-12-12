@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.core.data.repository
 
+import io.github.alokdebnath.parlo.core.data.archive.DeleteResult
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import kotlinx.coroutines.flow.Flow
 
@@ -18,9 +19,12 @@ interface VoiceMessagesRepository {
 
     suspend fun markHeard(id: Long)
 
-    /** Audio file paths of every saved message, to find files that have no row. */
-    suspend fun knownFilePaths(): Set<String>
+    /** Locations (URI or path) of every saved message, to find files that have no row. */
+    suspend fun knownLocations(): Set<String>
 
-    /** Removes the message and its audio file. */
-    suspend fun delete(id: Long)
+    /**
+     * Removes the audio, then the row. The row stays unless the result is [DeleteResult.Deleted];
+     * after the user confirms a [DeleteResult.NeedsConfirmation], call this again.
+     */
+    suspend fun delete(id: Long): DeleteResult
 }

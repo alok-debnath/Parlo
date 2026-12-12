@@ -5,25 +5,32 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
@@ -60,6 +68,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 import kotlinx.coroutines.launch
@@ -75,6 +84,7 @@ fun ContactsScreen(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val itemKeys = remember { mutableListOf<Any>() }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<android.net.Uri?>(null) }
     var accounts by remember { mutableStateOf<List<ContactAccount>>(emptyList()) }
@@ -132,7 +142,7 @@ fun ContactsScreen(
                 },
             )
         } else {
-            ContactsList(state, viewModel, navigator, listState, menu = {
+            ContactsList(state, viewModel, navigator, listState, itemKeys, menu = {
                 ContactsMenu(
                     onGroups = navigator::openGroups,
                     onTrash = navigator::openTrash,
@@ -145,10 +155,13 @@ fun ContactsScreen(
             IndexScroller(
                 letters = state.sections.map { it.letter },
                 onLetter = { letter ->
-                    val index = listIndexOf(state, letter)
-                    if (index >= 0) scope.launch { listState.scrollToItem(index) }
+                    val index = itemKeys.indexOf(letterKey(letter))
+                    if (index >= 0) scope.launch { listState.scrollToItem(index + HEADER_ITEMS) }
                 },
-                modifier = Modifier.align(Alignment.CenterEnd).padding(top = 160.dp, bottom = 120.dp),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(
+                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 112.dp,
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp,
+                ),
             )
         }
 
@@ -210,16 +223,20 @@ fun ContactsScreen(
     }
 }
 
-/** Index of the first contact of [letter] in the lazy list, counting the header items before it. */
-private fun listIndexOf(state: ContactsUiState, letter: String): Int {
-    var index = 1 // the large header
-    index += 1 // profile card
-    if (state.favourites.isNotEmpty()) index += 1 + state.favourites.size
-    for (section in state.sections) {
-        if (section.letter == letter) return index
-        index += 1 + section.contacts.size
-    }
-    return -1
+/** Items the large header adds to the lazy list before the first one declared here. */
+private const val HEADER_ITEMS = 1
+
+private fun letterKey(letter: String) = "letter-$letter"
+
+/** Adds an item and records its key, so jumps to a section follow the real order of the list. */
+private fun LazyListScope.keyedItem(
+    keys: MutableList<Any>,
+    key: Any,
+    contentType: Any? = null,
+    content: @Composable LazyItemScope.() -> Unit,
+) {
+    keys += key
+    item(key = key, contentType = contentType, content = content)
 }
 
 @Composable
@@ -227,7 +244,8 @@ private fun ContactsList(
     state: ContactsUiState,
     viewModel: ContactsViewModel,
     navigator: ContactsNavigator,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    listState: LazyListState,
+    itemKeys: MutableList<Any>,
     menu: @Composable () -> Unit,
 ) {
     val name: (ContactSummary) -> String = { if (state.settings.familyNameFirst) it.nameAlternative else it.name }
@@ -248,49 +266,44 @@ private fun ContactsList(
             menu()
         },
     ) {
-        item(key = "profile", contentType = "profile") {
+        itemKeys.clear()
+        if (state.favourites.isNotEmpty()) {
+            keyedItem(itemKeys, "favourites-header", contentType = "header") {
+                FavouritesHeader(Modifier.animateItem())
+            }
+            keyedItem(itemKeys, "favourites", contentType = "favourites") {
+                FavouritesRow(
+                    favourites = state.favourites,
+                    displayName = name,
+                    selecting = state.selecting,
+                    selected = state.selected,
+                    onClick = open,
+                    onLongClick = { viewModel.toggleSelected(it.id) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+        keyedItem(itemKeys, "profile-header", contentType = "header") {
+            SectionHeader(stringResource(R.string.feature_contacts_my_profile), Modifier.animateItem())
+        }
+        keyedItem(itemKeys, "profile", contentType = "profile") {
             val profile = state.profile
-            Box(Modifier.groupedItem(0, 1)) {
+            Box(Modifier.groupedItem(0, 1).animateItem()) {
                 ParloRow(
                     title = profile?.name ?: stringResource(R.string.feature_contacts_set_up_profile),
-                    subtitle = stringResource(R.string.feature_contacts_my_profile),
                     onClick = {
-                        if (profile !=
-                            null
-                        ) {
+                        if (profile != null) {
                             navigator.openContact(profile.id)
                         } else {
                             navigator.editContact(ContactEditKey(profile = true))
                         }
                     },
-                    leading = {
-                        io.github.alokdebnath.parlo.core.designsystem.component.Avatar(
-                            name = profile?.name,
-                            photoUri = profile?.photoUri,
-                            size = 56.dp,
-                        )
-                    },
+                    leading = { Avatar(name = profile?.name, photoUri = profile?.photoUri, size = 48.dp) },
                 )
             }
         }
-        if (state.favourites.isNotEmpty()) {
-            item(key = "favourites-header") { SectionHeader(stringResource(R.string.feature_contacts_favourites)) }
-            state.favourites.forEachIndexed { index, contact ->
-                item(key = "fav-${contact.id}", contentType = "contact") {
-                    ContactRow(
-                        contact = contact,
-                        displayName = name(contact),
-                        selecting = state.selecting,
-                        selected = contact.id in state.selected,
-                        onClick = { open(contact) },
-                        onLongClick = { viewModel.toggleSelected(contact.id) },
-                        modifier = Modifier.groupedItem(index, state.favourites.size),
-                    )
-                }
-            }
-        }
         if (state.sections.isEmpty() && !state.loading) {
-            item(key = "empty") {
+            keyedItem(itemKeys, "empty") {
                 EmptyState(
                     icon = Icons.Filled.Contacts,
                     title = stringResource(
@@ -308,10 +321,12 @@ private fun ContactsList(
             }
         }
         state.sections.forEach { section ->
-            item(key = "letter-${section.letter}", contentType = "letter") { SectionHeader(section.letter) }
+            keyedItem(itemKeys, letterKey(section.letter), contentType = "letter") {
+                SectionHeader(section.letter, Modifier.animateItem())
+            }
             section.contacts.forEachIndexed { index, contact ->
-                item(key = contact.id, contentType = "contact") {
-                    Box(Modifier.groupedItem(index, section.contacts.size)) {
+                keyedItem(itemKeys, contact.id, contentType = "contact") {
+                    Column(Modifier.groupedItem(index, section.contacts.size).animateItem()) {
                         ContactRow(
                             contact = contact,
                             displayName = name(contact),
@@ -320,18 +335,40 @@ private fun ContactsList(
                             onClick = { open(contact) },
                             onLongClick = { viewModel.toggleSelected(contact.id) },
                         )
-                    }
-                    if (index < section.contacts.size - 1) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 76.dp, end = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
+                        if (index < section.contacts.size - 1) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = ContactNameStart, end = ParloSpacing.rowInset),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** The Favourites caption with a small grey star before it, as One UI. */
+@Composable
+private fun FavouritesHeader(modifier: Modifier = Modifier) {
+    Box(modifier) {
+        SectionHeader(
+            stringResource(R.string.feature_contacts_favourites),
+            Modifier.padding(start = STAR_SIZE + 4.dp),
+        )
+        Icon(
+            Icons.Filled.Star,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(start = ParloSpacing.textStart, top = 16.dp, bottom = 8.dp)
+                .size(STAR_SIZE)
+                .align(Alignment.CenterStart),
+        )
+    }
+}
+
+private val STAR_SIZE = 14.dp
 
 @Composable
 private fun ContactsMenu(

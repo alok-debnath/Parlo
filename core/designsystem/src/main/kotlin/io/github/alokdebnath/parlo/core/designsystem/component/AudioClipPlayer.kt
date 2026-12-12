@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -49,8 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -78,7 +84,8 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun AudioClipPlayer(
-    path: String,
+    /** A `content://` URI or a file path. */
+    location: String,
     durationMillis: Long,
     playLabel: String,
     pauseLabel: String,
@@ -90,11 +97,11 @@ fun AudioClipPlayer(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val player = remember(path) { ClipPlayer(context.applicationContext, path) }
-    var playing by remember(path) { mutableStateOf(false) }
-    var failed by remember(path) { mutableStateOf(false) }
-    var position by remember(path) { mutableIntStateOf(0) }
-    var dragging by remember(path) { mutableStateOf<Float?>(null) }
+    val player = remember(location) { ClipPlayer(context.applicationContext, location) }
+    var playing by remember(location) { mutableStateOf(false) }
+    var failed by remember(location) { mutableStateOf(false) }
+    var position by remember(location) { mutableIntStateOf(0) }
+    var dragging by remember(location) { mutableStateOf<Float?>(null) }
     val total = durationMillis.toInt().coerceAtLeast(1)
 
     DisposableEffect(player) { onDispose { player.release() } }
@@ -109,7 +116,9 @@ fun AudioClipPlayer(
         }
     }
 
-    val bars by produceState<FloatArray?>(null, path) { value = Waveform.of(path, BARS, durationMillis) }
+    val bars by produceState<FloatArray?>(null, location) {
+        value = Waveform.of(context.applicationContext, location, BARS, durationMillis)
+    }
 
     Row(
         modifier = modifier
@@ -117,7 +126,6 @@ fun AudioClipPlayer(
             .height(44.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .shineRim(RoundedCornerShape(16.dp), strength = 0.6f)
             .padding(start = 2.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -206,6 +214,123 @@ fun AudioClipPlayer(
 }
 
 /**
+ * A recording as a single small icon, for places with no room for a player: tap to play, tap
+ * again to pause. While it plays, the icon turns into a pause mark inside a thin ring that fills
+ * as the clip runs.
+ */
+@Composable
+fun ClipPlayButton(
+    /** A `content://` URI or a file path. */
+    location: String,
+    durationMillis: Long,
+    idleIcon: ImageVector,
+    playLabel: String,
+    pauseLabel: String,
+    modifier: Modifier = Modifier,
+    idleTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    unavailableLabel: String = "",
+    onPlay: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val player = remember(location) { ClipPlayer(context.applicationContext, location) }
+    var playing by remember(location) { mutableStateOf(false) }
+    var failed by remember(location) { mutableStateOf(false) }
+    var position by remember(location) { mutableIntStateOf(0) }
+    val total = durationMillis.toInt().coerceAtLeast(1)
+
+    DisposableEffect(player) { onDispose { player.release() } }
+    LaunchedEffect(playing) {
+        while (playing) {
+            position = player.position
+            if (!player.isPlaying) {
+                playing = false
+                if (player.completed) position = 0
+            }
+            delay(TICK_MILLIS)
+        }
+    }
+    val progress by animateFloatAsState(
+        targetValue = if (playing || position > 0) position.toFloat() / total else 0f,
+        animationSpec = if (playing) tween(TICK_MILLIS.toInt(), easing = LinearEasing) else tween(200),
+        label = "clip progress",
+    )
+    val ring = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.outlineVariant
+    val active = playing || position > 0
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .pressable(
+                onClick = {
+                    if (playing) {
+                        player.pause()
+                        playing = false
+                    } else {
+                        scope.launch {
+                            val result = player.play()
+                            failed = result == PlayResult.Failed
+                            playing = result == PlayResult.Started
+                            if (playing) onPlay()
+                        }
+                    }
+                },
+                pressedScale = 0.88f,
+                ripple = false,
+            )
+            .semantics {
+                contentDescription = if (playing) pauseLabel else playLabel
+                if (failed) stateDescription = unavailableLabel
+            }
+            .drawBehind {
+                if (active) {
+                    val stroke = 2.dp.toPx()
+                    val inset = 11.dp.toPx()
+                    val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                    val topLeft = Offset(inset, inset)
+                    drawArc(track, 0f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
+                    drawArc(
+                        ring,
+                        -90f,
+                        360f * progress,
+                        false,
+                        topLeft,
+                        arcSize,
+                        style = Stroke(stroke, cap = StrokeCap.Round),
+                    )
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedContent(
+            targetState = when {
+                failed -> 2
+                playing -> 1
+                else -> 0
+            },
+            transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
+            label = "clip icon",
+        ) { state ->
+            Icon(
+                when (state) {
+                    2 -> Icons.Filled.ErrorOutline
+                    1 -> Icons.Filled.Pause
+                    else -> idleIcon
+                },
+                contentDescription = null,
+                tint = when (state) {
+                    2 -> MaterialTheme.colorScheme.error
+                    1 -> ring
+                    else -> idleTint
+                },
+                modifier = Modifier.size(if (state == 1) 14.dp else 18.dp),
+            )
+        }
+    }
+}
+
+/**
  * The recording's waveform as rounded bars, filled up to the play position. Tap or drag to seek.
  * Before the shape is decoded it shows an even row of dots.
  */
@@ -285,7 +410,7 @@ private enum class PlayResult { Started, FocusBusy, Failed }
  * audio focus (so other audio ducks and a call pauses playback); never throws; never leaks a
  * player prepared after [release].
  */
-private class ClipPlayer(context: Context, private val path: String) {
+private class ClipPlayer(private val context: Context, private val location: String) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val prepareLock = Mutex()
     private var player: MediaPlayer? = null
@@ -335,7 +460,11 @@ private class ClipPlayer(context: Context, private val path: String) {
             val created = MediaPlayer()
             try {
                 created.setAudioAttributes(ATTRIBUTES)
-                created.setDataSource(path)
+                if (isUri(location)) {
+                    created.setDataSource(context, Uri.parse(location))
+                } else {
+                    created.setDataSource(location)
+                }
                 created.prepare()
                 created.setOnCompletionListener {
                     completed = true

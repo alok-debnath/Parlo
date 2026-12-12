@@ -257,7 +257,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
 
     private fun Preferences.toAppearance() = AppearanceSettings(
         themeStyle =
-            this[Keys.themeStyle]?.let { runCatching { ThemeStyle.valueOf(it) }.getOrNull() } ?: ThemeStyle.Classic,
+            this[Keys.themeStyle]?.let { runCatching { ThemeStyle.valueOf(it) }.getOrNull() } ?: ThemeStyle.Adaptive,
         darkMode = this[Keys.darkMode]?.let { runCatching { DarkMode.valueOf(it) }.getOrNull() } ?: DarkMode.System,
     )
 

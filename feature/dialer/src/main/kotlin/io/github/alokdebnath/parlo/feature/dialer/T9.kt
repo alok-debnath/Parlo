@@ -20,6 +20,36 @@ internal fun t9Words(name: String): List<String> = Normalizer.normalize(name.low
     .filter { it.isNotEmpty() }
 
 /**
+ * Which characters of [name] the keypad [typed] digits spell, for highlighting: the letters from
+ * the matching word onwards, one per digit, skipping spaces and punctuation. Empty when the name
+ * doesn't match.
+ */
+internal fun t9MatchedIndices(name: String, typed: String): List<Int> {
+    val digits = typed.filter(Char::isDigit)
+    if (digits.isEmpty()) return emptyList()
+    // (index in name, keypad digit) for every letter or digit, grouped into words.
+    val words = mutableListOf<MutableList<Pair<Int, Char>>>(mutableListOf())
+    name.forEachIndexed { i, c ->
+        if (c in WORD_BREAKS) {
+            if (words.last().isNotEmpty()) words += mutableListOf<Pair<Int, Char>>()
+        } else {
+            val base = Normalizer.normalize(c.lowercase(), Normalizer.Form.NFD).first()
+            val digit = LETTER_DIGITS[base] ?: base.takeIf(Char::isDigit)
+            if (digit != null) words.last() += i to digit
+        }
+    }
+    for (start in words.indices) {
+        val run = words.drop(start).flatten()
+        if (run.size >= digits.length && run.take(digits.length).map { it.second }.joinToString("") == digits) {
+            return run.take(digits.length).map { it.first }
+        }
+    }
+    return emptyList()
+}
+
+private val WORD_BREAKS = charArrayOf(' ', '-', '.', ',')
+
+/**
  * Contacts matching [typed]: names whose word (or run of words) starts with the T9 digits,
  * then numbers containing the digits. Name matches come first, as on One UI.
  */

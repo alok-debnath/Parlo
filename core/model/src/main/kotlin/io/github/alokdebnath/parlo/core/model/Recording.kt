@@ -11,7 +11,8 @@ data class Recording(
     val direction: CallDirection,
     val startedAt: Instant,
     val duration: Duration,
-    val filePath: String,
+    /** A `content://` URI of the copy in shared storage, or a file path if it could not be published. */
+    val location: String,
     val sizeBytes: Long,
 )
 

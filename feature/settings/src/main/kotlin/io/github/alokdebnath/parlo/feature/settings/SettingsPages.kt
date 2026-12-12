@@ -7,14 +7,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -44,12 +42,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.alokdebnath.parlo.core.designsystem.component.CallBackgroundBrush
+import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallBackground
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.DarkMode
@@ -113,7 +112,7 @@ private fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsVi
                 Text(
                     stringResource(R.string.feature_settings_block_needs_default),
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = ParloSpacing.textStart, vertical = 8.dp),
                 )
             }
         }
@@ -201,64 +200,38 @@ private fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsVi
 private fun CallDisplayPage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     Page(R.string.feature_settings_call_display, navigator) {
-        cardGroup(
-            "display",
-            rows = CallDisplay.entries.map { option ->
-                {
-                    RadioRow(
-                        title = stringResource(
-                            pick(
-                                option == CallDisplay.FullScreen,
-                                R.string.feature_settings_display_full,
-                                R.string.feature_settings_display_popup,
-                            ),
+        item(key = "display") {
+            IllustratedChoice(
+                options = CallDisplay.entries,
+                selected = state.call.callDisplay,
+                onSelect = { option -> viewModel.updateCall { it.copy(callDisplay = option) } },
+                label = { option ->
+                    stringResource(
+                        pick(
+                            option == CallDisplay.FullScreen,
+                            R.string.feature_settings_display_full,
+                            R.string.feature_settings_display_popup,
                         ),
-                        selected = state.call.callDisplay == option,
-                        onSelect = { viewModel.updateCall { it.copy(callDisplay = option) } },
                     )
-                }
-            },
-        )
-        item(key = "explain") {
-            Text(
-                stringResource(R.string.feature_settings_display_summary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-            )
+                },
+                description = stringResource(R.string.feature_settings_display_summary),
+            ) { option -> CallDisplayPreview(option) }
         }
-        cardGroup(
-            "background",
-            header = null,
-            rows = CallBackground.entries.map { background ->
-                {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioRow(
-                            title = stringResource(background.label()),
-                            selected = state.call.callBackground == background,
-                            onSelect = { viewModel.updateCall { it.copy(callBackground = background) } },
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(
-                            Modifier
-                                .padding(end = 20.dp)
-                                .size(32.dp)
-                                .background(
-                                    CallBackgroundBrush.of(
-                                        background,
-                                        MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    ),
-                                    CircleShape,
-                                ),
-                        )
-                    }
-                }
-            },
-        )
+        item(key = "display-gap") { Spacer(Modifier.height(16.dp)) }
+        item(key = "background") {
+            IllustratedChoice(
+                options = CallBackground.entries,
+                selected = state.call.callBackground,
+                onSelect = { background -> viewModel.updateCall { it.copy(callBackground = background) } },
+                label = { background -> stringResource(background.label()) },
+                description = stringResource(R.string.feature_settings_background_title),
+            ) { background -> CallBackgroundPreview(background) }
+        }
     }
 }
 
 private fun CallBackground.label() = when (this) {
+    CallBackground.Aurora -> R.string.feature_settings_background_aurora
     CallBackground.Plain -> R.string.feature_settings_background_plain
     CallBackground.Dusk -> R.string.feature_settings_background_dusk
     CallBackground.Ocean -> R.string.feature_settings_background_ocean

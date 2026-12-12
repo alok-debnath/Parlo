@@ -14,6 +14,9 @@ interface RecordingDao {
     @Query("SELECT * FROM recordings WHERE id = :id")
     suspend fun get(id: Long): RecordingEntity?
 
+    @Query("SELECT file_path FROM recordings")
+    suspend fun filePaths(): List<String>
+
     @Insert
     suspend fun insert(recording: RecordingEntity): Long
 

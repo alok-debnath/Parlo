@@ -48,6 +48,8 @@
     <string name="feature_settings_display_full">Full screen</string>
     <string name="feature_settings_display_popup">Pop-up</string>
     <string name="feature_settings_display_summary">When the phone is locked, incoming calls always fill the screen.</string>
+    <string name="feature_settings_background_title">Call background</string>
+    <string name="feature_settings_background_aurora">Aurora</string>
     <string name="feature_settings_background_plain">Plain</string>
     <string name="feature_settings_background_dusk">Dusk</string>
     <string name="feature_settings_background_ocean">Ocean</string>

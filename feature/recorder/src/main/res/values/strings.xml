@@ -70,4 +70,21 @@
     <string name="feature_recorder_assistant_record_failed">Could not record. The microphone may be in use, for example during a call.</string>
     <string name="feature_recorder_assistant_play_failed">Could not play the recording.</string>
     <string name="feature_recorder_assistant_preview_failed">Could not read the greeting aloud. Check that a text-to-speech engine and voice for your language are installed.</string>
+    <string name="feature_recorder_restore">Restore recordings</string>
+    <string name="feature_recorder_restore_summary">Add back recordings and voice messages kept in Recordings/Parlo, for example after reinstalling</string>
+    <string name="feature_recorder_restore_running">Looking for recordings…</string>
+    <string name="feature_recorder_restore_denied">Parlo only needs to see your audio files to find the recordings it kept. Nothing leaves your phone.</string>
+    <string name="feature_recorder_restore_denied_permanent">Access to audio files is turned off. Allow it in the app settings to restore recordings.</string>
+    <string name="feature_recorder_restore_open_settings">Open settings</string>
+    <string name="feature_recorder_restore_failed">The recordings could not be restored.</string>
+    <string name="feature_recorder_restore_none">Nothing new to restore.</string>
+    <string name="feature_recorder_restore_done">Restored %1$s and %2$s.</string>
+    <plurals name="feature_recorder_restore_recordings">
+        <item quantity="one">%d recording</item>
+        <item quantity="other">%d recordings</item>
+    </plurals>
+    <plurals name="feature_recorder_restore_messages">
+        <item quantity="one">%d voice message</item>
+        <item quantity="other">%d voice messages</item>
+    </plurals>
 </resources>

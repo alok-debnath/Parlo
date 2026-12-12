@@ -1,36 +1,71 @@
 package io.github.alokdebnath.parlo.feature.incall
 
+import android.content.ContentUris
+import android.content.Intent
+import android.net.Uri
+import android.provider.ContactsContract
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AddIcCall
+import androidx.compose.material.icons.automirrored.outlined.CallMerge
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SimCard
-import androidx.compose.material.icons.filled.SwapCalls
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Dialpad
+import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -42,86 +77,138 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.CallBackgroundBrush
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
+import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
+import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
+import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRedOnDark
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.AudioRoute
-import io.github.alokdebnath.parlo.core.model.CallAudio
 import io.github.alokdebnath.parlo.core.model.CallCapability
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.OngoingCall
-import io.github.alokdebnath.parlo.core.telecom.CallsState
+import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import kotlinx.coroutines.delay
 
 private const val ENDED_SCREEN_MILLIS = 1_500L
+private const val TIMER_KEY = "timer"
+private const val RECORDING_NOTICE_MILLIS = 4_000L
 
 @Composable
 internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val calls = state.calls
 
     val backdrop = state.settings.callBackground
     val onGradient = CallBackgroundBrush.isDark(backdrop)
     val baseScheme = MaterialTheme.colorScheme
-    // On a gradient, buttons are frosted white so the colours show through.
+    // On a dark background, buttons are frosted white so the colours show through.
     val scheme = if (onGradient) {
         baseScheme.copy(
             background = Color.Transparent,
-            surfaceContainer = Color.White.copy(alpha = 0.14f),
-            surfaceContainerHigh = Color.White.copy(alpha = 0.20f),
+            surface = Color(0xFF101318),
+            // Opaque, for menus over the frosted buttons.
+            surfaceContainerHighest = Color(0xFF23272F),
+            // A dark veil under the buttons keeps their labels readable on any background.
+            surfaceContainer = Color.Black.copy(alpha = 0.28f),
+            surfaceContainerHigh = Color.White.copy(alpha = 0.16f),
             onSurface = Color.White,
-            onSurfaceVariant = Color.White.copy(alpha = 0.78f),
+            onSurfaceVariant = Color.White.copy(alpha = 0.8f),
         )
     } else {
         baseScheme
     }
     MaterialTheme(colorScheme = scheme) {
         Surface(
-            modifier = Modifier.fillMaxSize().background(CallBackgroundBrush.of(backdrop, baseScheme.background)),
+            modifier = Modifier.fillMaxSize().callBackdrop(backdrop, baseScheme.background),
             color = Color.Transparent,
             contentColor = scheme.onSurface,
         ) {
-            CallContent(calls, state, viewModel, onFinished)
+            CallContent(state, viewModel, onFinished)
         }
     }
 }
 
-@Composable
-private fun CallContent(calls: CallsState, state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
+/** Which of the call screens is showing; the screens cross-fade into each other. */
+private sealed interface CallScreen {
+    data class Assistant(val call: OngoingCall, val assistance: ActiveAssistance) : CallScreen
+
+    data class Incoming(val call: OngoingCall) : CallScreen
+
+    data class Active(val call: OngoingCall, val waiting: OngoingCall?) : CallScreen
+
+    data class Ended(val call: OngoingCall?) : CallScreen
+}
+
+private fun InCallUiState.screen(): CallScreen {
     val incoming = calls.incoming
     val foreground = calls.foreground ?: calls.held
     // Once the assistant takes a call, show its screen right away, even while the call is
     // still connecting, so "Take a message" can't be tapped twice.
-    val assisted = state.assisting?.let { calls.call(it.callId) }
-    when {
-        assisted != null && state.assisting != null -> AssistantCall(assisted, state.assisting, state, viewModel)
+    val assisted = assisting?.let { calls.call(it.callId) }
+    return when {
+        assisted != null && assisting != null -> CallScreen.Assistant(assisted, assisting)
+        incoming != null && foreground == null -> CallScreen.Incoming(incoming)
+        foreground != null -> CallScreen.Active(foreground, incoming)
+        else -> CallScreen.Ended(lastCall)
+    }
+}
 
-        incoming != null && foreground == null -> IncomingCall(incoming, state, viewModel)
-
-        foreground != null -> ActiveCall(foreground, incoming, state, viewModel)
-
-        else -> {
-            state.lastCall?.let { EndedCall(it, state) }
-            LaunchedEffect(Unit) {
-                delay(ENDED_SCREEN_MILLIS)
-                onFinished()
-            }
+@Composable
+private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
+    AnimatedContent(
+        targetState = state.screen(),
+        contentKey = { it::class },
+        transitionSpec = {
+            (fadeIn(ParloMotion.gentle()) + scaleIn(ParloMotion.gentle(), initialScale = 0.96f)) togetherWith
+                (fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 1.02f))
+        },
+        label = "call screen",
+    ) { screen ->
+        when (screen) {
+            is CallScreen.Assistant -> AssistantCall(screen.call, screen.assistance, state, viewModel)
+            is CallScreen.Incoming -> IncomingCall(screen.call, state, viewModel)
+            is CallScreen.Active -> ActiveCall(screen.call, screen.waiting, state, viewModel)
+            is CallScreen.Ended -> screen.call?.let { EndedCall(it, state) }
+        }
+    }
+    // Close shortly after the last call ends; a new call arriving meanwhile cancels this.
+    val ended = state.screen() is CallScreen.Ended
+    LaunchedEffect(ended) {
+        if (ended) {
+            delay(ENDED_SCREEN_MILLIS)
+            onFinished()
         }
     }
 }
@@ -168,6 +255,136 @@ internal fun CallerHeader(call: OngoingCall, state: InCallUiState, status: Strin
     }
 }
 
+/**
+ * The small line at the top of the call screen: the SIM, then a phone icon with the running
+ * timer (or what the call is doing before it connects) and, while recording, a red "REC" timer.
+ */
+@Composable
+internal fun CallStatusLine(
+    call: OngoingCall,
+    status: String,
+    recordingSince: Long? = null,
+    /** Room kept free at both ends, e.g. for the ⋮ button on the same line. */
+    sideClearance: Dp = 52.dp,
+) {
+    Row(
+        modifier = Modifier.padding(horizontal = sideClearance),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
+        val style = ParloThemeExtras.typography.number.copy(fontSize = 14.sp)
+        call.account?.let { account ->
+            Icon(Icons.Filled.SimCard, contentDescription = null, tint = muted, modifier = Modifier.size(14.dp))
+            Text(
+                account.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = muted,
+                modifier = Modifier.padding(start = 4.dp, end = 10.dp),
+            )
+        }
+        if (call.isEmergency) {
+            Text(
+                stringResource(R.string.feature_incall_emergency),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.error,
+            )
+        } else {
+            Icon(Icons.Outlined.Call, contentDescription = null, tint = muted, modifier = Modifier.size(14.dp))
+            // Cross-fades when the call changes state; the running timer itself just ticks.
+            AnimatedContent(
+                targetState = status,
+                // The running timer just ticks; other changes ("Calling…" to "00:01") cross-fade.
+                contentKey = { text -> if (call.state == CallState.Active) TIMER_KEY else text },
+                transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
+                label = "status",
+            ) { text ->
+                Text(
+                    text,
+                    style = style,
+                    color = muted,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        }
+        var since by remember { mutableLongStateOf(recordingSince ?: 0L) }
+        if (recordingSince != null) since = recordingSince
+        AnimatedVisibility(
+            visible = recordingSince != null,
+            enter = fadeIn(ParloMotion.standard()) + expandHorizontally(ParloMotion.standard()),
+            exit = fadeOut(ParloMotion.standard()) + shrinkHorizontally(ParloMotion.standard()),
+        ) {
+            RecordingTimer(since, style)
+        }
+    }
+}
+
+/** " / ● REC 00:12", the dot pulsing gently. */
+@Composable
+private fun RecordingTimer(sinceMillis: Long, style: androidx.compose.ui.text.TextStyle) {
+    val pulse by rememberInfiniteTransition(label = "rec").animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "dot",
+    )
+    val recording = stringResource(R.string.feature_incall_recording)
+    // Light text means a dark background: use the brighter red there, the deeper one on light.
+    val red = if (MaterialTheme.colorScheme.onSurface.luminance() > 0.5f) ParloRedOnDark else ParloRed
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = recording },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "  /  ",
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(
+            Modifier
+                .size(7.dp)
+                .graphicsLayer { alpha = pulse }
+                .background(red, CircleShape),
+        )
+        Text(
+            stringResource(R.string.feature_incall_rec) + " " + rememberElapsed(sinceMillis),
+            style = style,
+            color = red,
+            modifier = Modifier.padding(start = 5.dp),
+        )
+    }
+}
+
+/** The caller's name, large, and the number with its label under it. */
+@Composable
+internal fun CallTitle(call: OngoingCall, state: InCallUiState) {
+    val caller = state.caller(call)
+    val conferenceSize = if (call.isConference) state.calls.childrenOf(call).size else 0
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp).animateContentSize(ParloMotion.standard()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = callTitle(call, caller, conferenceSize),
+            style = MaterialTheme.typography.displaySmall,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
+        )
+        callSubtitle(call, caller, conferenceSize)?.let {
+            Text(
+                text = it,
+                style = ParloThemeExtras.typography.number,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
 @Composable
 private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUiState, viewModel: InCallViewModel) {
     var showKeypad by rememberSaveable { mutableStateOf(false) }
@@ -177,13 +394,37 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
     val audio = state.calls.audio
     val held = state.calls.held?.takeIf { it.id != call.id }
     val caller = state.caller(call)
+    val recordingSince = state.recordingStartedAt.takeIf { state.recordingCallId == call.id }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        held?.let { HeldBanner(it, state, onSwap = viewModel::swap) }
-        CallerHeader(call, state, callStatus(call), Modifier.padding(top = 32.dp))
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        // Keep the last held call while the banner animates away.
+        var lastHeld by remember { mutableStateOf(held) }
+        if (held != null) lastHeld = held
+        AnimatedVisibility(
+            visible = held != null,
+            enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
+            exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+        ) {
+            lastHeld?.let { HeldBanner(it, state, onSwap = viewModel::swap) }
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+            CallStatusLine(call, callStatus(call), recordingSince)
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).height(48.dp)) {
+                CallMenu(call, held, state, onShowConference = { showConference = true }, viewModel = viewModel)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        CallTitle(call, state)
 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            AnimatedContent(targetState = showKeypad, label = "keypad") { keypad ->
+            AnimatedContent(
+                targetState = showKeypad,
+                transitionSpec = {
+                    (fadeIn(ParloMotion.standard()) + slideInVertically(ParloMotion.standard()) { it / 6 }) togetherWith
+                        (fadeOut(ParloMotion.standard()) + slideOutVertically(ParloMotion.standard()) { it / 6 })
+                },
+                label = "keypad",
+            ) { keypad ->
                 if (keypad) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(typed, style = ParloThemeExtras.typography.numberLarge, maxLines = 1)
@@ -196,21 +437,31 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
                             showLetters = false,
                         )
                     }
-                } else if (waiting == null) {
-                    Avatar(name = caller.name, photoUri = caller.photoUri, size = 132.dp)
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (!call.isConference) Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
+                    }
                 }
             }
-            waiting?.let { if (!showKeypad) CallWaitingCard(it, state, viewModel) }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = waiting != null && !showKeypad,
+                enter = fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.bouncy(), initialScale = 0.9f),
+                exit = fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 0.95f),
+            ) {
+                var lastWaiting by remember { mutableStateOf(waiting) }
+                if (waiting != null) lastWaiting = waiting
+                lastWaiting?.let { CallWaitingCard(it, state, viewModel) }
+            }
         }
 
-        ControlsPanel(
+        RecordingNotice(viewModel)
+
+        CallPanel(
             call = call,
-            held = held,
             state = state,
             keypadShown = showKeypad,
             onToggleKeypad = { showKeypad = !showKeypad },
             onShowAudio = { showAudio = true },
-            onShowConference = { showConference = true },
             viewModel = viewModel,
         )
     }
@@ -233,6 +484,279 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
         )
     }
     call.postDialWait?.let { digits -> PostDialDialog(digits) { viewModel.continuePostDial(call, it) } }
+}
+
+/** Why recording failed, shown for a few seconds above the buttons. */
+@Composable
+private fun ColumnScope.RecordingNotice(viewModel: InCallViewModel) {
+    var notice by remember { mutableStateOf<String?>(null) }
+    val haptics = rememberHaptics()
+    LaunchedEffect(viewModel) {
+        viewModel.recordingErrors.collect {
+            haptics.reject()
+            notice = it
+        }
+    }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(RECORDING_NOTICE_MILLIS)
+            notice = null
+        }
+    }
+    var lastNotice by remember { mutableStateOf("") }
+    notice?.let { lastNotice = it }
+    AnimatedVisibility(
+        visible = notice != null,
+        modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 32.dp, vertical = 12.dp),
+        enter = fadeIn(ParloMotion.standard()) + expandVertically(ParloMotion.standard()),
+        exit = fadeOut(ParloMotion.standard()) + shrinkVertically(ParloMotion.standard()),
+    ) {
+        Text(
+            lastNotice,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+/** The ⋮ menu at the top right: everything that isn't one of the six buttons. */
+@Composable
+private fun CallMenu(
+    call: OngoingCall,
+    held: OngoingCall?,
+    state: InCallUiState,
+    onShowConference: () -> Unit,
+    viewModel: InCallViewModel,
+) {
+    val context = LocalContext.current
+    val canHold = CallCapability.Hold in call.capabilities || call.state == CallState.Holding
+    val holding = call.state == CallState.Holding
+    val recording = state.recordingCallId == call.id
+    val caller = state.caller(call)
+    val entries = buildList {
+        if (state.canRecord) {
+            add(
+                MenuEntry(
+                    stringResource(
+                        if (recording) {
+                            R.string.feature_incall_stop_recording_call
+                        } else {
+                            R.string.feature_incall_record_call
+                        },
+                    ),
+                ) { viewModel.toggleRecording(call) },
+            )
+        }
+        if (canHold) {
+            add(
+                MenuEntry(
+                    stringResource(
+                        if (holding) R.string.feature_incall_resume_call else R.string.feature_incall_hold_call,
+                    ),
+                ) { viewModel.toggleHold(call) },
+            )
+        }
+        if (held != null) add(MenuEntry(stringResource(R.string.feature_incall_swap), onClick = viewModel::swap))
+        if (call.isConference) {
+            add(MenuEntry(stringResource(R.string.feature_incall_manage), onClick = onShowConference))
+        }
+        caller.contactId?.let { contactId ->
+            add(
+                MenuEntry(stringResource(R.string.feature_incall_view_contact)) {
+                    val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId)
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                },
+            )
+        }
+        if (call.number.isNotEmpty() && !call.isConference) {
+            add(
+                MenuEntry(stringResource(R.string.feature_incall_send_message)) {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", call.number, null)))
+                    }
+                },
+            )
+        }
+    }
+    AnimatedVisibility(
+        visible = entries.isNotEmpty(),
+        enter = fadeIn(ParloMotion.standard()),
+        exit = fadeOut(ParloMotion.standard()),
+    ) {
+        MoreMenuButton(
+            contentDescription = stringResource(R.string.feature_incall_more),
+            entries = entries,
+            // Opaque: the call screen's own surfaces are see-through.
+            menuColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
+    }
+}
+
+/**
+ * One UI's call-screen button: a plain outlined icon with a small label. A toggle that is on
+ * gets a soft filled circle behind the icon, which fades in.
+ */
+@Composable
+private fun CallButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    checked: Boolean = false,
+    enabled: Boolean = true,
+    stateDescription: String? = null,
+) {
+    RoundAction(
+        icon = icon,
+        label = label,
+        onClick = onClick,
+        modifier = modifier.width(92.dp),
+        checked = checked,
+        enabled = enabled,
+        size = 56.dp,
+        containerColor = if (checked) null else Color.Transparent,
+        stateDescription = stateDescription,
+    )
+}
+
+/**
+ * The bottom panel, as One UI lays it out: six plain buttons in two rows (Add call or Merge,
+ * Record or Hold, Bluetooth; Speaker, Mute, Keypad) and the red end button under them.
+ */
+@Composable
+private fun CallPanel(
+    call: OngoingCall,
+    state: InCallUiState,
+    keypadShown: Boolean,
+    onToggleKeypad: () -> Unit,
+    onShowAudio: () -> Unit,
+    viewModel: InCallViewModel,
+) {
+    val audio = state.calls.audio
+    val on = stringResource(R.string.feature_incall_on)
+    val off = stringResource(R.string.feature_incall_off)
+    val canHold = CallCapability.Hold in call.capabilities || call.state == CallState.Holding
+    val canMerge = state.calls.held?.takeIf { it.id != call.id } != null ||
+        CallCapability.MergeConference in call.capabilities
+    val holding = call.state == CallState.Holding
+    val recording = state.recordingCallId == call.id
+    val bluetooth = audio.available.filterIsInstance<AudioRoute.Bluetooth>()
+    val onBluetooth = audio.route is AudioRoute.Bluetooth
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(32.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(top = 18.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ButtonRow {
+            if (canMerge) {
+                CallButton(
+                    Icons.AutoMirrored.Outlined.CallMerge,
+                    stringResource(R.string.feature_incall_merge),
+                    viewModel::merge,
+                )
+            } else {
+                CallButton(
+                    Icons.Outlined.Add,
+                    stringResource(R.string.feature_incall_add_call),
+                    onClick = { viewModel.requestAddCall() },
+                    enabled = state.calls.canAddCall,
+                )
+            }
+            if (state.canRecord) {
+                CallButton(
+                    icon = Icons.Outlined.FiberManualRecord,
+                    label = stringResource(
+                        if (recording) R.string.feature_incall_recording else R.string.feature_incall_record,
+                    ),
+                    onClick = { viewModel.toggleRecording(call) },
+                    checked = recording,
+                    stateDescription = if (recording) on else off,
+                )
+            } else {
+                CallButton(
+                    icon = if (holding) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                    label = stringResource(
+                        if (holding) R.string.feature_incall_resume else R.string.feature_incall_hold,
+                    ),
+                    onClick = { viewModel.toggleHold(call) },
+                    checked = holding,
+                    enabled = canHold,
+                )
+            }
+            // One tap moves the sound to the headset and back; with several headsets, it asks which.
+            CallButton(
+                icon = Icons.Outlined.Bluetooth,
+                label = (audio.route as? AudioRoute.Bluetooth)?.name
+                    ?: stringResource(R.string.feature_incall_route_bluetooth),
+                onClick = {
+                    when {
+                        onBluetooth -> viewModel.setRoute(AudioRoute.Earpiece)
+                        bluetooth.size == 1 -> viewModel.setRoute(bluetooth.first())
+                        else -> onShowAudio()
+                    }
+                },
+                checked = onBluetooth,
+                enabled = bluetooth.isNotEmpty(),
+                stateDescription = if (onBluetooth) on else off,
+            )
+        }
+        ButtonRow {
+            CallButton(
+                icon = Icons.AutoMirrored.Outlined.VolumeUp,
+                label = stringResource(R.string.feature_incall_speaker),
+                onClick = viewModel::toggleSpeaker,
+                checked = audio.route == AudioRoute.Speaker,
+                stateDescription = if (audio.route == AudioRoute.Speaker) on else off,
+            )
+            CallButton(
+                icon = if (audio.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                label = stringResource(R.string.feature_incall_mute),
+                onClick = { viewModel.toggleMute(audio.muted) },
+                checked = audio.muted,
+                enabled = CallCapability.Mute in call.capabilities || audio.muted,
+                stateDescription = if (audio.muted) on else off,
+            )
+            CallButton(
+                icon = Icons.Outlined.Dialpad,
+                label = stringResource(
+                    if (keypadShown) R.string.feature_incall_hide_keypad else R.string.feature_incall_keypad,
+                ),
+                onClick = onToggleKeypad,
+                checked = keypadShown,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        RoundAction(
+            icon = Icons.Filled.CallEnd,
+            label = stringResource(R.string.feature_incall_hang_up),
+            onClick = { viewModel.hangUp(call) },
+            containerColor = ParloRed,
+            contentColor = Color.White,
+            size = 64.dp,
+            showLabel = false,
+        )
+    }
+}
+
+@Composable
+private fun ButtonRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.Top,
+        content = content,
+    )
 }
 
 @Composable
@@ -295,170 +819,13 @@ private fun CallWaitingCard(waiting: OngoingCall, state: InCallUiState, viewMode
 }
 
 @Composable
-private fun ControlsPanel(
-    call: OngoingCall,
-    held: OngoingCall?,
-    state: InCallUiState,
-    keypadShown: Boolean,
-    onToggleKeypad: () -> Unit,
-    onShowAudio: () -> Unit,
-    onShowConference: () -> Unit,
-    viewModel: InCallViewModel,
-) {
-    val audio = state.calls.audio
-    val on = stringResource(R.string.feature_incall_on)
-    val off = stringResource(R.string.feature_incall_off)
-    val canHold = CallCapability.Hold in call.capabilities || call.state == CallState.Holding
-    val canMerge = held != null || CallCapability.MergeConference in call.capabilities
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge.copy(
-            bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp),
-            bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp),
-        ),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(
-            modifier = Modifier.navigationBarsPadding().padding(top = 28.dp, bottom = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            ControlRow {
-                val recording = state.recordingCallId == call.id
-                if (state.canRecord) {
-                    RoundAction(
-                        icon = Icons.Filled.FiberManualRecord,
-                        label = stringResource(
-                            if (recording) R.string.feature_incall_recording else R.string.feature_incall_record,
-                        ),
-                        onClick = { viewModel.toggleRecording(call) },
-                        checked = recording,
-                        contentColor = if (recording) ParloRed else null,
-                        stateDescription = if (recording) on else off,
-                    )
-                }
-                when {
-                    canMerge -> RoundAction(
-                        Icons.AutoMirrored.Filled.CallMerge,
-                        stringResource(R.string.feature_incall_merge),
-                        viewModel::merge,
-                    )
-
-                    else -> RoundAction(
-                        Icons.Filled.AddIcCall,
-                        stringResource(R.string.feature_incall_add_call),
-                        onClick = { viewModel.requestAddCall() },
-                        enabled = state.calls.canAddCall,
-                    )
-                }
-                when {
-                    held != null -> RoundAction(
-                        Icons.Filled.SwapCalls,
-                        stringResource(R.string.feature_incall_swap),
-                        viewModel::swap,
-                    )
-
-                    call.isConference -> RoundAction(
-                        Icons.Filled.Groups,
-                        stringResource(R.string.feature_incall_manage),
-                        onShowConference,
-                    )
-
-                    else -> RoundAction(
-                        icon = if (call.state == CallState.Holding) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                        label = stringResource(
-                            if (call.state ==
-                                CallState.Holding
-                            ) {
-                                R.string.feature_incall_resume
-                            } else {
-                                R.string.feature_incall_hold
-                            },
-                        ),
-                        onClick = { viewModel.toggleHold(call) },
-                        checked = call.state == CallState.Holding,
-                        enabled = canHold,
-                    )
-                }
-            }
-            ControlRow {
-                // With Bluetooth around there are more than two places for the sound, so the
-                // button opens the audio picker, as on iOS.
-                if (audio.hasBluetooth) {
-                    RoundAction(
-                        icon = if (audio.route is AudioRoute.Bluetooth) {
-                            Icons.Filled.Bluetooth
-                        } else {
-                            Icons.AutoMirrored.Filled.VolumeUp
-                        },
-                        label = audio.bluetoothLabel() ?: stringResource(R.string.feature_incall_audio),
-                        onClick = onShowAudio,
-                        checked = audio.route != AudioRoute.Earpiece,
-                    )
-                } else {
-                    RoundAction(
-                        icon = Icons.AutoMirrored.Filled.VolumeUp,
-                        label = stringResource(R.string.feature_incall_speaker),
-                        onClick = viewModel::toggleSpeaker,
-                        checked = audio.route == AudioRoute.Speaker,
-                        stateDescription = if (audio.route == AudioRoute.Speaker) on else off,
-                    )
-                }
-                RoundAction(
-                    icon = if (audio.muted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                    label = stringResource(R.string.feature_incall_mute),
-                    onClick = { viewModel.toggleMute(audio.muted) },
-                    checked = audio.muted,
-                    enabled = CallCapability.Mute in call.capabilities || audio.muted,
-                    stateDescription = if (audio.muted) on else off,
-                )
-                RoundAction(
-                    icon = Icons.Filled.Dialpad,
-                    label = stringResource(
-                        if (keypadShown) R.string.feature_incall_hide_keypad else R.string.feature_incall_keypad,
-                    ),
-                    onClick = onToggleKeypad,
-                    checked = keypadShown,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            RoundAction(
-                icon = Icons.Filled.CallEnd,
-                label = stringResource(R.string.feature_incall_hang_up),
-                onClick = { viewModel.hangUp(call) },
-                containerColor = ParloRed,
-                contentColor = Color.White,
-                size = 76.dp,
-                showLabel = false,
-            )
-        }
-    }
-}
-
-/** The connected Bluetooth device's name, shortened, for the Bluetooth button's label. */
-private fun CallAudio.bluetoothLabel(): String? = (route as? AudioRoute.Bluetooth)?.name?.take(14)
-
-@Composable
-private fun ControlRow(content: @Composable () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) { content() }
-}
-
-@Composable
 private fun EndedCall(call: OngoingCall, state: InCallUiState) {
-    val caller = state.caller(call)
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
-        Column(Modifier.fillMaxWidth().padding(top = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            CallerHeader(
-                call.copy(state = CallState.Disconnected),
-                state,
-                callStatus(call.copy(state = CallState.Disconnected)),
-            )
-            Spacer(Modifier.height(48.dp))
-            Avatar(name = caller.name, photoUri = caller.photoUri, size = 132.dp)
+    val ended = call.copy(state = CallState.Disconnected)
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+            CallStatusLine(ended, callStatus(ended))
         }
+        Spacer(Modifier.height(24.dp))
+        CallTitle(ended, state)
     }
 }

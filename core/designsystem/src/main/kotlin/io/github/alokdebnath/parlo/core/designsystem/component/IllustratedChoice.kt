@@ -1,0 +1,165 @@
+package io.github.alokdebnath.parlo.core.designsystem.component
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
+
+/**
+ * A card of options drawn as small pictures side by side, each with a label and a radio under it.
+ * Used for settings that are best chosen by looking, such as the call display or background.
+ *
+ * Up to three options share the card's width; more scroll sideways, each at [optionWidth].
+ * [illustration] draws one option inside a phone-shaped frame.
+ */
+@Composable
+fun <T> IllustratedChoice(
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: @Composable (T) -> String,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    optionWidth: Dp = 84.dp,
+    illustration: @Composable (T) -> Unit,
+) {
+    val scrolls = options.size > 3
+    Column(modifier.fillMaxWidth()) {
+        if (description != null) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = CARD_MARGIN + ROW_PADDING, vertical = 8.dp),
+            )
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = CARD_MARGIN),
+            shape = RoundedCornerShape(CARD_RADIUS),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Row(
+                modifier = Modifier
+                    .selectableGroup()
+                    .then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEach { option ->
+                    ChoiceOption(
+                        label = label(option),
+                        selected = option == selected,
+                        onSelect = { onSelect(option) },
+                        modifier = if (scrolls) Modifier.width(optionWidth) else Modifier.weight(1f),
+                        illustration = { illustration(option) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceOption(
+    label: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier,
+    illustration: @Composable () -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val accent = MaterialTheme.colorScheme.primary
+    val frameColor by animateColorAsState(
+        if (selected) accent else MaterialTheme.colorScheme.outlineVariant,
+        ParloMotion.standard(),
+        label = "frame",
+    )
+    val labelColor by animateColorAsState(
+        if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        ParloMotion.standard(),
+        label = "label",
+    )
+    val scale by animateFloatAsState(if (selected) 1f else 0.94f, ParloMotion.bouncy(), label = "scale")
+    val frameShape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                if (!selected) haptics.tick()
+                onSelect()
+            }
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                // A slim phone, about a real one's proportions, not a fat card.
+                .fillMaxWidth(0.62f)
+                .widthIn(max = 76.dp)
+                .aspectRatio(9f / 18.5f)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(frameShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(BorderStroke(if (selected) 2.dp else 1.dp, frameColor), frameShape),
+        ) {
+            illustration()
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = labelColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            colors = RadioButtonDefaults.colors(selectedColor = accent),
+        )
+    }
+}

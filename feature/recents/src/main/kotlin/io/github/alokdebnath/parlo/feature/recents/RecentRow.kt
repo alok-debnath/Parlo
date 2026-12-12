@@ -1,38 +1,40 @@
 package io.github.alokdebnath.parlo.feature.recents
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Voicemail
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,18 +44,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.ClipPlayButton
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
-import io.github.alokdebnath.parlo.core.designsystem.component.shineRim
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
-import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
+import io.github.alokdebnath.parlo.core.designsystem.theme.ActionBlue
+import io.github.alokdebnath.parlo.core.designsystem.theme.ActionGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
+import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
+import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.Recording
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.model.isMissedKind
@@ -106,88 +113,111 @@ internal fun RecentRow(
                     pressedScale = 0.985f,
                 ),
         ) {
-            Row(
-                modifier = Modifier.padding(start = 16.dp, end = 18.dp, top = 13.dp, bottom = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                // One UI leads with the call's direction, not a picture: quicker to scan.
-                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                    if (selecting) {
-                        Checkbox(checked = selected, onCheckedChange = null)
-                    } else {
-                        Icon(
-                            call.type.icon,
-                            contentDescription = call.type.label(),
-                            modifier = Modifier.size(20.dp),
-                            tint = if (missed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = if (group.count > 1) "$title (${group.count})" else title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            AnimatedContent(
+                targetState = expanded && !selecting,
+                transitionSpec = {
+                    fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) using
+                        SizeTransform(clip = false) { _, _ -> ParloMotion.standard() }
+                },
+                label = "row header",
+            ) { open ->
+                if (open) {
+                    ExpandedHeader(
+                        call = call,
+                        title = title,
+                        name = name,
+                        recordings = recordings,
                     )
-                    val detail = listOfNotNull(
-                        call.account?.label,
-                        if (name != null || call.cachedName != null) {
-                            call.cachedNumberLabel ?: call.number
-                        } else {
-                            call.location
-                        },
-                    ).joinToString("  ")
-                    if (detail.isNotEmpty()) {
-                        Text(
-                            text = detail,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = timeOfDay(call.dateMillis),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (missed) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    // Small status marks under the time, as One UI shows them.
-                    if (recordings.isNotEmpty() || voiceMessages.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (voiceMessages.isNotEmpty()) {
-                                val unheard = voiceMessages.any { it.isNew }
+                } else {
+                    Row(
+                        modifier = Modifier.padding(start = 18.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        // One UI leads with the call's direction, not a picture: quicker to scan.
+                        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                            if (selecting) {
+                                Checkbox(checked = selected, onCheckedChange = null)
+                            } else {
                                 Icon(
-                                    Icons.Filled.Voicemail,
-                                    contentDescription = stringResource(
-                                        if (unheard) {
-                                            R.string.feature_recents_new_voice_message
-                                        } else {
-                                            R.string.feature_recents_voice_message
-                                        },
-                                    ),
-                                    tint = if (unheard) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
+                                    call.type.icon,
+                                    contentDescription = call.type.label(),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = when {
+                                        missed -> MaterialTheme.colorScheme.error
+                                        call.type == CallType.Outgoing -> ParloGreen
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                    modifier = Modifier.size(16.dp),
                                 )
                             }
-                            if (recordings.isNotEmpty()) {
-                                Icon(
-                                    Icons.Filled.Mic,
-                                    contentDescription = stringResource(R.string.feature_recents_has_recording),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = if (group.count > 1) "$title (${group.count})" else title,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val detail = listOfNotNull(
+                                call.account?.label,
+                                if (name != null || call.cachedName != null) {
+                                    call.cachedNumberLabel ?: call.number
+                                } else {
+                                    call.location
+                                },
+                            ).joinToString("  ")
+                            if (detail.isNotEmpty()) {
+                                Text(
+                                    text = detail,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = timeOfDay(call.dateMillis),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                fontWeight = if (missed) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (missed) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            // Small status marks under the time, as One UI shows them.
+                            if (recordings.isNotEmpty() || voiceMessages.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (voiceMessages.isNotEmpty()) {
+                                        val unheard = voiceMessages.any { it.isNew }
+                                        Icon(
+                                            Icons.Filled.Voicemail,
+                                            contentDescription = stringResource(
+                                                if (unheard) {
+                                                    R.string.feature_recents_new_voice_message
+                                                } else {
+                                                    R.string.feature_recents_voice_message
+                                                },
+                                            ),
+                                            tint = if (unheard) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    if (recordings.isNotEmpty()) {
+                                        Icon(
+                                            Icons.Filled.Mic,
+                                            contentDescription = stringResource(R.string.feature_recents_has_recording),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -198,15 +228,14 @@ internal fun RecentRow(
                 enter = expandVertically(ParloMotion.standard()) + fadeIn(),
                 exit = shrinkVertically(ParloMotion.standard()) + fadeOut(),
             ) {
-                // Indented under the name, so the expanded part reads as part of this call.
                 Column(
-                    modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     voiceMessages.forEach { message ->
                         key("vm", message.id) {
                             AudioClipPlayer(
-                                path = message.filePath,
+                                location = message.location,
                                 durationMillis = message.duration.inWholeMilliseconds,
                                 playLabel = stringResource(R.string.feature_recents_play_voice_message),
                                 pauseLabel = stringResource(R.string.feature_recents_pause_voice_message),
@@ -216,39 +245,27 @@ internal fun RecentRow(
                             )
                         }
                     }
-                    recordings.forEach { recording ->
-                        key("rec", recording.id) {
-                            AudioClipPlayer(
-                                path = recording.filePath,
-                                durationMillis = recording.duration.inWholeMilliseconds,
-                                playLabel = stringResource(R.string.feature_recents_play_recording),
-                                pauseLabel = stringResource(R.string.feature_recents_pause_recording),
-                                unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
-                                positionLabel = stringResource(R.string.feature_recents_recording_position),
-                            )
-                        }
-                    }
-                    // One UI's expanded row: coloured icon actions, evenly spaced.
+                    // One UI's expanded call: round grey buttons with coloured icons.
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         if (hasNumber) {
                             ExpandedAction(
-                                Icons.Filled.Call,
+                                Icons.Rounded.Call,
                                 stringResource(R.string.feature_recents_call),
                                 onCall,
-                                ParloGreen,
+                                ActionGreen,
                             )
                             ExpandedAction(
-                                Icons.AutoMirrored.Filled.Message,
+                                Icons.Rounded.ChatBubble,
                                 stringResource(R.string.feature_recents_message),
                                 onMessage,
-                                MaterialTheme.colorScheme.primary,
+                                ActionBlue,
                             )
                         }
                         ExpandedAction(
-                            Icons.Filled.Info,
+                            Icons.AutoMirrored.Rounded.List,
                             stringResource(R.string.feature_recents_details),
                             onDetails,
                             MaterialTheme.colorScheme.onSurfaceVariant,
@@ -260,19 +277,96 @@ internal fun RecentRow(
     }
 }
 
-/** A squircle icon button under an expanded call, tinted with its action's colour. */
+/**
+ * The top of an expanded call, as One UI lays it out: the name large, the number with its
+ * label, the contact's picture on the right, then what kind of call it was and how long, in the
+ * call type's colour, with the recording as a mic icon that plays it, and the time.
+ */
+@Composable
+private fun ExpandedHeader(call: CallLogEntry, title: String, name: String?, recordings: List<Recording>) {
+    val typeColor = call.type.tint()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 20.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val numberLine = if (name != null || call.cachedName != null) {
+                listOfNotNull(call.cachedNumberLabel, call.number.ifEmpty { null }).joinToString(" ")
+            } else {
+                call.location
+            }
+            if (!numberLine.isNullOrEmpty()) {
+                Text(
+                    numberLine,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(call.type.icon, contentDescription = null, tint = typeColor, modifier = Modifier.size(16.dp))
+                val kind = call.type.callKind()
+                Text(
+                    if (call.durationSeconds > 0) "$kind, ${formatDuration(call.durationSeconds)}" else kind,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                    color = typeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).padding(start = 6.dp),
+                )
+                // The call's recording as one small icon at the end of the line: tap to play.
+                recordings.forEach { recording ->
+                    key(recording.id) {
+                        ClipPlayButton(
+                            location = recording.location,
+                            durationMillis = recording.duration.inWholeMilliseconds,
+                            idleIcon = Icons.Filled.Mic,
+                            playLabel = stringResource(R.string.feature_recents_play_recording),
+                            pauseLabel = stringResource(R.string.feature_recents_pause_recording),
+                            unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
+                            modifier = Modifier.padding(start = 2.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                timeOfDay(call.dateMillis),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Avatar(name = name ?: call.cachedName, photoUri = call.cachedPhotoUri, size = 60.dp)
+    }
+}
+
+/** A round grey button under an expanded call, its icon in the action's colour. */
 @Composable
 private fun ExpandedAction(icon: ImageVector, label: String, onClick: () -> Unit, color: Color) {
     Box(
         modifier = Modifier
-            .size(52.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(color.copy(alpha = 0.12f))
-            .shineRim(RoundedCornerShape(18.dp), strength = 0.6f)
-            .pressable(onClick = onClick, pressedScale = 0.9f)
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .pressable(onClick = onClick, pressedScale = 0.9f, ripple = false)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
     }
+}
+
+/** The call type's colour: missed red, outgoing green, the rest grey. */
+@Composable
+private fun CallType.tint(): Color = when {
+    isMissedKind -> MaterialTheme.colorScheme.error
+    this == CallType.Outgoing -> ParloGreen
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
 }

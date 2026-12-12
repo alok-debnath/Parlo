@@ -3,9 +3,12 @@ package io.github.alokdebnath.parlo.core.recorder
 import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.archive.RecordingArchive
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.model.ArchiveFileName
+import io.github.alokdebnath.parlo.core.model.ArchiveKind
 import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.CallDirection
 import io.github.alokdebnath.parlo.core.model.CallState
@@ -37,8 +40,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Records calls: starts the daemon recording when a call connects and the user's rules (or the
- * Record button) say so, stops when that call ends, then collects the file into app storage and
- * the recordings library.
+ * Record button) say so, stops when that call ends, then collects the file into app storage,
+ * publishes it to shared storage (see [RecordingArchive]) and adds it to the recordings library.
  *
  * Runs for as long as [ParloInCallService][attach] is bound, which is for every call.
  */
@@ -50,6 +53,7 @@ class CallRecorder @Inject constructor(
     private val settings: SettingsRepository,
     private val callerInfo: CallerInfoRepository,
     private val recordings: RecordingsRepository,
+    private val archive: RecordingArchive,
     private val assistant: CallAssistant,
 ) : CallRecording {
     override val isSupported = true
@@ -158,18 +162,21 @@ class CallRecorder @Inject constructor(
             _lastError.value = "The recording could not be copied from the recorder"
             return
         }
+        val startedAt = Instant.fromEpochMilliseconds(
+            call.connectedAtMillis ?: (file.lastModified() - durationMillis),
+        )
+        val sizeBytes = file.length()
+        val location = archive.publish(file, ArchiveKind.Call, ArchiveFileName(startedAt, call.number, call.direction))
         recordings.add(
             Recording(
                 id = 0,
                 phoneNumber = call.number,
                 contactName = callerInfo.lookup(call.number).name,
                 direction = call.direction,
-                startedAt = Instant.fromEpochMilliseconds(
-                    call.connectedAtMillis ?: (file.lastModified() - durationMillis),
-                ),
+                startedAt = startedAt,
                 duration = durationMillis.milliseconds,
-                filePath = file.path,
-                sizeBytes = file.length(),
+                location = location,
+                sizeBytes = sizeBytes,
             ),
         )
     }
@@ -185,16 +192,24 @@ class CallRecorder @Inject constructor(
             val file = File(directory, "$id.m4a")
             if (!recorder.fetch(id, file)) return@forEach
             val started = id.removePrefix("call_").toLongOrNull() ?: file.lastModified()
+            val startedAt = Instant.fromEpochMilliseconds(started)
+            val duration = (file.lastModified() - started).coerceAtLeast(0).milliseconds
+            val sizeBytes = file.length()
+            val location = archive.publish(
+                file,
+                ArchiveKind.Call,
+                ArchiveFileName(startedAt, "", CallDirection.Incoming),
+            )
             recordings.add(
                 Recording(
                     id = 0,
                     phoneNumber = "",
                     contactName = null,
                     direction = CallDirection.Incoming,
-                    startedAt = Instant.fromEpochMilliseconds(started),
-                    duration = (file.lastModified() - started).coerceAtLeast(0).milliseconds,
-                    filePath = file.path,
-                    sizeBytes = file.length(),
+                    startedAt = startedAt,
+                    duration = duration,
+                    location = location,
+                    sizeBytes = sizeBytes,
                 ),
             )
         }

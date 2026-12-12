@@ -58,7 +58,7 @@ class PhoneNumbersTest {
         direction = CallDirection.Incoming,
         startedAt = Instant.fromEpochMilliseconds(startMillis),
         duration = 10.seconds,
-        filePath = "/x.m4a",
+        location = "/x.m4a",
         sizeBytes = 1,
     )
 }

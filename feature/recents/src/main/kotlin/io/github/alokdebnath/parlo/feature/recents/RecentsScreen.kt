@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +20,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,18 +27,11 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.IosShare
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -224,6 +214,9 @@ private fun RecentsList(
     val context = LocalContext.current
     LargeHeaderList(
         title = stringResource(R.string.feature_recents_title),
+        subtitle = state.newMissed.takeIf { it > 0 }?.let {
+            pluralStringResource(R.plurals.feature_recents_new_missed, it, it)
+        },
         actions = {
             FilterButton(selected = state.filter, voicemail = state.voicemailSupported, onSelect = viewModel::setFilter)
             IconButton(onClick = { viewModel.setSearching(true) }) {
@@ -275,10 +268,22 @@ private fun RecentsList(
             item(key = "day-${section.day}", contentType = "day") {
                 SectionHeader(dayLabel(section.day))
             }
+            // The expanded call lifts out of its day's card into a card of its own, as on One UI.
+            val open = if (state.selecting) -1 else section.groups.indexOfFirst { it.key == state.expandedKey }
+            val last = section.groups.size - 1
             section.groups.forEachIndexed { index, group ->
                 item(key = group.key, contentType = "call") {
                     val number = group.latest.number
-                    Box(Modifier.groupedItem(index, section.groups.size).animateItem()) {
+                    Column(
+                        Modifier
+                            .groupedItem(
+                                roundTop = index == 0 || (open >= 0 && (index == open || index - 1 == open)),
+                                roundBottom = index == last || (open >= 0 && (index == open || index + 1 == open)),
+                                gapTop = index == open && index > 0,
+                                gapBottom = index == open && index < last,
+                            )
+                            .animateItem(),
+                    ) {
                         RecentRow(
                             group = group,
                             name = state.names[number],
@@ -302,12 +307,17 @@ private fun RecentsList(
                             onMessage = { ExternalActions.message(context, number) },
                             onDetails = { onOpenDetails(number) },
                         )
-                    }
-                    if (index < section.groups.size - 1) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 56.dp, end = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
+                        AnimatedVisibility(
+                            visible = index < last && index != open && index + 1 != open,
+                            enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
+                            exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+                        ) {
+                            HorizontalDivider(
+                                // From the name's start to just short of the card's edge, as One UI.
+                                modifier = Modifier.padding(start = 58.dp, end = 20.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                        }
                     }
                 }
             }
@@ -348,7 +358,7 @@ private fun VoiceMessageRow(message: VoiceMessage, name: String?, onPlay: () -> 
             )
         }
         AudioClipPlayer(
-            path = message.filePath,
+            location = message.location,
             durationMillis = message.duration.inWholeMilliseconds,
             playLabel = stringResource(R.string.feature_recents_play_voice_message),
             pauseLabel = stringResource(R.string.feature_recents_pause_voice_message),

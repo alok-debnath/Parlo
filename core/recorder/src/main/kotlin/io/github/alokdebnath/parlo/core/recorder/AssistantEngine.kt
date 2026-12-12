@@ -80,6 +80,8 @@ internal class AssistantEngine(
     private val callerInfo: suspend (String) -> CallerInfo,
     private val saveMessage: suspend (VoiceMessage) -> Long,
     private val knownPaths: suspend () -> Set<String>,
+    /** Moves a finished message to shared storage; returns its new location, or the file's path if that failed. */
+    private val publish: suspend (File, String, Instant) -> String = { file, _, _ -> file.path },
     private val directory: File,
     private val sessionScope: CoroutineScope,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
@@ -323,19 +325,22 @@ internal class AssistantEngine(
         if (run.savedId != null) _lastError.value = null
     }
 
-    /** Saves a row for [file]; if that fails the file goes too, so nothing is orphaned. */
+    /**
+     * Publishes [file] and saves a row for it. If the row cannot be saved the private copy goes,
+     * so nothing is orphaned; a published copy stays in shared storage and Restore finds it.
+     */
     private suspend fun store(file: File, number: String, id: String, durationMillis: Long): Long? = try {
+        val receivedAt = Instant.fromEpochMilliseconds(id.removePrefix("vm_").toLongOrNull() ?: file.lastModified())
+        val sizeBytes = file.length()
         saveMessage(
             VoiceMessage(
                 id = 0,
                 phoneNumber = number,
                 contactName = callerInfo(number).name,
-                receivedAt = Instant.fromEpochMilliseconds(
-                    id.removePrefix("vm_").toLongOrNull() ?: file.lastModified(),
-                ),
+                receivedAt = receivedAt,
                 duration = durationMillis.milliseconds,
-                filePath = file.path,
-                sizeBytes = file.length(),
+                location = publish(file, number, receivedAt),
+                sizeBytes = sizeBytes,
                 isNew = true,
             ),
         )

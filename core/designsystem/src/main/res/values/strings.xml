@@ -2,4 +2,5 @@
 <resources>
     <string name="core_designsystem_key_star">Star</string>
     <string name="core_designsystem_key_pound">Pound</string>
+    <string name="core_designsystem_menu">Menu</string>
 </resources>

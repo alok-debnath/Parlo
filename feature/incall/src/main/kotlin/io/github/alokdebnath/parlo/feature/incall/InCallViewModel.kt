@@ -18,10 +18,13 @@ import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.core.telecom.PhoneAccounts
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -35,6 +38,8 @@ data class InCallUiState(
     val lastCall: OngoingCall? = null,
     /** The call being recorded, if any. */
     val recordingCallId: String? = null,
+    /** When recording of [recordingCallId] started, for the timer in the recording pill. */
+    val recordingStartedAt: Long? = null,
     /** False in builds without the recorder. */
     val canRecord: Boolean = false,
     /** False in builds without the call assistant. */
@@ -72,6 +77,7 @@ class InCallViewModel @Inject constructor(
             accounts = accounts,
             lastCall = last,
             recordingCallId = recording?.callId,
+            recordingStartedAt = recording?.startedAtMillis,
             canRecord = callRecorder.isSupported,
             canAssist = callAssistance.isSupported,
             assisting = assisting,
@@ -145,6 +151,9 @@ class InCallViewModel @Inject constructor(
         controller.selectAccount(call.id, account.id, remember)
 
     fun toggleRecording(call: OngoingCall) = callRecorder.toggle(call.id)
+
+    /** Each new reason a recording failed to start or save. */
+    val recordingErrors: Flow<String> = callRecorder.lastError.drop(1).filterNotNull()
 
     /** Sends the ringing call to the call assistant, which answers and takes a message. */
     fun sendToAssistant(call: OngoingCall) = callAssistance.sendToAssistant(call.id)

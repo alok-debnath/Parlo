@@ -13,11 +13,13 @@ import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
 
 /**
- * Parlo's theme: Geist for text, and either Parlo's own palette or wallpaper colours.
+ * Parlo's theme: Geist for text, and the device's Material You colours (the system's own palette
+ * style, tonal or expressive, comes with them), or Parlo's muted palette where those aren't
+ * available or the user prefers it.
  */
 @Composable
 fun ParloTheme(
-    style: ThemeStyle = ThemeStyle.Classic,
+    style: ThemeStyle = ThemeStyle.Adaptive,
     darkMode: DarkMode = DarkMode.System,
     content: @Composable () -> Unit,
 ) {
@@ -27,11 +29,25 @@ fun ParloTheme(
         DarkMode.Dark -> true
     }
     val adaptive = style == ThemeStyle.Adaptive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colorScheme = when {
-        adaptive && dark -> dynamicDarkColorScheme(LocalContext.current)
-        adaptive -> dynamicLightColorScheme(LocalContext.current)
-        dark -> ParloDark
-        else -> ParloLight
+    val base = if (dark) ParloDark else ParloLight
+    val colorScheme = if (adaptive) {
+        val device = if (dark) {
+            dynamicDarkColorScheme(LocalContext.current)
+        } else {
+            dynamicLightColorScheme(LocalContext.current)
+        }
+        // Only the accents come from the device; pages, cards and text keep Parlo's neutral
+        // greys, so the app stays calm whatever the wallpaper.
+        base.copy(
+            primary = device.primary,
+            onPrimary = device.onPrimary,
+            primaryContainer = device.primaryContainer,
+            onPrimaryContainer = device.onPrimaryContainer,
+            inversePrimary = device.inversePrimary,
+            surfaceTint = device.surfaceTint,
+        )
+    } else {
+        base
     }
     CompositionLocalProvider(LocalParloTypography provides ParloExtraTypography()) {
         MaterialTheme(

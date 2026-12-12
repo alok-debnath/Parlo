@@ -3,9 +3,13 @@ package io.github.alokdebnath.parlo.core.recorder
 import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.archive.RecordingArchive
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.model.ArchiveFileName
+import io.github.alokdebnath.parlo.core.model.ArchiveKind
+import io.github.alokdebnath.parlo.core.model.CallDirection
 import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import io.github.alokdebnath.parlo.core.recording.AssistanceResult
@@ -30,7 +34,8 @@ import kotlinx.coroutines.launch
 /**
  * The call assistant: answers a call the user let ring (or sent to it), has the recorder daemon
  * play a greeting and a beep into the call and record the caller, ends the call and saves the
- * message under `filesDir/voicemail`. The logic is in [AssistantEngine]; this wires it to Parlo.
+ * message under `filesDir/voicemail`, then publishes it to shared storage. The logic is in
+ * [AssistantEngine]; this wires it to Parlo.
  *
  * Parlo is the InCallService, so it answers through Telecom; the daemon only plays and records
  * audio. The microphone is muted for the whole exchange so the caller never hears the room.
@@ -46,6 +51,7 @@ class CallAssistant @Inject constructor(
     private val settings: SettingsRepository,
     callerInfo: CallerInfoRepository,
     messages: VoiceMessagesRepository,
+    archive: RecordingArchive,
     greetings: GreetingSource,
     notifier: VoiceMessageNotifier,
 ) : CallAssistance {
@@ -88,7 +94,10 @@ class CallAssistant @Inject constructor(
         greeting = greetings::load,
         callerInfo = callerInfo::lookup,
         saveMessage = messages::add,
-        knownPaths = { messages.knownFilePaths() },
+        knownPaths = { messages.knownLocations() },
+        publish = { file, number, at ->
+            archive.publish(file, ArchiveKind.Voicemail, ArchiveFileName(at, number, CallDirection.Incoming))
+        },
         directory = File(context.filesDir, "voicemail"),
         sessionScope = sessionScope,
         log = { message, error -> Log.w(TAG, message, error) },

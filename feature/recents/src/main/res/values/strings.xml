@@ -92,4 +92,15 @@
     <string name="feature_recents_unknown_caller">Unknown caller</string>
     <string name="feature_recents_filter">Filter calls</string>
     <string name="feature_recents_filter_clear">Show all calls</string>
+    <plurals name="feature_recents_new_missed">
+        <item quantity="one">You have %1$d missed call</item>
+        <item quantity="other">You have %1$d missed calls</item>
+    </plurals>
+    <string name="feature_recents_kind_incoming">Incoming call</string>
+    <string name="feature_recents_kind_outgoing">Outgoing call</string>
+    <string name="feature_recents_kind_missed">Missed call</string>
+    <string name="feature_recents_kind_rejected">Declined call</string>
+    <string name="feature_recents_kind_blocked">Blocked call</string>
+    <string name="feature_recents_kind_voicemail">Voicemail</string>
+    <string name="feature_recents_kind_elsewhere">Answered on another device</string>
 </resources>

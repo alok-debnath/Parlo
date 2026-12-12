@@ -1,7 +1,10 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +16,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -24,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.R
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.Geist
 
@@ -89,13 +96,21 @@ private fun DialpadKey(
         '#' -> stringResource(R.string.core_designsystem_key_pound)
         else -> listOf(key.digit.toString(), key.letters).filter { it.isNotEmpty() }.joinToString(", ")
     }
+    // One UI's keys: plain digits, with a soft circle that fades in only while pressed.
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val highlight by animateColorAsState(
+        if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent,
+        ParloMotion.standard(),
+        label = "key highlight",
+    )
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .padding(vertical = 5.dp)
                 .size(keySize)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(highlight)
                 .pressable(
                     onClick = {
                         onKey(key.digit)
@@ -105,8 +120,10 @@ private fun DialpadKey(
                         if (!onLongPress(key.digit)) onKey(key.digit)
                         onKeyUp()
                     },
-                    pressedScale = 0.9f,
+                    pressedScale = 0.94f,
                     onLongClickLabel = longPressLabel,
+                    ripple = false,
+                    interactionSource = interaction,
                 )
                 .semantics { contentDescription = spoken },
             contentAlignment = Alignment.Center,
@@ -115,19 +132,19 @@ private fun DialpadKey(
                 Text(
                     text = key.digit.toString(),
                     fontFamily = Geist,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 30.sp,
-                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.Light,
+                    fontSize = 34.sp,
+                    lineHeight = 38.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (showLetters) {
                     Text(
                         text = key.letters,
                         fontFamily = Geist,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 10.sp,
                         lineHeight = 12.sp,
-                        letterSpacing = 2.sp,
+                        letterSpacing = 1.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

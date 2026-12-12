@@ -1,11 +1,12 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.net.Uri
 import android.util.LruCache
-import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
@@ -27,18 +28,19 @@ internal object Waveform {
     private val cache = LruCache<String, FloatArray>(64)
     private val lock = Mutex()
 
-    suspend fun of(path: String, bars: Int, fallbackDurationMillis: Long): FloatArray? {
-        val key = "$path#${File(path).lastModified()}#$bars"
+    /** [location] is a `content://` URI or a file path; see [setSource]. */
+    suspend fun of(context: Context, location: String, bars: Int, fallbackDurationMillis: Long): FloatArray? {
+        val key = "$location#${if (isUri(location)) 0 else java.io.File(location).lastModified()}#$bars"
         cache.get(key)?.let { return it }
         return lock.withLock {
             cache.get(key) ?: withContext(Dispatchers.IO) {
-                runCatching { decode(path, bars, fallbackDurationMillis * 1000) }.getOrNull()
+                runCatching { decode(context, location, bars, fallbackDurationMillis * 1000) }.getOrNull()
             }?.also { cache.put(key, it) }
         }
     }
 
-    private suspend fun decode(path: String, bars: Int, fallbackDurationUs: Long): FloatArray? {
-        val extractor = MediaExtractor().apply { setDataSource(path) }
+    private suspend fun decode(context: Context, location: String, bars: Int, fallbackDurationUs: Long): FloatArray? {
+        val extractor = MediaExtractor().apply { setSource(context, location) }
         try {
             val track = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
@@ -160,4 +162,11 @@ internal object Waveform {
     private const val TIMEOUT_US = 5_000L
     private const val WINDOW_FRAMES = 4_800
     private const val MAX_IDLE_POLLS = 200
+}
+
+internal fun isUri(location: String) = location.startsWith("content://")
+
+/** Points the extractor at a `content://` URI (a clip in shared storage) or a file path. */
+private fun MediaExtractor.setSource(context: Context, location: String) {
+    if (isUri(location)) setDataSource(context, Uri.parse(location), null) else setDataSource(location)
 }

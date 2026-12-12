@@ -18,7 +18,7 @@ data class CallSettings(
     val blockHidden: Boolean = false,
     // Call display
     val callDisplay: CallDisplay = CallDisplay.PopUp,
-    val callBackground: CallBackground = CallBackground.Plain,
+    val callBackground: CallBackground = CallBackground.Aurora,
 ) {
     companion object {
         val DEFAULT_QUICK_DECLINE_MESSAGES = listOf(
@@ -34,4 +34,4 @@ data class CallSettings(
 enum class CallDisplay { FullScreen, PopUp }
 
 /** What is drawn behind the call screen. */
-enum class CallBackground { Plain, Dusk, Ocean, Forest, Ember }
+enum class CallBackground { Aurora, Plain, Dusk, Ocean, Forest, Ember }

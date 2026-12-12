@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
@@ -54,11 +55,9 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
             Modifier
                 .widthIn(max = 360.dp)
                 .padding(horizontal = 24.dp)
-                .shadow(16.dp, shape, ambientColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.18f))
+                .shadow(6.dp, shape, ambientColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.12f))
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                // A lit rim keeps the edge visible on any background, as on One UI 8.5.
-                .shineRim(shape)
                 .height(64.dp)
                 .padding(6.dp),
         ) {
@@ -70,15 +69,14 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                     .width(tabWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(26.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .shineRim(RoundedCornerShape(26.dp), strength = 0.7f),
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
             )
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 items.forEachIndexed { index, item ->
                     val isSelected = index == selected
                     val tint by animateColorAsState(
                         if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                            MaterialTheme.colorScheme.onSurface
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -105,11 +103,11 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
                         Text(
                             text = item.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                             color = tint,
                         )
                     }

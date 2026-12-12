@@ -114,7 +114,8 @@ fun rememberHaptics(): Haptics {
 
 /**
  * A tappable surface with Parlo's feedback: it presses in a little on touch and springs back,
- * with a light haptic on tap and a stronger one on long press.
+ * with a light haptic on tap and a stronger one on long press. [ripple] false leaves out the
+ * ripple, for controls that draw their own pressed look from [interactionSource].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -127,9 +128,11 @@ fun Modifier.pressable(
     haptic: Boolean = true,
     onClickLabel: String? = null,
     onLongClickLabel: String? = null,
+    ripple: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
 ): Modifier {
     if (onClick == null && onLongClick == null) return this
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) pressedScale else 1f,
@@ -144,7 +147,7 @@ fun Modifier.pressable(
         }
         .combinedClickable(
             interactionSource = interaction,
-            indication = androidx.compose.material3.ripple(),
+            indication = if (ripple) androidx.compose.material3.ripple() else null,
             enabled = enabled,
             role = role,
             onClickLabel = onClickLabel,

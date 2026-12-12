@@ -16,11 +16,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -28,7 +30,7 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 
 /**
  * A round button with a label under it, as on the call screen. [checked] inverts the colours,
- * for toggles such as mute and speaker.
+ * for toggles such as mute and speaker. [shape] makes it a squircle.
  */
 @Composable
 fun RoundAction(
@@ -43,6 +45,7 @@ fun RoundAction(
     contentColor: Color? = null,
     showLabel: Boolean = true,
     stateDescription: String? = null,
+    shape: Shape = CircleShape,
 ) {
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
@@ -58,7 +61,7 @@ fun RoundAction(
     // The whole button, label included, is one touch target and one TalkBack item.
     Column(
         modifier = modifier
-            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f, role = null)
+            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f, role = null, ripple = false)
             .semantics(mergeDescendants = true) {
                 role = if (stateDescription != null) Role.Switch else Role.Button
                 stateDescription?.let { this.stateDescription = it }
@@ -69,7 +72,7 @@ fun RoundAction(
         Box(
             modifier = Modifier
                 .size(size)
-                .clip(CircleShape)
+                .clip(shape)
                 .background(if (enabled) container else container.copy(alpha = 0.4f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -85,6 +88,8 @@ fun RoundAction(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

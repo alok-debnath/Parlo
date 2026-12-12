@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -10,9 +11,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 
 /**
  * Draws one row of a One UI card group inside a lazy list: the first row gets rounded top
@@ -20,17 +23,41 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun Modifier.groupedItem(index: Int, count: Int): Modifier {
-    val radius = 26.dp
+    val radius = CARD_RADIUS
     val shape = RoundedCornerShape(
         topStart = if (index == 0) radius else 0.dp,
         topEnd = if (index == 0) radius else 0.dp,
         bottomStart = if (index == count - 1) radius else 0.dp,
         bottomEnd = if (index == count - 1) radius else 0.dp,
     )
-    return padding(horizontal = 16.dp)
+    return padding(horizontal = CARD_MARGIN)
         .clip(shape)
         .background(MaterialTheme.colorScheme.surfaceContainer)
 }
+
+/**
+ * Like the index form, for a card whose rows can split apart: a row that lifts into its own
+ * card (One UI's expanded call) rounds all its corners and gets a gap above and below, and its
+ * neighbours round off where they meet it. Corners and gaps animate.
+ */
+@Composable
+fun Modifier.groupedItem(
+    roundTop: Boolean,
+    roundBottom: Boolean,
+    gapTop: Boolean = false,
+    gapBottom: Boolean = false,
+): Modifier {
+    val top by animateDpAsState(if (roundTop) CARD_RADIUS else 0.dp, ParloMotion.standard(), label = "top corners")
+    val bottom by animateDpAsState(if (roundBottom) CARD_RADIUS else 0.dp, ParloMotion.standard(), label = "bottom")
+    val above by animateDpAsState(if (gapTop) SPLIT_GAP else 0.dp, ParloMotion.standard(), label = "gap above")
+    val below by animateDpAsState(if (gapBottom) SPLIT_GAP else 0.dp, ParloMotion.standard(), label = "gap below")
+    return padding(top = above, bottom = below)
+        .padding(horizontal = CARD_MARGIN)
+        .clip(RoundedCornerShape(top, top, bottom, bottom))
+        .background(MaterialTheme.colorScheme.surfaceContainer)
+}
+
+private val SPLIT_GAP = 12.dp
 
 /**
  * Adds a One UI card of [rows] to a lazy list, with an optional caption above it, dividers
@@ -45,8 +72,8 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Com
                 row()
                 if (index < rows.size - 1) {
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 20.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(horizontal = ROW_PADDING),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
                 }
             }
@@ -55,4 +82,4 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Com
     item(key = "$key-gap") { Spacer(Modifier.height(CARD_GAP)) }
 }
 
-private val CARD_GAP = 12.dp
+private val CARD_GAP = 16.dp

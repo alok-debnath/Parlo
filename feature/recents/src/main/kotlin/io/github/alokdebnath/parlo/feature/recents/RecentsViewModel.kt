@@ -69,6 +69,8 @@ data class RecentsUiState(
     val unmatchedVoiceMessages: List<VoiceMessage> = emptyList(),
     /** False in builds without the call assistant: no Voicemail tab. */
     val voicemailSupported: Boolean = false,
+    /** Missed calls not yet seen, for the summary under the title. */
+    val newMissed: Int = 0,
 ) {
     val selecting: Boolean get() = selected.isNotEmpty()
 
@@ -144,6 +146,7 @@ class RecentsViewModel @Inject constructor(
             hasPermission = granted,
             sections = sections,
             isEmpty = calls.isEmpty(),
+            newMissed = calls.count { it.isNew && it.type == CallType.Missed },
             filter = options.filter,
             query = options.query,
             searching = options.searching,

@@ -6,34 +6,42 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 /*
- * Parlo's own palette. Calm grouped backgrounds with white (or near-black) cards, as in iOS and
- * One UI, and one clear blue accent. Every text colour keeps at least 4.5:1 contrast against the
- * surfaces it sits on, and secondary text stays clearly lighter than primary text.
+ * Parlo's own palette, muted the way One UI's is: soft grey pages with white (or near-black)
+ * cards, one quiet blue-grey accent, and colour used sparingly. Greens and reds are softened and
+ * kept for calling, ending and missed calls. Text keeps at least 4.5:1 contrast without harsh
+ * pure black-on-white.
  */
 
 /** Ending a call, recording, missed calls and destructive actions. */
-val ParloRed = Color(0xFFFF3B30)
+val ParloRed = Color(0xFFE5534B)
 
-/** Answering a call. Dark enough for a white icon on it (4.2:1). */
-val ParloGreen = Color(0xFF1E8E4A)
+/** Answering a call and outgoing calls. A white icon on it reads at about 3.6:1, fine for icons. */
+val ParloGreen = Color(0xFF2E9A5A)
+
+/** Icon colours for the call and message actions, as One UI paints them. */
+val ActionGreen = Color(0xFF1FA350)
+val ActionBlue = Color(0xFF2B8DF2)
+
+/** The recording mark and other reds on the dark call screen. */
+val ParloRedOnDark = Color(0xFFFF7A70)
 
 /** Text-safe reds: [ParloRed] is for fills, these for text on light and dark surfaces. */
-internal val RedText = Color(0xFFD70015)
-internal val RedTextDark = Color(0xFFFF6961)
+internal val RedText = Color(0xFFC2433C)
+internal val RedTextDark = Color(0xFFEB8A84)
 
-private val Blue = Color(0xFF0066E0)
-private val BlueDark = Color(0xFF5AA0FF)
+private val Blue = Color(0xFF4A5E96)
+private val BlueDark = Color(0xFFAEBBE6)
 
 internal val ParloLight: ColorScheme = lightColorScheme(
     primary = Blue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE8FF),
-    onPrimaryContainer = Color(0xFF001A43),
-    secondary = Color(0xFF5856D6),
+    primaryContainer = Color(0xFFE3E6F2),
+    onPrimaryContainer = Color(0xFF1F2A47),
+    secondary = Color(0xFF5E6273),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE5E4FF),
-    onSecondaryContainer = Color(0xFF15134F),
-    tertiary = Color(0xFF1E8E4A),
+    secondaryContainer = Color(0xFFE6E7EE),
+    onSecondaryContainer = Color(0xFF1C1E27),
+    tertiary = Color(0xFF2E9A5A),
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFD6F5DF),
     onTertiaryContainer = Color(0xFF00391A),
@@ -41,17 +49,17 @@ internal val ParloLight: ColorScheme = lightColorScheme(
     onError = Color.White,
     errorContainer = Color(0xFFFFE0DE),
     onErrorContainer = Color(0xFF41000A),
-    background = Color(0xFFF2F2F7),
-    onBackground = Color(0xFF111114),
-    surface = Color(0xFFF2F2F7),
-    onSurface = Color(0xFF111114),
-    surfaceVariant = Color(0xFFE4E4EA),
-    onSurfaceVariant = Color(0xFF5A5A66),
+    background = Color(0xFFF4F4F6),
+    onBackground = Color(0xFF1C1C1F),
+    surface = Color(0xFFF4F4F6),
+    onSurface = Color(0xFF1C1C1F),
+    surfaceVariant = Color(0xFFE6E6EB),
+    onSurfaceVariant = Color(0xFF6B6B75),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF8F8FB),
-    surfaceContainer = Color.White,
-    surfaceContainerHigh = Color(0xFFEAEAF0),
-    surfaceContainerHighest = Color(0xFFE0E0E8),
+    surfaceContainerLow = Color(0xFFFAFAFB),
+    surfaceContainer = Color(0xFFFCFCFD),
+    surfaceContainerHigh = Color(0xFFEDEDF1),
+    surfaceContainerHighest = Color(0xFFE4E4E9),
     outline = Color(0xFF8E8E99),
     outlineVariant = Color(0xFFD9D9E0),
     inverseSurface = Color(0xFF2C2C30),
@@ -62,14 +70,14 @@ internal val ParloLight: ColorScheme = lightColorScheme(
 
 internal val ParloDark: ColorScheme = darkColorScheme(
     primary = BlueDark,
-    onPrimary = Color(0xFF00214F),
-    primaryContainer = Color(0xFF0B3D86),
-    onPrimaryContainer = Color(0xFFDCE8FF),
-    secondary = Color(0xFF9D9BFF),
-    onSecondary = Color(0xFF1C1A63),
-    secondaryContainer = Color(0xFF34318C),
-    onSecondaryContainer = Color(0xFFE5E4FF),
-    tertiary = Color(0xFF5BD884),
+    onPrimary = Color(0xFF1A2442),
+    primaryContainer = Color(0xFF2E3448),
+    onPrimaryContainer = Color(0xFFDDE2F3),
+    secondary = Color(0xFFB9BBC8),
+    onSecondary = Color(0xFF24262F),
+    secondaryContainer = Color(0xFF2C2E36),
+    onSecondaryContainer = Color(0xFFE2E3EA),
+    tertiary = Color(0xFF7CC99A),
     onTertiary = Color(0xFF00391A),
     tertiaryContainer = Color(0xFF0E5A2E),
     onTertiaryContainer = Color(0xFFD6F5DF),
@@ -77,17 +85,17 @@ internal val ParloDark: ColorScheme = darkColorScheme(
     onError = Color(0xFF41000A),
     errorContainer = Color(0xFF6B0C12),
     onErrorContainer = Color(0xFFFFE0DE),
-    background = Color.Black,
-    onBackground = Color(0xFFF5F5F7),
-    surface = Color.Black,
-    onSurface = Color(0xFFF5F5F7),
-    surfaceVariant = Color(0xFF2C2C30),
-    onSurfaceVariant = Color(0xFFA8A8B3),
-    surfaceContainerLowest = Color.Black,
+    background = Color(0xFF050506),
+    onBackground = Color(0xFFE8E8EC),
+    surface = Color(0xFF050506),
+    onSurface = Color(0xFFE8E8EC),
+    surfaceVariant = Color(0xFF2A2A2F),
+    onSurfaceVariant = Color(0xFF9A9AA4),
+    surfaceContainerLowest = Color(0xFF050506),
     surfaceContainerLow = Color(0xFF111113),
-    surfaceContainer = Color(0xFF1C1C1E),
-    surfaceContainerHigh = Color(0xFF2C2C2E),
-    surfaceContainerHighest = Color(0xFF3A3A3C),
+    surfaceContainer = Color(0xFF18181B),
+    surfaceContainerHigh = Color(0xFF242428),
+    surfaceContainerHighest = Color(0xFF303035),
     outline = Color(0xFF6E6E78),
     outlineVariant = Color(0xFF38383C),
     inverseSurface = Color(0xFFF2F2F7),
@@ -97,27 +105,24 @@ internal val ParloDark: ColorScheme = darkColorScheme(
 )
 
 /**
- * Letter-avatar colours: soft tints with a strong letter in the same hue, picked by name so a
- * person keeps their colour everywhere.
+ * Letter-avatar colours: quiet tints with a muted letter in the same hue, picked by name so a
+ * person keeps their colour everywhere. Kept close to grey on purpose; colour is a hint, not a
+ * decoration.
  */
 internal val AvatarColorsLight = listOf(
-    Color(0xFFDCE8FF) to Color(0xFF0B4FB3),
-    Color(0xFFE5E4FF) to Color(0xFF3B39A8),
-    Color(0xFFD6F5DF) to Color(0xFF146B37),
-    Color(0xFFFFE7CC) to Color(0xFF9A4A00),
-    Color(0xFFFFDEE3) to Color(0xFFAD1F3A),
-    Color(0xFFD5F3F5) to Color(0xFF0B6670),
-    Color(0xFFF0DEFA) to Color(0xFF7A2C9E),
-    Color(0xFFFFF0C2) to Color(0xFF7A5A00),
+    Color(0xFFE6E9F0) to Color(0xFF4E5A74),
+    Color(0xFFECE7F0) to Color(0xFF675874),
+    Color(0xFFE5ECE7) to Color(0xFF4D6656),
+    Color(0xFFEFEAE3) to Color(0xFF6C604E),
+    Color(0xFFEFE6E7) to Color(0xFF72585C),
+    Color(0xFFE3ECEC) to Color(0xFF4A6768),
 )
 
 internal val AvatarColorsDark = listOf(
-    Color(0xFF173B73) to Color(0xFFBCD4FF),
-    Color(0xFF2E2C78) to Color(0xFFD3D2FF),
-    Color(0xFF12482A) to Color(0xFFB4EBC6),
-    Color(0xFF5A3208) to Color(0xFFFFD3A3),
-    Color(0xFF64182A) to Color(0xFFFFC3CD),
-    Color(0xFF0C4950) to Color(0xFFB4EEF2),
-    Color(0xFF4E1F66) to Color(0xFFEBC9FA),
-    Color(0xFF4F3D00) to Color(0xFFFFE699),
+    Color(0xFF2A2F3A) to Color(0xFFC3CBDB),
+    Color(0xFF322C37) to Color(0xFFD1C4D9),
+    Color(0xFF29322C) to Color(0xFFC1D2C6),
+    Color(0xFF35302A) to Color(0xFFD7CCBB),
+    Color(0xFF362B2D) to Color(0xFFD9C3C6),
+    Color(0xFF283233) to Color(0xFFBDD3D3),
 )

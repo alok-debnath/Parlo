@@ -46,4 +46,12 @@ class T9Test {
     fun nothingForEmptyInput() {
         assertTrue(keypadMatches("", contacts, phones).isEmpty())
     }
+
+    @Test
+    fun matchedIndicesPointAtTheSpelledLetters() {
+        assertEquals(listOf(4, 5, 6), t9MatchedIndices("Ada Lovelace", "568"))
+        assertEquals(listOf(0, 1, 2, 4), t9MatchedIndices("Ada Lovelace", "2325"))
+        assertEquals(listOf(0), t9MatchedIndices("Ádám", "2"))
+        assertEquals(emptyList<Int>(), t9MatchedIndices("Ada Lovelace", "99"))
+    }
 }

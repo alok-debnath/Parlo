@@ -89,3 +89,17 @@ internal fun formatDuration(seconds: Long): String {
         else -> "${s}s"
     }
 }
+
+/** "Outgoing call", "Missed call"…, for an expanded call. */
+@Composable
+internal fun CallType.callKind(): String = stringResource(
+    when (this) {
+        CallType.Incoming -> R.string.feature_recents_kind_incoming
+        CallType.Outgoing -> R.string.feature_recents_kind_outgoing
+        CallType.Missed -> R.string.feature_recents_kind_missed
+        CallType.Rejected -> R.string.feature_recents_kind_rejected
+        CallType.Blocked -> R.string.feature_recents_kind_blocked
+        CallType.Voicemail -> R.string.feature_recents_kind_voicemail
+        CallType.AnsweredElsewhere -> R.string.feature_recents_kind_elsewhere
+    },
+)

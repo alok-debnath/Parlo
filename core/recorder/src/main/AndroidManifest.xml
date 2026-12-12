@@ -11,6 +11,12 @@
     <!-- Recording the user's own greeting for the call assistant. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Restore recordings: lists the audio a previous install kept in Recordings/Parlo. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <queries>
         <!-- The call assistant's greeting is spoken by the phone's text-to-speech engine. -->
         <intent>
