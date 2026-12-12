@@ -7,6 +7,7 @@ import android.provider.ContactsContract
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.CallMerge
+import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Call
@@ -66,14 +68,10 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,6 +87,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -104,9 +104,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -118,8 +120,10 @@ import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallCapability
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallStyle
+import io.github.alokdebnath.parlo.core.model.DisconnectReason
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
+import io.github.alokdebnath.parlo.core.telecom.ExternalActions
 import kotlinx.coroutines.delay
 
 private const val ENDED_SCREEN_MILLIS = 1_500L
@@ -132,17 +136,19 @@ internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = h
 
     val baseScheme = MaterialTheme.colorScheme
     // Always dark: buttons are frosted white over the Aurora background.
-    val scheme = baseScheme.copy(
-        background = Color.Transparent,
-        surface = Color(0xFF101318),
-        // Opaque, for menus over the frosted buttons.
-        surfaceContainerHighest = Color(0xFF23272F),
-        // A dark veil under the buttons keeps their labels readable.
-        surfaceContainer = Color.Black.copy(alpha = 0.28f),
-        surfaceContainerHigh = Color.White.copy(alpha = 0.16f),
-        onSurface = Color.White,
-        onSurfaceVariant = Color.White.copy(alpha = 0.8f),
-    )
+    val scheme = remember(baseScheme) {
+        baseScheme.copy(
+            background = Color.Transparent,
+            surface = Color(0xFF101318),
+            // Opaque, for menus over the frosted buttons.
+            surfaceContainerHighest = Color(0xFF23272F),
+            // A dark veil under the buttons keeps their labels readable.
+            surfaceContainer = Color.Black.copy(alpha = 0.28f),
+            surfaceContainerHigh = Color.White.copy(alpha = 0.16f),
+            onSurface = Color.White,
+            onSurfaceVariant = Color.White.copy(alpha = 0.8f),
+        )
+    }
     MaterialTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().callBackdrop()) {
             Surface(
@@ -183,8 +189,18 @@ private fun InCallUiState.screen(): CallScreen {
 
 @Composable
 private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
+    // The ended screen stays up while a finger is on the screen.
+    var touching by remember { mutableStateOf(false) }
     AnimatedContent(
         targetState = state.screen(),
+        modifier = Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    touching = event.changes.any { it.pressed }
+                }
+            }
+        },
         contentKey = { it::class },
         transitionSpec = {
             (fadeIn(ParloMotion.gentle()) + scaleIn(ParloMotion.gentle(), initialScale = 0.96f)) togetherWith
@@ -202,13 +218,13 @@ private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFini
 
             is CallScreen.Active -> ActiveCall(screen.call, screen.waiting, state, viewModel)
 
-            is CallScreen.Ended -> screen.call?.let { EndedCall(it, state) }
+            is CallScreen.Ended -> screen.call?.let { EndedCall(it, state, viewModel) }
         }
     }
     // Close shortly after the last call ends; a new call arriving meanwhile cancels this.
     val ended = state.screen() is CallScreen.Ended
-    LaunchedEffect(ended) {
-        if (ended) {
+    LaunchedEffect(ended, touching, state.dialing) {
+        if (ended && !touching && !state.dialing) {
             delay(ENDED_SCREEN_MILLIS)
             onFinished()
         }
@@ -220,7 +236,7 @@ internal fun CallerHeader(call: OngoingCall, state: InCallUiState, status: Strin
     val caller = state.caller(call)
     val conferenceSize = if (call.isConference) state.calls.childrenOf(call).size else 0
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp).animateContentSize(ParloMotion.standard()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -231,15 +247,26 @@ internal fun CallerHeader(call: OngoingCall, state: InCallUiState, status: Strin
             }
         }
         val isTimer = call.state == CallState.Active && !call.isEmergency
-        Text(
-            text = if (call.isEmergency) stringResource(R.string.feature_incall_emergency) else status,
-            style = if (isTimer) ParloThemeExtras.typography.numberDisplay else MaterialTheme.typography.titleMedium,
-            color = if (call.isEmergency) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+        val statusText = if (call.isEmergency) stringResource(R.string.feature_incall_emergency) else status
+        AnimatedContent(
+            targetState = statusText,
+            transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
+            label = "caller status",
+        ) { text ->
+            Text(
+                text = text,
+                style = if (isTimer) {
+                    ParloThemeExtras.typography.numberDisplay
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
+                color = if (call.isEmergency) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
         Text(
             text = callTitle(call, caller, conferenceSize),
             style = MaterialTheme.typography.headlineLarge,
@@ -264,7 +291,6 @@ internal fun CallerHeader(call: OngoingCall, state: InCallUiState, status: Strin
 @Composable
 internal fun CallStatusLine(
     call: OngoingCall,
-    status: String,
     recordingSince: Long? = null,
     /** Room kept free at both ends, e.g. for the ⋮ button on the same line. */
     sideClearance: Dp = 52.dp,
@@ -293,16 +319,17 @@ internal fun CallStatusLine(
             )
         } else {
             Icon(Icons.Outlined.Call, contentDescription = null, tint = muted, modifier = Modifier.size(14.dp))
-            // Cross-fades when the call changes state; the running timer itself just ticks.
+            // Cross-fades when the call changes state; the running timer itself just ticks. The
+            // status is read inside the content, so only this Text recomposes every second.
             AnimatedContent(
-                targetState = status,
+                targetState = StatusKey(call.state, call.disconnectReason),
                 // The running timer just ticks; other changes ("Calling…" to "00:01") cross-fade.
-                contentKey = { text -> if (call.state == CallState.Active) TIMER_KEY else text },
+                contentKey = { key -> if (key.state == CallState.Active) TIMER_KEY else key },
                 transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
                 label = "status",
-            ) { text ->
+            ) { key ->
                 Text(
-                    text,
+                    callStatus(call.copy(state = key.state, disconnectReason = key.reason)),
                     style = style,
                     color = muted,
                     maxLines = 1,
@@ -321,6 +348,8 @@ internal fun CallStatusLine(
         }
     }
 }
+
+private data class StatusKey(val state: CallState, val reason: DisconnectReason?)
 
 /** " / ● REC 00:12", the dot pulsing gently. */
 @Composable
@@ -410,7 +439,7 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
             lastHeld?.let { HeldBanner(it, state, onSwap = viewModel::swap) }
         }
         Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-            CallStatusLine(call, callStatus(call), recordingSince)
+            CallStatusLine(call, recordingSince)
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).height(48.dp)) {
                 CallMenu(call, held, state, onShowConference = { showConference = true }, viewModel = viewModel)
             }
@@ -429,7 +458,12 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
             ) { keypad ->
                 if (keypad) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(typed, style = ParloThemeExtras.typography.numberLarge, maxLines = 1)
+                        Text(
+                            typed,
+                            style = ParloThemeExtras.typography.numberLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.StartEllipsis,
+                        )
                         Dialpad(
                             onKey = { digit ->
                                 typed += digit
@@ -469,14 +503,23 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
     }
 
     if (showAudio) AudioRouteSheet(audio, onSelect = viewModel::setRoute, onDismiss = { showAudio = false })
-    if (showConference && call.isConference) {
+    // The sheet only opens for a conference; once open it closes itself when the conference ends.
+    var conferenceOpened by remember { mutableStateOf(false) }
+    if (showConference && (call.isConference || conferenceOpened)) {
+        LaunchedEffect(Unit) { conferenceOpened = true }
         ConferenceSheet(
             children = state.calls.childrenOf(call),
             callerOf = state::caller,
+            conferenceActive = call.isConference,
             onSeparate = viewModel::separate,
             onRemove = viewModel::hangUp,
-            onDismiss = { showConference = false },
+            onDismiss = {
+                showConference = false
+                conferenceOpened = false
+            },
         )
+    } else if (showConference) {
+        LaunchedEffect(Unit) { showConference = false }
     }
     if (call.state == CallState.SelectingAccount && state.accounts.isNotEmpty()) {
         AccountSheet(
@@ -613,16 +656,23 @@ private fun CallButton(
     enabled: Boolean = true,
     stateDescription: String? = null,
 ) {
+    val haptics = rememberHaptics()
+    val toggle = stateDescription != null
     RoundAction(
         icon = icon,
         label = label,
-        onClick = onClick,
+        // A toggle answers with an on or off tick, so the hand feels which way it went.
+        onClick = {
+            if (toggle) haptics.toggle(!checked)
+            onClick()
+        },
         modifier = modifier.width(92.dp),
         checked = checked,
         enabled = enabled,
         size = 56.dp,
         containerColor = if (checked) null else Color.Transparent,
         stateDescription = stateDescription,
+        haptic = !toggle,
     )
 }
 
@@ -639,6 +689,7 @@ private fun CallPanel(
     onShowAudio: () -> Unit,
     viewModel: InCallViewModel,
 ) {
+    val haptics = rememberHaptics()
     val audio = state.calls.audio
     val on = stringResource(R.string.feature_incall_on)
     val off = stringResource(R.string.feature_incall_off)
@@ -742,11 +793,15 @@ private fun CallPanel(
         RoundAction(
             icon = Icons.Filled.CallEnd,
             label = stringResource(R.string.feature_incall_hang_up),
-            onClick = { viewModel.hangUp(call) },
+            onClick = {
+                haptics.reject()
+                viewModel.hangUp(call)
+            },
             containerColor = ParloRed,
             contentColor = Color.White,
             size = 64.dp,
             showLabel = false,
+            haptic = false,
         )
     }
 }
@@ -779,7 +834,11 @@ private fun HeldBanner(held: OngoingCall, state: InCallUiState, onSwap: () -> Un
                 )
                 Text(callTitle(held, state.caller(held)), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
             }
-            TextButton(onClick = onSwap) { Text(stringResource(R.string.feature_incall_swap)) }
+            ParloButton(
+                text = stringResource(R.string.feature_incall_swap),
+                onClick = onSwap,
+                style = ButtonStyle.Text,
+            )
         }
     }
 }
@@ -803,31 +862,88 @@ private fun CallWaitingCard(waiting: OngoingCall, state: InCallUiState, viewMode
                     Text(callTitle(waiting, caller), style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 }
             }
-            Button(onClick = { viewModel.answer(waiting) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.feature_incall_hold_and_answer))
-            }
-            OutlinedButton(onClick = { viewModel.endAndAnswer(waiting) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.feature_incall_end_and_answer))
-            }
-            TextButton(
+            ParloButton(
+                text = stringResource(R.string.feature_incall_hold_and_answer),
+                onClick = { viewModel.answer(waiting) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ParloButton(
+                text = stringResource(R.string.feature_incall_end_and_answer),
+                onClick = { viewModel.endAndAnswer(waiting) },
+                modifier = Modifier.fillMaxWidth(),
+                style = ButtonStyle.Tonal,
+            )
+            ParloButton(
+                text = stringResource(R.string.feature_incall_decline),
                 onClick = { viewModel.decline(waiting) },
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColors(contentColor = ParloRed),
-            ) {
-                Text(stringResource(R.string.feature_incall_decline))
-            }
+                style = ButtonStyle.Text,
+                contentColor = ParloRed,
+            )
         }
     }
 }
 
+/**
+ * The screen for the moment after a call: laid out like the live one so the avatar and name stay
+ * where they were, with how long it lasted and one-tap Call back and Message.
+ */
 @Composable
-private fun EndedCall(call: OngoingCall, state: InCallUiState) {
+private fun EndedCall(call: OngoingCall, state: InCallUiState, viewModel: InCallViewModel) {
     val ended = call.copy(state = CallState.Disconnected)
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
-            CallStatusLine(ended, callStatus(ended))
+    val context = LocalContext.current
+    val caller = state.caller(call)
+    // The call is gone from Telecom, so the length is fixed when this screen first appears.
+    val duration = remember {
+        call.connectedAtMillis?.let { formatElapsed(((System.currentTimeMillis() - it) / 1_000).coerceAtLeast(0)) }
+    }
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    val canReach = call.number.isNotEmpty() && !call.isConference && !call.isEmergency
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+            CallStatusLine(ended)
         }
         Spacer(Modifier.height(24.dp))
         CallTitle(ended, state)
+        Column(
+            Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (!call.isConference) Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
+            if (duration != null) {
+                Text(
+                    stringResource(R.string.feature_incall_duration, duration),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        AnimatedVisibility(
+            visibleState = shown,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            enter = fadeIn(ParloMotion.standard()) + slideInVertically(ParloMotion.gentle()) { it / 2 },
+            exit = fadeOut(ParloMotion.standard()),
+        ) {
+            Row(
+                modifier = Modifier.padding(bottom = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(40.dp),
+            ) {
+                if (canReach) {
+                    RoundAction(
+                        icon = Icons.Filled.Call,
+                        label = stringResource(R.string.feature_incall_call_back),
+                        onClick = { viewModel.callBack(call) },
+                        size = 64.dp,
+                    )
+                    RoundAction(
+                        icon = Icons.AutoMirrored.Outlined.Message,
+                        label = stringResource(R.string.feature_incall_message),
+                        onClick = { ExternalActions.message(context, call.number) },
+                        size = 64.dp,
+                    )
+                }
+            }
+        }
     }
 }

@@ -94,7 +94,7 @@ internal fun IncomingCall(call: OngoingCall, state: InCallUiState, viewModel: In
             },
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CallStatusLine(call, callStatus(call), sideClearance = 24.dp)
+                CallStatusLine(call, sideClearance = 24.dp)
             }
             Spacer(Modifier.height(24.dp))
             CallTitle(call, state)

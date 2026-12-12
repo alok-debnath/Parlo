@@ -76,6 +76,8 @@ import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -114,12 +116,11 @@ fun SearchScreen(
         modifier = modifier,
         state = listState,
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.feature_search_back),
-                )
-            }
+            ParloIconButton(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.feature_search_back),
+                onClick = onBack,
+            )
         },
     ) {
         stickyHeader(key = "field", contentType = "field") {
@@ -134,17 +135,16 @@ fun SearchScreen(
                         title = stringResource(R.string.feature_search_permission_title),
                         message = stringResource(R.string.feature_search_permission_message),
                         action = {
-                            Button(onClick = access.request) {
-                                Text(
-                                    stringResource(
-                                        if (access.needsSettings) {
-                                            R.string.feature_search_permission_settings
-                                        } else {
-                                            R.string.feature_search_permission_action
-                                        },
-                                    ),
-                                )
-                            }
+                            ParloButton(
+                                text = stringResource(
+                                    if (access.needsSettings) {
+                                        R.string.feature_search_permission_settings
+                                    } else {
+                                        R.string.feature_search_permission_action
+                                    },
+                                ),
+                                onClick = access.request,
+                            )
                         },
                     )
                 }

@@ -22,6 +22,7 @@
     <string name="feature_recorder_record_unpair">Forget pairing</string>
     <string name="feature_recorder_record_state_not_set_up">Not set up</string>
     <string name="feature_recorder_record_state_stopped">Recorder stopped</string>
+    <string name="feature_recorder_clear">Clear</string>
     <string name="feature_recorder_record_state_starting">Starting…</string>
     <string name="feature_recorder_record_state_running">Ready to record</string>
     <string name="feature_recorder_record_setup_developer">Parlo records calls without root through the phone\'s wireless debugging. First turn on Developer options: in Settings → About phone, tap Build number 7 times. Then come back and tap Set up.</string>

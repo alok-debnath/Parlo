@@ -83,12 +83,16 @@ internal class SystemContactsRepository @Inject constructor(
         if (canWrite()) writer.updateContact(contactId) { put(Contacts.CUSTOM_RINGTONE, ringtoneUri) }
     }
 
-    override suspend fun delete(contactIds: Collection<Long>) = withContext(Dispatchers.IO) {
-        if (!canWrite()) return@withContext
-        contactIds.forEach { id ->
-            val details = reader.details(id) ?: return@forEach
-            trash.add(details.displayName, vCards.toVCardText(listOf(vCards.toVCard(details, reader.photoBytes(id)))))
+    override suspend fun delete(contactIds: Collection<Long>): List<Long> = withContext(Dispatchers.IO) {
+        if (!canWrite()) return@withContext emptyList()
+        contactIds.mapNotNull { id ->
+            val details = reader.details(id) ?: return@mapNotNull null
+            val trashId = trash.add(
+                details.displayName,
+                vCards.toVCardText(listOf(vCards.toVCard(details, reader.photoBytes(id)))),
+            )
             resolver.delete(ContentUris.withAppendedId(Contacts.CONTENT_URI, id), null, null)
+            trashId
         }
     }
 

@@ -3,4 +3,8 @@
     <string name="core_designsystem_key_star">Star</string>
     <string name="core_designsystem_key_pound">Pound</string>
     <string name="core_designsystem_menu">Menu</string>
+    <string name="core_designsystem_select_all">All</string>
+    <string name="core_designsystem_cancel">Cancel</string>
+    <string name="core_designsystem_undo">Undo</string>
+    <string name="core_designsystem_loading">Loading</string>
 </resources>

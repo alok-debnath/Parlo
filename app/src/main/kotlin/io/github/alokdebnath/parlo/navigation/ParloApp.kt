@@ -1,8 +1,12 @@
 package io.github.alokdebnath.parlo.navigation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,11 +15,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -30,7 +40,13 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.alokdebnath.parlo.core.designsystem.component.FloatingTabBar
 import io.github.alokdebnath.parlo.core.designsystem.component.HazeSourceHost
+import io.github.alokdebnath.parlo.core.designsystem.component.LocalMessenger
+import io.github.alokdebnath.parlo.core.designsystem.component.LocalTabBarState
+import io.github.alokdebnath.parlo.core.designsystem.component.MessageHost
+import io.github.alokdebnath.parlo.core.designsystem.component.MessageHostState
+import io.github.alokdebnath.parlo.core.designsystem.component.TabBarState
 import io.github.alokdebnath.parlo.core.designsystem.component.TabItem
+import io.github.alokdebnath.parlo.core.designsystem.motion.LocalSharedScreens
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsKey
 import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsScreen
@@ -144,112 +160,151 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
 
     // A Surface, not a plain background, so text that sets no colour follows the theme
     // (onBackground) instead of defaulting to black.
+    val tabBar = remember { TabBarState() }
+    val messages = remember { MessageHostState() }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        HazeSourceHost(Modifier.fillMaxSize()) {
-            NavDisplay(
-                backStack = backStack,
-                onBack = goBack,
-                modifier = Modifier.fillMaxSize(),
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator(),
-                    rememberScreenCardDecorator(),
-                ),
-                transitionSpec = { ScreenTransitions.push },
-                popTransitionSpec = { ScreenTransitions.pop },
-                predictivePopTransitionSpec = { edge -> ScreenTransitions.predictivePop(edge) },
-                entryProvider = entryProvider {
-                    entry<DialerKey>(metadata = ScreenTransitions.tab) { key ->
-                        DialerScreen(
-                            initialNumber = key.initialNumber,
-                            onOpenSettings = openSettings,
-                            onOpenSpeedDial = { backStack.add(SpeedDialKey) },
-                            onAddContact = { number -> contactsNavigator.editContact(ContactEditKey(phone = number)) },
-                            onOpenContact = contactsNavigator::openContact,
-                            onOpenSearch = { backStack.add(SearchKey) },
-                        )
-                    }
-                    entry<SearchKey> { SearchScreen(onBack = goBack, onOpenContact = contactsNavigator::openContact) }
-                    entry<SpeedDialKey> { SpeedDialScreen(onBack = goBack) }
-                    entry<RecentsKey>(metadata = ScreenTransitions.tab) {
-                        RecentsScreen(
-                            onOpenDetails = { number ->
-                                backStack.add(CallDetailsKey(number))
-                                Unit
-                            },
-                            onOpenSettings = openSettings,
-                            onOpenRecordings = if (FlavorFeatures.RECORDING) {
-                                { backStack.add(RecordingsKey) }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                    entry<CallDetailsKey> { key ->
-                        CallDetailsScreen(
-                            number = key.number,
+        CompositionLocalProvider(LocalTabBarState provides tabBar, LocalMessenger provides messages) {
+            HazeSourceHost(Modifier.fillMaxSize()) {
+                SharedTransitionLayout {
+                    CompositionLocalProvider(LocalSharedScreens provides this) {
+                        NavDisplay(
+                            backStack = backStack,
                             onBack = goBack,
-                            onOpenContact = contactsNavigator::openContact,
-                            onAddContact = { number -> contactsNavigator.editContact(ContactEditKey(phone = number)) },
-                        )
-                    }
-                    entry<ContactsKey>(metadata = ScreenTransitions.tab) {
-                        ContactsScreen(navigator = contactsNavigator)
-                    }
-                    entry<ContactDetailsKey> { key ->
-                        ContactDetailsScreen(contactId = key.contactId, navigator = contactsNavigator)
-                    }
-                    entry<ContactEditKey> { key ->
-                        ContactEditScreen(
-                            key = key,
-                            navigator = contactsNavigator,
-                            onSaved = { id ->
-                                backStack.removeLastOrNull()
-                                if (key.contactId == null) backStack.add(ContactDetailsKey(id))
+                            modifier = Modifier.fillMaxSize(),
+                            entryDecorators = listOf(
+                                rememberSaveableStateHolderNavEntryDecorator(),
+                                rememberViewModelStoreNavEntryDecorator(),
+                                rememberScreenCardDecorator(),
+                            ),
+                            transitionSpec = { ScreenTransitions.push },
+                            popTransitionSpec = { ScreenTransitions.pop },
+                            predictivePopTransitionSpec = { edge -> ScreenTransitions.predictivePop(edge) },
+                            entryProvider = entryProvider {
+                                entry<DialerKey>(metadata = ScreenTransitions.tab) { key ->
+                                    DialerScreen(
+                                        initialNumber = key.initialNumber,
+                                        onOpenSettings = openSettings,
+                                        onOpenSpeedDial = { backStack.add(SpeedDialKey) },
+                                        onAddContact = { number ->
+                                            contactsNavigator.editContact(ContactEditKey(phone = number))
+                                        },
+                                        onOpenContact = contactsNavigator::openContact,
+                                        onOpenSearch = { backStack.add(SearchKey) },
+                                    )
+                                }
+                                entry<SearchKey> {
+                                    SearchScreen(onBack = goBack, onOpenContact = contactsNavigator::openContact)
+                                }
+                                entry<SpeedDialKey> { SpeedDialScreen(onBack = goBack) }
+                                entry<RecentsKey>(metadata = ScreenTransitions.tab) {
+                                    RecentsScreen(
+                                        onOpenDetails = { number ->
+                                            backStack.add(CallDetailsKey(number))
+                                            Unit
+                                        },
+                                        onOpenSettings = openSettings,
+                                        onOpenRecordings = if (FlavorFeatures.RECORDING) {
+                                            { backStack.add(RecordingsKey) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                                entry<CallDetailsKey> { key ->
+                                    CallDetailsScreen(
+                                        number = key.number,
+                                        onBack = goBack,
+                                        onOpenContact = contactsNavigator::openContact,
+                                        onAddContact = { number ->
+                                            contactsNavigator.editContact(ContactEditKey(phone = number))
+                                        },
+                                    )
+                                }
+                                entry<ContactsKey>(metadata = ScreenTransitions.tab) {
+                                    ContactsScreen(navigator = contactsNavigator)
+                                }
+                                entry<ContactDetailsKey> { key ->
+                                    ContactDetailsScreen(contactId = key.contactId, navigator = contactsNavigator)
+                                }
+                                entry<ContactEditKey> { key ->
+                                    ContactEditScreen(
+                                        key = key,
+                                        navigator = contactsNavigator,
+                                        onSaved = { id ->
+                                            backStack.removeLastOrNull()
+                                            if (key.contactId == null) backStack.add(ContactDetailsKey(id))
+                                        },
+                                    )
+                                }
+                                entry<ContactGroupsKey> { ContactGroupsScreen(navigator = contactsNavigator) }
+                                entry<ContactGroupKey> { key ->
+                                    ContactGroupScreen(key.groupId, key.title, contactsNavigator)
+                                }
+                                entry<ContactTrashKey> { ContactTrashScreen(navigator = contactsNavigator) }
+                                entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
+                                entry<RecordingsKey> { RecordingsScreen() }
+                                entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }
+                                entry<SettingsPageKey> { key ->
+                                    SettingsPageScreen(page = key.page, navigator = settingsNavigator)
+                                }
+                                flavorEntries(onBack = goBack, onOpenRecordings = {
+                                    backStack.add(RecordingsKey)
+                                }, navigate = { backStack.add(it) })
                             },
                         )
                     }
-                    entry<ContactGroupsKey> { ContactGroupsScreen(navigator = contactsNavigator) }
-                    entry<ContactGroupKey> { key -> ContactGroupScreen(key.groupId, key.title, contactsNavigator) }
-                    entry<ContactTrashKey> { ContactTrashScreen(navigator = contactsNavigator) }
-                    entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
-                    entry<RecordingsKey> { RecordingsScreen() }
-                    entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }
-                    entry<SettingsPageKey> { key -> SettingsPageScreen(page = key.page, navigator = settingsNavigator) }
-                    flavorEntries(onBack = goBack, onOpenRecordings = {
-                        backStack.add(RecordingsKey)
-                    }, navigate = { backStack.add(it) })
-                },
-            )
+                }
 
-            val current = TopLevelDestination.of(backStack.lastOrNull())
-            // A soft fade behind the floating bar, so the list dissolves under it instead of
-            // running into it.
-            AnimatedVisibility(
-                visible = current != null,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = fadeIn(ParloMotion.standard()),
-                exit = fadeOut(ParloMotion.standard()),
-            ) {
-                val page = MaterialTheme.colorScheme.background
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(BOTTOM_FADE + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
-                        .background(
-                            Brush.verticalGradient(
-                                0f to page.copy(alpha = 0f),
-                                0.45f to page.copy(alpha = 0.85f),
-                                1f to page,
-                            ),
-                        ),
-                )
-            }
-            if (current != null) {
-                BottomTabs(
-                    current = current,
-                    onSelect = { backStack.showTopLevel(it.key) },
+                val current = TopLevelDestination.of(backStack.lastOrNull())
+                // The last tab stays drawn while the bar slides away to a pushed screen.
+                var lastTab by remember { mutableStateOf(current ?: TopLevelDestination.entries.first()) }
+                if (current != null) lastTab = current
+                val showTabs = current != null && tabBar.visible
+                // A soft fade behind the floating bar, so the list dissolves under it instead of
+                // running into it.
+                // Also behind a screen's own bottom bar while the tabs hide.
+                AnimatedVisibility(
+                    visible = current != null,
                     modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = fadeIn(ParloMotion.standard()),
+                    exit = fadeOut(ParloMotion.standard()),
+                ) {
+                    val page = MaterialTheme.colorScheme.background
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(
+                                BOTTOM_FADE + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                            )
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to page.copy(alpha = 0f),
+                                    0.45f to page.copy(alpha = 0.85f),
+                                    1f to page,
+                                ),
+                            ),
+                    )
+                }
+                AnimatedVisibility(
+                    visible = showTabs,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically(ParloMotion.standard()) { it } + fadeIn(ParloMotion.standard()),
+                    exit = slideOutVertically(ParloMotion.standard()) { it } + fadeOut(ParloMotion.standard()),
+                ) {
+                    BottomTabs(current = lastTab, onSelect = { backStack.showTopLevel(it.key) })
+                }
+                // Messages float above the tab bar when it shows, above the navigation bar otherwise.
+                val lift by animateDpAsState(
+                    if (showTabs) TAB_BAR_CLEARANCE else 16.dp,
+                    ParloMotion.gentle(),
+                    label = "lift",
+                )
+                MessageHost(
+                    messages,
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = lift),
                 )
             }
         }
@@ -263,8 +318,10 @@ private fun BottomTabs(
     modifier: Modifier = Modifier,
 ) {
     val tabs = TopLevelDestination.entries
+    val labels = tabs.map { stringResource(it.label) }
+    val items = remember(labels) { tabs.mapIndexed { i, tab -> TabItem(tab.icon, labels[i]) } }
     FloatingTabBar(
-        items = tabs.map { TabItem(it.icon, stringResource(it.label)) },
+        items = items,
         selected = tabs.indexOf(current),
         onSelect = { onSelect(tabs[it]) },
         modifier = modifier,
@@ -279,3 +336,6 @@ private fun NavBackStack<NavKey>.showTopLevel(key: NavKey) {
 }
 
 private val BOTTOM_FADE = 112.dp
+
+/** Room for the floating tab bar under a message. */
+private val TAB_BAR_CLEARANCE = 84.dp

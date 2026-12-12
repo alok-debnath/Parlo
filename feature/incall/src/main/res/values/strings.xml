@@ -27,6 +27,10 @@
     <string name="feature_incall_decline_with_message">Decline with message</string>
     <string name="feature_incall_write_message">Write a message</string>
     <string name="feature_incall_send">Send</string>
+    <string name="feature_incall_call_back">Call back</string>
+    <string name="feature_incall_message">Message</string>
+    <string name="feature_incall_duration">Lasted %1$s</string>
+    <string name="feature_incall_clear">Clear</string>
 
     <!-- Call waiting -->
     <string name="feature_incall_waiting_title">Incoming call</string>

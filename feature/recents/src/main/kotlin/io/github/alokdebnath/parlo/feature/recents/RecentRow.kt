@@ -60,7 +60,9 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ClipPlayButton
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionBlue
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
@@ -382,7 +384,13 @@ private fun ExpandedHeader(
         }
         // The picture, and under it the call's recordings as small round play buttons.
         Column(horizontalAlignment = Alignment.End) {
-            Avatar(name = name ?: call.cachedName, photoUri = call.cachedPhotoUri, size = 60.dp)
+            Avatar(
+                name = name ?: call.cachedName,
+                photoUri = call.cachedPhotoUri,
+                size = 60.dp,
+                // Flies into the call details' large picture when Details opens.
+                modifier = Modifier.sharedTextAcrossScreens(SharedKeys.avatar(call.number)),
+            )
             if (recordings.isNotEmpty()) {
                 // Two per line at most, so several recordings wrap instead of crowding the name.
                 FlowRow(Modifier.padding(top = 10.dp).widthIn(max = 96.dp), maxItemsInEachRow = 2) {
@@ -424,7 +432,7 @@ private fun ExpandedAction(icon: ImageVector, label: String, onClick: () -> Unit
 
 /** The call type's colour: missed red, outgoing green, the rest grey. */
 @Composable
-private fun CallType.tint(): Color = when {
+internal fun CallType.tint(): Color = when {
     isMissedKind -> MaterialTheme.colorScheme.error
     this == CallType.Outgoing -> ParloGreen
     else -> MaterialTheme.colorScheme.onSurfaceVariant

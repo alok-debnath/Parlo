@@ -189,10 +189,10 @@ fun AudioClipPlayer(
             animationSpec = if (playing) tween(TICK_MILLIS.toInt(), easing = LinearEasing) else snap(),
             label = "progress",
         )
-        val shown = dragging ?: smooth
+        // Read only while drawing, so playback redraws the bar without recomposing the player.
         WaveformBar(
             bars = bars,
-            fraction = shown,
+            fraction = { dragging ?: smooth },
             onScrub = { dragging = it },
             onScrubEnd = {
                 dragging?.let {
@@ -201,7 +201,7 @@ fun AudioClipPlayer(
                 }
                 dragging = null
             },
-            stateText = clock((shown * total).toLong()) + " / " + clock(total.toLong()),
+            stateText = { clock(((dragging ?: smooth) * total).toLong()) + " / " + clock(total.toLong()) },
             label = positionLabel,
             modifier = Modifier.weight(1f).padding(start = 6.dp, end = 12.dp),
         )
@@ -339,10 +339,10 @@ fun ClipPlayButton(
 @Composable
 private fun WaveformBar(
     bars: FloatArray?,
-    fraction: Float,
+    fraction: () -> Float,
     onScrub: (Float) -> Unit,
     onScrubEnd: () -> Unit,
-    stateText: String,
+    stateText: () -> String,
     label: String,
     modifier: Modifier = Modifier,
 ) {
@@ -369,8 +369,8 @@ private fun WaveformBar(
             }
             .semantics {
                 contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f, steps = 19)
-                stateDescription = stateText
+                progressBarRangeInfo = ProgressBarRangeInfo(fraction().coerceIn(0f, 1f), 0f..1f, steps = 19)
+                stateDescription = stateText()
                 setProgress { target ->
                     scrub(target.coerceIn(0f, 1f))
                     end()
@@ -383,7 +383,7 @@ private fun WaveformBar(
         val barWidth = (step * 0.55f).coerceAtMost(3.dp.toPx())
         val maxHeight = size.height * 0.62f
         val minHeight = barWidth
-        val cut = size.width * fraction.coerceIn(0f, 1f)
+        val cut = size.width * fraction().coerceIn(0f, 1f)
         for (i in 0 until count) {
             val level = bars?.getOrNull(i) ?: 0f
             val h = (minHeight + (maxHeight - minHeight) * level)

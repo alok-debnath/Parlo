@@ -7,12 +7,14 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.PhoneForwarded
 import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -61,19 +63,29 @@ internal fun CallLogEntry.displayName(resolvedName: String?): String = when {
 
 @Composable
 internal fun dayLabel(day: LocalDate): String {
-    val today = LocalDate.now()
+    val today = remember { LocalDate.now() }
+    val locale = LocalConfiguration.current.locales[0]
+    val weekday = remember(locale) { DateTimeFormatter.ofPattern("EEEE", locale) }
+    val dayMonth = remember(locale) {
+        DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMM"), locale)
+    }
+    val full = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale) }
     return when {
         day == today -> stringResource(R.string.feature_recents_today)
         day == today.minusDays(1) -> stringResource(R.string.feature_recents_yesterday)
-        day.isAfter(today.minusDays(7)) -> day.format(DateTimeFormatter.ofPattern("EEEE"))
-        day.year == today.year -> day.format(DateTimeFormatter.ofPattern("d MMMM"))
-        else -> day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
+        day.isAfter(today.minusDays(7)) -> day.format(weekday)
+        day.year == today.year -> day.format(dayMonth)
+        else -> day.format(full)
     }
 }
 
 /** The time of day, in the user's 12- or 24-hour format. */
 @Composable
-internal fun timeOfDay(millis: Long): String = DateFormat.getTimeFormat(LocalContext.current).format(Date(millis))
+internal fun timeOfDay(millis: Long): String {
+    val context = LocalContext.current
+    val format = remember(context, LocalConfiguration.current) { DateFormat.getTimeFormat(context) }
+    return remember(format, millis) { format.format(Date(millis)) }
+}
 
 @Composable
 internal fun dateAndTime(millis: Long): String {

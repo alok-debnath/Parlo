@@ -2,9 +2,11 @@ package io.github.alokdebnath.parlo.feature.settings
 
 import android.content.Intent
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,18 +15,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,17 +40,28 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
+import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
+import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
+import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallStyle
@@ -89,16 +103,18 @@ internal fun Page(
 @Composable
 private fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var number by rememberSaveable { mutableStateOf("") }
+    val messenger = rememberMessenger()
+    val number = rememberTextFieldState()
+    val unblockedText = stringResource(R.string.feature_settings_unblocked)
+    val undo = stringResource(R.string.feature_settings_undo)
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             scope.launch {
                 val count = viewModel.importBlocked(it)
                 val text = resources.getQuantityString(R.plurals.feature_settings_blocked_imported, count, count)
-                Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                messenger.show(text)
             }
         }
     }
@@ -141,59 +157,105 @@ private fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsVi
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
-                    value = number,
-                    onValueChange = { number = it },
-                    placeholder = { Text(stringResource(R.string.feature_settings_block_add_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    enabled = number.any(Char::isDigit) && state.isDefaultDialer,
-                    onClick = {
-                        viewModel.block(number)
-                        number = ""
-                    },
-                ) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.feature_settings_block_add)) }
-            }
-        }
-        cardGroup(
-            "blocked",
-            header = resources.getString(R.string.feature_settings_blocked_list),
-            rows = if (state.blocked.isEmpty()) {
-                listOf { ParloRow(title = stringResource(R.string.feature_settings_no_blocked)) }
-            } else {
-                state.blocked.map { blocked ->
-                    {
-                        ParloRow(
-                            title = blocked.number,
-                            trailing = {
-                                IconButton(onClick = { viewModel.unblock(blocked.number) }) {
-                                    Icon(
-                                        Icons.Filled.RemoveCircleOutline,
-                                        contentDescription = stringResource(R.string.feature_settings_unblock),
-                                    )
-                                }
-                            },
-                        )
+                val canAdd = number.text.any(Char::isDigit) && state.isDefaultDialer
+                fun add() {
+                    if (canAdd) {
+                        viewModel.block(number.text.toString())
+                        number.clearText()
                     }
                 }
-            },
+                ParloTextField(
+                    state = number,
+                    hint = stringResource(R.string.feature_settings_block_add_hint),
+                    clearDescription = stringResource(R.string.feature_settings_clear),
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                    onKeyboardAction = { add() },
+                )
+                ParloIconButton(
+                    icon = Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.feature_settings_block_add),
+                    onClick = ::add,
+                    enabled = canAdd,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        animatedCard(
+            "blocked",
+            header = resources.getString(R.string.feature_settings_blocked_list),
+            rows = state.blocked.ifEmpty { null }?.map { blocked ->
+                CardRow(blocked.id) {
+                    ParloRow(
+                        title = blocked.number,
+                        trailing = {
+                            ParloIconButton(
+                                icon = Icons.Filled.RemoveCircleOutline,
+                                contentDescription = stringResource(R.string.feature_settings_unblock),
+                                onClick = {
+                                    viewModel.unblock(blocked.number)
+                                    messenger.show(unblockedText.format(blocked.number), undo) {
+                                        viewModel.reblock(blocked.number)
+                                    }
+                                },
+                            )
+                        },
+                    )
+                }
+            } ?: listOf(
+                CardRow("none") { ParloRow(title = stringResource(R.string.feature_settings_no_blocked)) },
+            ),
         )
         item(key = "io") {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = {
-                    importer.launch(arrayOf("text/plain"))
-                }) { Text(stringResource(R.string.feature_settings_block_import)) }
-                TextButton(enabled = state.blocked.isNotEmpty(), onClick = { exporter.launch("blocked-numbers.txt") }) {
-                    Text(stringResource(R.string.feature_settings_block_export))
+                ParloButton(
+                    text = stringResource(R.string.feature_settings_block_import),
+                    onClick = { importer.launch(arrayOf("text/plain")) },
+                    style = ButtonStyle.Text,
+                )
+                ParloButton(
+                    text = stringResource(R.string.feature_settings_block_export),
+                    onClick = { exporter.launch("blocked-numbers.txt") },
+                    style = ButtonStyle.Text,
+                    enabled = state.blocked.isNotEmpty(),
+                )
+            }
+        }
+    }
+}
+
+/** One row of an [animatedCard]; [key] must stay the same for the same thing as the list changes. */
+private class CardRow(val key: Any, val content: @Composable () -> Unit)
+
+/**
+ * A card group for rows that come and go. Unlike `cardGroup` its rows are keyed by identity, so
+ * a removed row animates away and the corners of its neighbours morph.
+ */
+private fun LazyListScope.animatedCard(key: String, header: String? = null, rows: List<CardRow>) {
+    if (rows.isEmpty()) return
+    if (header != null) stickySection(key = "$key-header") { header }
+    rows.forEachIndexed { index, row ->
+        val first = index == 0
+        val last = index == rows.lastIndex
+        item(key = row.key, contentType = if (last) CARD_END else null) {
+            Column(Modifier.animateItem().groupedItem(roundTop = first, roundBottom = last)) {
+                row.content()
+                AnimatedVisibility(
+                    visible = !last,
+                    enter = fadeIn(ParloMotion.standard()),
+                    exit = fadeOut(ParloMotion.standard()),
+                ) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = ParloSpacing.rowInset),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
                 }
             }
         }
     }
+    item(key = "$key-gap") { Spacer(Modifier.height(16.dp).animateItem()) }
 }
 
 @Composable
@@ -345,71 +407,101 @@ private fun AnsweringPage(navigator: SettingsNavigator, viewModel: SettingsViewM
 private fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+    val messenger = rememberMessenger()
+    val deletedText = stringResource(R.string.feature_settings_message_deleted)
+    val undo = stringResource(R.string.feature_settings_undo)
     val messages = state.call.quickDeclineMessages
+    // Identical messages get distinct keys, so each row keeps its identity as others come and go.
+    val seen = mutableMapOf<String, Int>()
+    val keyed = messages.mapIndexed { index, message ->
+        val n = seen.merge(message, 1, Int::plus)
+        Triple(index, message, "$message#$n")
+    }
     Page(R.string.feature_settings_quick_decline, navigator) {
-        cardGroup(
+        animatedCard(
             "messages",
-            rows = messages.mapIndexed { index, message ->
-                {
+            rows = keyed.map { (index, message, key) ->
+                CardRow(key) {
                     ParloRow(
                         title = message,
                         onClick = { editing = index },
                         trailing = {
-                            IconButton(onClick = {
-                                viewModel.updateCall { settings ->
-                                    settings.copy(
-                                        quickDeclineMessages = settings.quickDeclineMessages.filterIndexed {
-                                                i,
-                                                _,
-                                            ->
-                                            i !=
-                                                index
-                                        },
-                                    )
-                                }
-                            }) {
-                                Icon(
-                                    Icons.Filled.RemoveCircleOutline,
-                                    contentDescription = stringResource(R.string.feature_settings_delete),
-                                )
-                            }
+                            ParloIconButton(
+                                icon = Icons.Filled.RemoveCircleOutline,
+                                contentDescription = stringResource(R.string.feature_settings_delete),
+                                onClick = {
+                                    viewModel.updateCall { settings ->
+                                        settings.copy(
+                                            quickDeclineMessages = settings.quickDeclineMessages.filterIndexed { i, _ ->
+                                                i != index
+                                            },
+                                        )
+                                    }
+                                    // Put it back after the message that was above it, wherever that is now.
+                                    val above = messages.getOrNull(index - 1)
+                                    messenger.show(deletedText, undo) {
+                                        viewModel.updateCallDetached { settings ->
+                                            val list = settings.quickDeclineMessages.toMutableList()
+                                            val at = (above?.let { list.indexOf(it) + 1 } ?: 0).coerceIn(0, list.size)
+                                            if (list.getOrNull(at) != message) list.add(at, message)
+                                            settings.copy(quickDeclineMessages = list)
+                                        }
+                                    }
+                                },
+                            )
                         },
                     )
                 }
             },
         )
         item(key = "add") {
-            TextButton(onClick = {
-                editing = messages.size
-            }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Text(stringResource(R.string.feature_settings_add_message), modifier = Modifier.padding(start = 8.dp))
-            }
+            ParloButton(
+                text = stringResource(R.string.feature_settings_add_message),
+                onClick = { editing = messages.size },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = ButtonStyle.Text,
+                icon = Icons.Filled.Add,
+            )
         }
     }
     editing?.let { index ->
-        var text by rememberSaveable(index) { mutableStateOf(messages.getOrNull(index).orEmpty()) }
+        val text = rememberTextFieldState(messages.getOrNull(index).orEmpty())
+        val save = {
+            val trimmed = text.text.toString().trim()
+            if (trimmed.isNotEmpty()) {
+                viewModel.updateCall { settings ->
+                    val list = settings.quickDeclineMessages.toMutableList()
+                    if (index < list.size) list[index] = trimmed else list += trimmed
+                    settings.copy(quickDeclineMessages = list)
+                }
+                editing = null
+            }
+        }
         AlertDialog(
             onDismissRequest = { editing = null },
             text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    placeholder = { Text(stringResource(R.string.feature_settings_message_hint)) },
+                ParloTextField(
+                    state = text,
+                    hint = stringResource(R.string.feature_settings_message_hint),
+                    clearDescription = stringResource(R.string.feature_settings_clear),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    onKeyboardAction = { save() },
                 )
             },
             confirmButton = {
-                TextButton(enabled = text.isNotBlank(), onClick = {
-                    viewModel.updateCall { settings ->
-                        val list = settings.quickDeclineMessages.toMutableList()
-                        if (index < list.size) list[index] = text.trim() else list += text.trim()
-                        settings.copy(quickDeclineMessages = list)
-                    }
-                    editing = null
-                }) { Text(stringResource(R.string.feature_settings_save)) }
+                ParloButton(
+                    text = stringResource(R.string.feature_settings_save),
+                    onClick = save,
+                    style = ButtonStyle.Text,
+                    enabled = text.text.isNotBlank(),
+                )
             },
             dismissButton = {
-                TextButton(onClick = { editing = null }) { Text(stringResource(R.string.feature_settings_cancel)) }
+                ParloButton(
+                    text = stringResource(R.string.feature_settings_cancel),
+                    onClick = { editing = null },
+                    style = ButtonStyle.Text,
+                )
             },
         )
     }
@@ -576,7 +668,7 @@ private fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsView
 
 @Composable
 private fun BackupPage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
-    val context = LocalContext.current
+    val messenger = rememberMessenger()
     val scope = rememberCoroutineScope()
     val saved = stringResource(R.string.feature_settings_backup_done)
     val restored = stringResource(R.string.feature_settings_restore_done)
@@ -586,7 +678,7 @@ private fun BackupPage(navigator: SettingsNavigator, viewModel: SettingsViewMode
             uri?.let {
                 scope.launch {
                     viewModel.backup(it)
-                    Toast.makeText(context, saved, Toast.LENGTH_SHORT).show()
+                    messenger.show(saved)
                 }
             }
         }
@@ -594,7 +686,7 @@ private fun BackupPage(navigator: SettingsNavigator, viewModel: SettingsViewMode
         uri?.let {
             scope.launch {
                 val message = if (viewModel.restore(it)) restored else failed
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                messenger.show(message)
             }
         }
     }

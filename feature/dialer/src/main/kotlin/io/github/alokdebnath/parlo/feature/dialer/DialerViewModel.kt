@@ -19,14 +19,17 @@ import io.github.alokdebnath.parlo.core.model.PhoneAccount
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import io.github.alokdebnath.parlo.core.telecom.PhoneAccounts
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class DialerUiState(
@@ -51,12 +54,18 @@ class DialerViewModel @Inject constructor(
     private val number = MutableStateFlow("")
     private val exact = MutableStateFlow<CallerInfo?>(null)
     private val accounts = MutableStateFlow(dialableAccounts())
-    private var tones: ToneGenerator? = null
 
-    private val matches = combine(number, contacts.observeContacts(), contacts.observePhones()) { typed, list, phones ->
+    @Volatile private var tones: ToneGenerator? = null
+
+    @Volatile private var tonesEnabled = true
+
+    /** Rebuilt only when contacts change; a key press then just compares digits. */
+    private val index = combine(contacts.observeContacts(), contacts.observePhones(), ::KeypadIndex)
+
+    private val matches = combine(number, index) { typed, index ->
         // A number saved twice in one contact would otherwise be listed (and keyed) twice.
-        keypadMatches(typed, list, phones).distinctBy { it.contact.id to it.number.filter(Char::isDigit) }
-    }
+        index.matches(typed).distinctBy { it.contact.id to it.number.filter(Char::isDigit) }
+    }.flowOn(Dispatchers.Default)
 
     val uiState: StateFlow<DialerUiState> = combine(number, matches, exact, accounts, settings.speedDial) {
             n,
@@ -69,6 +78,12 @@ class DialerViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DialerUiState())
 
     init {
+        // The generator talks to the audio service, so it is made before the first key, off Main.
+        viewModelScope.launch(Dispatchers.Default) {
+            val generator = runCatching { ToneGenerator(AudioManager.STREAM_DTMF, TONE_VOLUME) }.getOrNull()
+            // Cleared while it was being made: nobody will release it later, so do it here.
+            if (isActive) tones = generator else generator?.release()
+        }
         viewModelScope.launch {
             number.debounce(LOOKUP_DEBOUNCE_MILLIS).map { it.trim() }.collect { typed ->
                 exact.value = if (typed.count(Char::isDigit) >= MIN_LOOKUP_DIGITS) {
@@ -88,12 +103,23 @@ class DialerViewModel @Inject constructor(
         if (callPlacer.handleSecretCode(number.value)) number.value = ""
     }
 
+    /** Swaps the last typed character, for a long press that turns the key's digit into another. */
+    fun replaceLast(char: Char) = number.update { it.dropLast(1) + char }
+
+    /** What is typed right now, without waiting for the state flow to catch up. */
+    val typed: String get() = number.value
+
     fun delete() = number.update { it.dropLast(1) }
 
     fun clear() = number.update { "" }
 
-    fun refreshAccounts() {
+    /** Called on resume: picks up a changed SIM setup and the phone's dial-tone setting. */
+    fun refresh() {
         accounts.value = dialableAccounts()
+        viewModelScope.launch(Dispatchers.Default) {
+            tonesEnabled =
+                Settings.System.getInt(context.contentResolver, Settings.System.DTMF_TONE_WHEN_DIALING, 1) == 1
+        }
     }
 
     @RequiresPermission(Manifest.permission.CALL_PHONE)
@@ -121,12 +147,7 @@ class DialerViewModel @Inject constructor(
 
     private fun playTone(char: Char) {
         val tone = DTMF[char] ?: return
-        val enabled = Settings.System.getInt(context.contentResolver, Settings.System.DTMF_TONE_WHEN_DIALING, 1) == 1
-        if (!enabled) return
-        val generator =
-            tones
-                ?: runCatching { ToneGenerator(AudioManager.STREAM_DTMF, TONE_VOLUME) }.getOrNull()?.also { tones = it }
-        generator?.startTone(tone, TONE_MILLIS)
+        if (tonesEnabled) tones?.startTone(tone, TONE_MILLIS)
     }
 
     override fun onCleared() {

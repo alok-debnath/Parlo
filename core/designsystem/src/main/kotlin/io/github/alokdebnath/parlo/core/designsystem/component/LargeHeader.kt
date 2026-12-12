@@ -1,5 +1,14 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
@@ -29,7 +38,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,8 +155,13 @@ private fun LargeHeaderContent(
     // top-level screens put the title first and their actions row under it, as One UI does.
     val barOnTop = navigationIcon != null
     val titleTop = if (barOnTop) TITLE_TOP_UNDER_BAR else TITLE_TOP
-    val titleArea = titleTop + lineHeight * titleLines + TITLE_BOTTOM +
-        if (subtitle != null) subtitleHeight else 0.dp
+    // Animated, so a subtitle or a second title line appearing eases the page down instead
+    // of jumping it.
+    val titleArea by animateDpAsState(
+        titleTop + lineHeight * titleLines + TITLE_BOTTOM + if (subtitle != null) subtitleHeight else 0.dp,
+        ParloMotion.gentle(),
+        label = "title area",
+    )
     val titleAreaPx = with(density) { titleArea.toPx() }
     val collapse by remember(state, titleAreaPx) {
         derivedStateOf {
@@ -250,22 +266,45 @@ private fun LargeHeaderContent(
                     transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
                 },
         ) {
-            Text(
-                text = title,
-                style = titleStyle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() },
-            )
-            if (subtitle != null) {
+            // A title that changes (a number resolving to a name) cross-fades.
+            AnimatedContent(
+                targetState = title,
+                transitionSpec = {
+                    fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) using
+                        SizeTransform(clip = false)
+                },
+                label = "title",
+            ) { text ->
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = text,
+                    style = titleStyle,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer { alpha = 1f - (collapse * 2f).coerceAtMost(1f) },
+                    modifier = Modifier.semantics { heading() },
                 )
+            }
+            // The last subtitle stays drawn while it fades and folds away.
+            var shownSubtitle by remember { mutableStateOf(subtitle) }
+            if (subtitle != null) shownSubtitle = subtitle
+            AnimatedVisibility(
+                visible = subtitle != null,
+                enter = expandVertically(ParloMotion.gentle()) + fadeIn(ParloMotion.standard()),
+                exit = shrinkVertically(ParloMotion.gentle()) + fadeOut(ParloMotion.standard()),
+            ) {
+                AnimatedContent(
+                    targetState = shownSubtitle.orEmpty(),
+                    transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
+                    label = "subtitle",
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.graphicsLayer { alpha = 1f - (collapse * 2f).coerceAtMost(1f) },
+                    )
+                }
             }
         }
 

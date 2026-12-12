@@ -1,12 +1,14 @@
 package io.github.alokdebnath.parlo.feature.contacts
 
 import android.Manifest
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,31 +18,31 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,19 +59,31 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
+import io.github.alokdebnath.parlo.core.designsystem.component.SelectionAction
+import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
+import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
+import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
+import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSummary
+import io.github.alokdebnath.parlo.core.telecom.ExternalActions
 import kotlinx.coroutines.launch
 
 @Composable
@@ -79,8 +93,8 @@ fun ContactsScreen(
     viewModel: ContactsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val resources = LocalResources.current
+    val messenger = rememberMessenger()
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val itemKeys = remember { mutableListOf<Any>() }
@@ -101,11 +115,7 @@ fun ContactsScreen(
                 accounts = viewModel.writableAccounts()
                 if (accounts.size <= 1) {
                     val count = viewModel.import(uri, null)
-                    Toast.makeText(
-                        context,
-                        resources.getQuantityString(R.plurals.feature_contacts_imported, count, count),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    messenger.show(resources.getQuantityString(R.plurals.feature_contacts_imported, count, count))
                 } else {
                     pendingImport = uri
                 }
@@ -117,64 +127,89 @@ fun ContactsScreen(
             scope.launch {
                 val count = viewModel.export(uri)
                 viewModel.clearSelection()
-                Toast.makeText(
-                    context,
-                    resources.getQuantityString(R.plurals.feature_contacts_exported, count, count),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                messenger.show(resources.getQuantityString(R.plurals.feature_contacts_exported, count, count))
             }
         }
     }
 
     Box(modifier.fillMaxSize()) {
-        if (!state.hasPermission) {
-            EmptyState(
-                icon = Icons.Filled.Contacts,
-                title = stringResource(R.string.feature_contacts_permission_title),
-                message = stringResource(R.string.feature_contacts_permission_message),
-                action = {
-                    Button(onClick = {
-                        permissionRequest.launch(
-                            arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS),
+        AnimatedContent(
+            targetState = state.hasPermission,
+            transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
+            modifier = Modifier.fillMaxSize(),
+            label = "permission or list",
+        ) { granted ->
+            if (!granted) {
+                EmptyState(
+                    icon = Icons.Filled.Contacts,
+                    title = stringResource(R.string.feature_contacts_permission_title),
+                    message = stringResource(R.string.feature_contacts_permission_message),
+                    action = {
+                        ParloButton(
+                            text = stringResource(R.string.feature_contacts_permission_action),
+                            onClick = {
+                                permissionRequest.launch(
+                                    arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS),
+                                )
+                            },
                         )
-                    }) { Text(stringResource(R.string.feature_contacts_permission_action)) }
-                },
-            )
-        } else {
-            ContactsList(state, viewModel, navigator, listState, itemKeys, menu = {
-                ContactsMenu(
-                    onGroups = navigator::openGroups,
-                    onTrash = navigator::openTrash,
-                    onDuplicates = navigator::openDuplicates,
-                    onImport = { importer.launch(arrayOf("text/x-vcard", "text/vcard", "text/directory", "*/*")) },
-                    onExport = { exporter.launch("contacts.vcf") },
-                    onSettings = navigator::openSettings,
+                    },
                 )
-            })
-            IndexScroller(
-                letters = state.sections.map { it.letter },
-                onLetter = { letter ->
-                    val index = itemKeys.indexOf(letterKey(letter))
-                    if (index >= 0) scope.launch { listState.scrollToItem(index + HEADER_ITEMS) }
-                },
-                modifier = Modifier.align(Alignment.CenterEnd).padding(
-                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 112.dp,
-                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp,
-                ),
-            )
+            } else {
+                ContactsList(state, viewModel, navigator, listState, itemKeys, menu = {
+                    ContactsMenu(
+                        onGroups = navigator::openGroups,
+                        onTrash = navigator::openTrash,
+                        onDuplicates = navigator::openDuplicates,
+                        onImport = { importer.launch(arrayOf("text/x-vcard", "text/vcard", "text/directory", "*/*")) },
+                        onExport = { exporter.launch("contacts.vcf") },
+                        onSettings = navigator::openSettings,
+                    )
+                })
+                IndexScroller(
+                    letters = state.sections.map { it.letter },
+                    onLetter = { letter ->
+                        val index = itemKeys.indexOf(letterKey(letter))
+                        if (index >= 0) scope.launch { listState.scrollToItem(index + HEADER_ITEMS) }
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(
+                        top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 112.dp,
+                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp,
+                    ),
+                )
+            }
         }
 
-        if (state.selecting) {
-            SelectionBars(
-                count = state.selected.size,
-                onCancel = viewModel::clearSelection,
-                onDelete = { confirmDelete = true },
-                onShare = { exporter.launch("contacts.vcf") },
-            )
-        }
+        val count = state.selected.size
+        // The title keeps the last count while the bar slides away, instead of flashing "0 selected".
+        var lastCount by remember { mutableIntStateOf(0) }
+        LaunchedEffect(count) { if (count > 0) lastCount = count }
+        val shownCount = if (count > 0) count else lastCount
+        SelectionBars(
+            visible = state.selecting,
+            title = pluralStringResource(R.plurals.feature_contacts_selected, shownCount, shownCount),
+            allSelected = state.selecting && count == state.sections.sumOf { it.contacts.size },
+            onToggleAll = viewModel::toggleAll,
+            onCancel = viewModel::clearSelection,
+            actions = listOf(
+                SelectionAction(
+                    Icons.Filled.Share,
+                    stringResource(R.string.feature_contacts_share),
+                    { exporter.launch("contacts.vcf") },
+                ),
+                SelectionAction(
+                    Icons.Filled.Delete,
+                    stringResource(R.string.feature_contacts_delete),
+                    { confirmDelete = true },
+                    color = MaterialTheme.colorScheme.error,
+                ),
+            ),
+        )
     }
 
     if (confirmDelete) {
+        val undoLabel = stringResource(R.string.feature_contacts_undo)
+        val deleteFailed = stringResource(R.string.feature_contacts_delete_failed)
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = {
@@ -188,15 +223,31 @@ fun ContactsScreen(
             },
             text = { Text(stringResource(R.string.feature_contacts_delete_explain)) },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    viewModel.deleteSelected()
-                }) { Text(stringResource(R.string.feature_contacts_delete)) }
+                ParloButton(
+                    text = stringResource(R.string.feature_contacts_delete),
+                    style = ButtonStyle.Text,
+                    contentColor = MaterialTheme.colorScheme.error,
+                    onClick = {
+                        confirmDelete = false
+                        viewModel.deleteSelected(
+                            onDeleted = { deleted, undo ->
+                                messenger.show(
+                                    resources.getQuantityString(R.plurals.feature_contacts_deleted, deleted, deleted),
+                                    undoLabel,
+                                    undo,
+                                )
+                            },
+                            onFailed = { messenger.show(deleteFailed) },
+                        )
+                    },
+                )
             },
             dismissButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                }) { Text(stringResource(R.string.feature_contacts_cancel)) }
+                ParloButton(
+                    text = stringResource(R.string.feature_contacts_cancel),
+                    style = ButtonStyle.Text,
+                    onClick = { confirmDelete = false },
+                )
             },
         )
     }
@@ -207,11 +258,7 @@ fun ContactsScreen(
                 pendingImport = null
                 scope.launch {
                     val count = viewModel.import(uri, account.takeUnless { it.isDevice })
-                    Toast.makeText(
-                        context,
-                        resources.getQuantityString(R.plurals.feature_contacts_imported, count, count),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    messenger.show(resources.getQuantityString(R.plurals.feature_contacts_imported, count, count))
                 }
             },
             onDismiss = { pendingImport = null },
@@ -244,10 +291,23 @@ private fun ContactsList(
     itemKeys: MutableList<Any>,
     menu: @Composable () -> Unit,
 ) {
-    val name: (ContactSummary) -> String = { if (state.settings.familyNameFirst) it.nameAlternative else it.name }
-    val open: (ContactSummary) -> Unit = { contact ->
-        if (state.selecting) viewModel.toggleSelected(contact.id) else navigator.openContact(contact.id)
+    val context = LocalContext.current
+    val familyNameFirst = state.settings.familyNameFirst
+    val name: (ContactSummary) -> String = remember(familyNameFirst) {
+        { if (familyNameFirst) it.nameAlternative else it.name }
     }
+    val openContact = remember(navigator) { navigator::openContact }
+    val onClick = remember(viewModel, openContact) { { id: Long -> viewModel.onContactClick(id, openContact) } }
+    val onLongClick = remember(viewModel) { { id: Long -> viewModel.toggleSelected(id) } }
+    val onCall = remember(viewModel) { { number: String -> viewModel.call(number) } }
+    val onMessage = remember(context) { { number: String -> ExternalActions.message(context, number) } }
+    val callLabel = stringResource(R.string.feature_contacts_call)
+    val messageLabel = stringResource(R.string.feature_contacts_message)
+    val accent = MaterialTheme.colorScheme.primary
+    // Locals, so the rows below capture these and not the whole state.
+    val selecting = state.selecting
+    val selected = state.selected
+    val numbers = state.numbers
     LargeHeaderList(
         title = stringResource(R.string.feature_contacts_title),
         subtitle = pluralStringResource(R.plurals.feature_contacts_count, state.total, state.total),
@@ -261,12 +321,16 @@ private fun ContactsList(
                 hint = stringResource(R.string.feature_contacts_search_hint),
                 closeLabel = stringResource(R.string.feature_contacts_close),
             ) {
-                IconButton(onClick = { navigator.editContact(ContactEditKey()) }) {
-                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.feature_contacts_add))
-                }
-                IconButton(onClick = { viewModel.setSearching(true) }) {
-                    Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.feature_contacts_search))
-                }
+                ParloIconButton(
+                    Icons.Filled.Add,
+                    stringResource(R.string.feature_contacts_add),
+                    onClick = { navigator.editContact(ContactEditKey()) },
+                )
+                ParloIconButton(
+                    Icons.Filled.Search,
+                    stringResource(R.string.feature_contacts_search),
+                    onClick = { viewModel.setSearching(true) },
+                )
                 menu()
             }
         },
@@ -280,10 +344,10 @@ private fun ContactsList(
                 FavouritesRow(
                     favourites = state.favourites,
                     displayName = name,
-                    selecting = state.selecting,
-                    selected = state.selected,
-                    onClick = open,
-                    onLongClick = { viewModel.toggleSelected(it.id) },
+                    selecting = selecting,
+                    selected = selected,
+                    onClick = { onClick(it.id) },
+                    onLongClick = { onLongClick(it.id) },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -307,20 +371,25 @@ private fun ContactsList(
             }
         }
         if (state.sections.isEmpty() && !state.loading) {
+            val noContacts = state.total == 0
             keyedItem(itemKeys, "empty") {
                 EmptyState(
                     icon = Icons.Filled.Contacts,
                     title = stringResource(
-                        if (state.total ==
-                            0
-                        ) {
-                            R.string.feature_contacts_empty_title
-                        } else {
-                            R.string.feature_contacts_no_matches
-                        },
+                        if (noContacts) R.string.feature_contacts_empty_title else R.string.feature_contacts_no_matches,
                     ),
-                    message = if (state.total == 0) stringResource(R.string.feature_contacts_empty_message) else "",
-                    modifier = Modifier.padding(top = 32.dp),
+                    message = if (noContacts) stringResource(R.string.feature_contacts_empty_message) else null,
+                    modifier = Modifier.animateItem().padding(top = 32.dp),
+                    action = if (noContacts) {
+                        {
+                            ParloButton(
+                                text = stringResource(R.string.feature_contacts_add),
+                                onClick = { navigator.editContact(ContactEditKey()) },
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -330,20 +399,32 @@ private fun ContactsList(
             section.contacts.forEachIndexed { index, contact ->
                 val endsCard = index == section.contacts.size - 1
                 keyedItem(itemKeys, contact.id, contentType = if (endsCard) CARD_END else "contact") {
-                    Column(Modifier.groupedItem(index, section.contacts.size).animateItem()) {
-                        ContactRow(
-                            contact = contact,
-                            displayName = name(contact),
-                            selecting = state.selecting,
-                            selected = contact.id in state.selected,
-                            onClick = { open(contact) },
-                            onLongClick = { viewModel.toggleSelected(contact.id) },
-                        )
-                        if (index < section.contacts.size - 1) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = ContactNameStart, end = ParloSpacing.rowInset),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    val number = numbers[contact.id]
+                    SwipeActionsRow(
+                        startAction = number?.let {
+                            SwipeAction(Icons.Filled.Call, callLabel, ParloGreen) { onCall(it) }
+                        },
+                        endAction = number?.let {
+                            SwipeAction(Icons.AutoMirrored.Filled.Message, messageLabel, accent) { onMessage(it) }
+                        },
+                        enabled = !selecting,
+                        modifier = Modifier.groupedItem(index, section.contacts.size).animateItem(),
+                    ) {
+                        Column {
+                            ContactRow(
+                                contact = contact,
+                                displayName = name(contact),
+                                selecting = selecting,
+                                selected = contact.id in selected,
+                                onClick = { onClick(contact.id) },
+                                onLongClick = { onLongClick(contact.id) },
                             )
+                            if (index < section.contacts.size - 1) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = ContactNameStart, end = ParloSpacing.rowInset),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                )
+                            }
                         }
                     }
                 }
@@ -396,43 +477,6 @@ private fun ContactsMenu(
     )
 }
 
-@Composable
-private fun SelectionBars(count: Int, onCancel: () -> Unit, onDelete: () -> Unit, onShare: () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    pluralStringResource(R.plurals.feature_contacts_selected, count, count),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.feature_contacts_cancel)) }
-            }
-        }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-        ) {
-            Row(
-                Modifier.navigationBarsPadding().padding(vertical = 8.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
-            ) {
-                TextButton(onClick = onShare) {
-                    Icon(Icons.Filled.Share, contentDescription = null)
-                    Text(stringResource(R.string.feature_contacts_share), modifier = Modifier.padding(start = 8.dp))
-                }
-                TextButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, contentDescription = null)
-                    Text(stringResource(R.string.feature_contacts_delete), modifier = Modifier.padding(start = 8.dp))
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AccountPickerSheet(
@@ -440,13 +484,22 @@ internal fun AccountPickerSheet(
     onPick: (ContactAccount) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = { if (!closing) onDismiss() }, sheetState = sheet) {
         SectionHeader(stringResource(R.string.feature_contacts_save_to))
         accounts.forEach { account ->
             ParloRow(
                 title = if (account.isDevice) stringResource(R.string.feature_contacts_device) else account.label,
                 subtitle = account.type,
-                onClick = { onPick(account) },
+                // Slide the sheet away first, then hand the pick over, unless the screen left meanwhile.
+                onClick = {
+                    if (!closing) {
+                        closing = true
+                        scope.launch { sheet.hide() }.invokeOnCompletion { cause -> if (cause == null) onPick(account) }
+                    }
+                },
             )
         }
         Box(Modifier.navigationBarsPadding().padding(bottom = 16.dp))

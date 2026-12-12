@@ -25,26 +25,26 @@ class T9Test {
 
     @Test
     fun matchesTheStartOfAnyWord() {
-        assertEquals(listOf(1L), keypadMatches("568", contacts, phones).map { it.contact.id })
-        assertEquals(listOf(2L), keypadMatches("4677", contacts, phones).map { it.contact.id })
+        assertEquals(listOf(1L), KeypadIndex(contacts, phones).matches("568").map { it.contact.id })
+        assertEquals(listOf(2L), KeypadIndex(contacts, phones).matches("4677").map { it.contact.id })
     }
 
     @Test
     fun matchesAcrossWords() {
         // "Ada L" typed as 232 5
-        assertEquals(listOf(1L), keypadMatches("2325", contacts, phones).map { it.contact.id })
+        assertEquals(listOf(1L), KeypadIndex(contacts, phones).matches("2325").map { it.contact.id })
     }
 
     @Test
     fun matchesDigitsInsideNumbers() {
-        val matches = keypadMatches("1234", contacts, phones)
+        val matches = KeypadIndex(contacts, phones).matches("1234")
         assertEquals(listOf(2L), matches.map { it.contact.id })
         assertTrue(matches.none { it.matchedName })
     }
 
     @Test
     fun nothingForEmptyInput() {
-        assertTrue(keypadMatches("", contacts, phones).isEmpty())
+        assertTrue(KeypadIndex(contacts, phones).matches("").isEmpty())
     }
 
     @Test

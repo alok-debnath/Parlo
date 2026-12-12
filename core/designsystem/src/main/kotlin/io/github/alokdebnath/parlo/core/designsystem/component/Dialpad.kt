@@ -1,10 +1,10 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,18 +12,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -31,8 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.R
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
-import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.Geist
+import kotlinx.coroutines.launch
 
 private data class DialKey(val digit: Char, val letters: String)
 
@@ -44,8 +51,10 @@ private val KEYS = listOf(
 )
 
 /**
- * The 12-key phone keypad. [onLongPress] gets the long-pressed digit (for 0 → +, 1 → voicemail,
- * 2–9 → speed dial) and returns true when it handled it.
+ * The 12-key phone keypad. [onKey] fires the moment a key is touched, not when it lifts. Holding a
+ * key calls [onLongPress] with its digit (0 → +, 1 → voicemail, 2–9 → speed dial); it returns true
+ * when it handled it, and is then responsible for undoing the digit [onKey] already delivered.
+ * [onKeyUp] fires when the finger leaves the key.
  */
 @Composable
 fun Dialpad(
@@ -79,7 +88,6 @@ fun Dialpad(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DialpadKey(
     key: DialKey,
@@ -96,35 +104,62 @@ private fun DialpadKey(
         '#' -> stringResource(R.string.core_designsystem_key_pound)
         else -> listOf(key.digit.toString(), key.letters).filter { it.isNotEmpty() }.joinToString(", ")
     }
-    // One UI's keys: plain digits, with a soft circle that fades in only while pressed.
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val highlight by animateColorAsState(
-        if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent,
-        ParloMotion.standard(),
-        label = "key highlight",
-    )
+    val haptics = rememberHaptics()
+    val currentOnKey by rememberUpdatedState(onKey)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val currentOnKeyUp by rememberUpdatedState(onKeyUp)
+    // One UI's keys: plain digits, with a soft circle that fades in only while pressed. Both the
+    // circle and the press-in are read while drawing, so a press never recomposes the key.
+    val scope = rememberCoroutineScope()
+    val highlight = remember { Animatable(0f) }
+    val tint = MaterialTheme.colorScheme.onSurface
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .padding(vertical = 5.dp)
                 .size(keySize)
-                .clip(CircleShape)
-                .background(highlight)
-                .pressable(
-                    onClick = {
+                .graphicsLayer {
+                    val scale = 1f - KEY_PRESS_DEPTH * highlight.value
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .drawBehind { drawCircle(tint, alpha = HIGHLIGHT_ALPHA * highlight.value) }
+                // The digit is typed the moment the finger lands, not when it lifts; holding on
+                // then offers the key's long-press action, which replaces what was just typed.
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        scope.launch { highlight.animateTo(1f, ParloMotion.press()) }
+                        haptics.tap()
+                        currentOnKey(key.digit)
+                        // Null when the finger lifted or the gesture was taken over before the timeout.
+                        val held = awaitLongPressOrCancellation(down.id)
+                        if (held != null) {
+                            if (currentOnLongPress(key.digit)) haptics.longPress()
+                            waitForUpOrCancellation()
+                        }
+                        scope.launch { highlight.animateTo(0f, ParloMotion.press()) }
+                        currentOnKeyUp()
+                    }
+                }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = spoken
+                    role = Role.Button
+                    onClick {
                         onKey(key.digit)
                         onKeyUp()
-                    },
-                    onLongClick = {
-                        if (!onLongPress(key.digit)) onKey(key.digit)
-                        onKeyUp()
-                    },
-                    pressedScale = 0.94f,
-                    onLongClickLabel = longPressLabel,
-                    interactionSource = interaction,
-                )
-                .semantics { contentDescription = spoken },
+                        true
+                    }
+                    if (longPressLabel != null) {
+                        onLongClick(longPressLabel) {
+                            onKey(key.digit)
+                            val handled = onLongPress(key.digit)
+                            onKeyUp()
+                            handled
+                        }
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -151,5 +186,8 @@ private fun DialpadKey(
         }
     }
 }
+
+private const val KEY_PRESS_DEPTH = 0.06f
+private const val HIGHLIGHT_ALPHA = 0.08f
 
 val KEY_SIZE = 72.dp

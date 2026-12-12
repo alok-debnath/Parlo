@@ -25,8 +25,10 @@ internal class RoomContactTrashRepository @Inject constructor(
         rows.map { TrashedContact(it.id, it.name, it.deletedAtMillis) }
     }
 
-    suspend fun add(name: String, vCard: String) {
-        dao.insert(TrashedContactEntity(name = name, vCard = vCard, deletedAtMillis = System.currentTimeMillis()))
+    suspend fun add(name: String, vCard: String): Long {
+        return dao.insert(
+            TrashedContactEntity(name = name, vCard = vCard, deletedAtMillis = System.currentTimeMillis()),
+        )
     }
 
     override suspend fun restore(ids: Collection<Long>) = withContext(Dispatchers.IO) {

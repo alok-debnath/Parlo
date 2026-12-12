@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -75,8 +76,15 @@ private fun Modifier.cardShape(top: Dp, bottom: Dp): Modifier {
     // Where this row's bottom sits in the list's viewport; updated on placement, read only
     // while drawing, so scrolling never recomposes.
     val visibleBottom = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    // Only near the top edge does the value change the shape; elsewhere, skip the write so a
+    // scroll doesn't re-run every row's layer each frame.
+    val limit = with(LocalDensity.current) { bottom.toPx() * 2f }
     return onPlaced { coordinates ->
-        visibleBottom.floatValue = coordinates.positionInParent().y + coordinates.size.height
+        if (limit <= 0f) return@onPlaced
+        val value = coordinates.positionInParent().y + coordinates.size.height
+        if (value < limit || visibleBottom.floatValue < limit) {
+            visibleBottom.floatValue = if (value < limit) value else Float.MAX_VALUE
+        }
     }.graphicsLayer {
         val topPx = top.toPx()
         val bottomPx = if (bottom > 0.dp) minOf(bottom.toPx(), visibleBottom.floatValue.coerceAtLeast(0f) / 2f) else 0f

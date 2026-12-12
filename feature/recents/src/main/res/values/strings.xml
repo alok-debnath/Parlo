@@ -56,10 +56,6 @@
         <item quantity="one">%d selected</item>
         <item quantity="other">%d selected</item>
     </plurals>
-    <plurals name="feature_recents_delete_confirm">
-        <item quantity="one">Delete %d call?</item>
-        <item quantity="other">Delete %d calls?</item>
-    </plurals>
 
     <!-- Details -->
     <string name="feature_recents_history">Call history</string>
@@ -103,4 +99,9 @@
     <string name="feature_recents_kind_blocked">Blocked call</string>
     <string name="feature_recents_kind_voicemail">Voicemail</string>
     <string name="feature_recents_kind_elsewhere">Answered on another device</string>
+    <string name="feature_recents_undo">Undo</string>
+    <plurals name="feature_recents_deleted_count">
+        <item quantity="one">%d call deleted</item>
+        <item quantity="other">%d calls deleted</item>
+    </plurals>
 </resources>

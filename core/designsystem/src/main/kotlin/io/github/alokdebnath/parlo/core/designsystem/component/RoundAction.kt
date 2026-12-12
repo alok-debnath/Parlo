@@ -46,6 +46,8 @@ fun RoundAction(
     showLabel: Boolean = true,
     stateDescription: String? = null,
     shape: Shape = CircleShape,
+    /** False when the caller plays its own haptic (a toggle's on/off, hang up's reject). */
+    haptic: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
@@ -61,7 +63,7 @@ fun RoundAction(
     // The whole button, label included, is one touch target and one TalkBack item.
     Column(
         modifier = modifier
-            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f, role = null)
+            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f, role = null, haptic = haptic)
             .semantics(mergeDescendants = true) {
                 role = if (stateDescription != null) Role.Switch else Role.Button
                 stateDescription?.let { this.stateDescription = it }
@@ -73,13 +75,14 @@ fun RoundAction(
             modifier = Modifier
                 .size(size)
                 .clip(shape)
-                .background(if (enabled) container else container.copy(alpha = 0.4f)),
+                // Scale the colour's own alpha: copy(alpha = 0.4f) would turn a transparent fill black.
+                .background(if (enabled) container else container.copy(alpha = container.alpha * 0.4f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 icon,
                 contentDescription = if (showLabel) null else label,
-                tint = if (enabled) content else content.copy(alpha = 0.4f),
+                tint = if (enabled) content else content.copy(alpha = content.alpha * 0.4f),
                 modifier = Modifier.size(size * 0.38f),
             )
         }

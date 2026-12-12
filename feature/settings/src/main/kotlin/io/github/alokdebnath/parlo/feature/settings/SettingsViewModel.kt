@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumber
 import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
+import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.CallSettings
@@ -17,6 +18,7 @@ import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.ContactSource
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,6 +44,7 @@ class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val blocked: BlockedNumbersRepository,
     private val contacts: ContactsRepository,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val isDefault = MutableStateFlow(DialerRole.isHeld(context))
     private val accounts = MutableStateFlow<List<ContactAccount>>(emptyList())
@@ -82,6 +85,16 @@ class SettingsViewModel @Inject constructor(
 
     fun unblock(number: String) {
         viewModelScope.launch { blocked.unblock(number) }
+    }
+
+    /** Re-blocks a number from an Undo, which can come after this screen's scope is gone. */
+    fun reblock(number: String) {
+        appScope.launch { blocked.block(number) }
+    }
+
+    /** Applies a settings change from an Undo, which can come after this screen's scope is gone. */
+    fun updateCallDetached(transform: (CallSettings) -> CallSettings) {
+        appScope.launch { settings.updateCallSettings(transform) }
     }
 
     /** Blocks every number in a text file, one per line; returns how many were new. */

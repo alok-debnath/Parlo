@@ -39,6 +39,12 @@
         <item quantity="other">Move %d contacts to the trash?</item>
     </plurals>
     <string name="feature_contacts_delete_explain">Deleted contacts stay in the trash for 30 days.</string>
+    <plurals name="feature_contacts_deleted">
+        <item quantity="one">%d contact moved to the trash</item>
+        <item quantity="other">%d contacts moved to the trash</item>
+    </plurals>
+    <string name="feature_contacts_undo">Undo</string>
+    <string name="feature_contacts_delete_failed">Couldn\'t delete the contact</string>
     <plurals name="feature_contacts_imported">
         <item quantity="one">Imported %d contact</item>
         <item quantity="other">Imported %d contacts</item>

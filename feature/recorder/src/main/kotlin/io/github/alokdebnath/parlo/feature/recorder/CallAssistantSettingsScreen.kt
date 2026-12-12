@@ -11,6 +11,12 @@ import android.speech.tts.TextToSpeech
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,15 +26,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,11 +59,15 @@ import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.ListGroup
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
@@ -349,12 +355,11 @@ fun CallAssistantSettingsScreen(
     LargeHeaderList(
         title = stringResource(R.string.feature_recorder_assistant),
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.feature_recorder_back),
-                )
-            }
+            ParloIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.feature_recorder_back),
+                onClick = onBack,
+            )
         },
     ) {
         state.message?.let { notice ->
@@ -497,7 +502,7 @@ private fun Notice(text: String, actionLabel: String?, onAction: () -> Unit) {
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-            if (actionLabel != null) TextButton(onClick = onAction) { Text(actionLabel) }
+            if (actionLabel != null) ParloButton(text = actionLabel, onClick = onAction, style = ButtonStyle.Text)
         }
     }
 }
@@ -515,9 +520,11 @@ private fun NotSetUpCard(onOpenRecordCalls: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(onClick = onOpenRecordCalls, modifier = Modifier.padding(top = 8.dp)) {
-                Text(stringResource(R.string.feature_recorder_assistant_go_record_calls))
-            }
+            ParloButton(
+                text = stringResource(R.string.feature_recorder_assistant_go_record_calls),
+                onClick = onOpenRecordCalls,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
     }
 }
@@ -586,17 +593,17 @@ private fun SpokenGreeting(text: String, previewing: Boolean, viewModel: CallAss
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedButton(onClick = { viewModel.previewSpoken(input) }) {
-                Text(
-                    stringResource(
-                        if (previewing) {
-                            R.string.feature_recorder_assistant_stop
-                        } else {
-                            R.string.feature_recorder_assistant_play
-                        },
-                    ),
-                )
-            }
+            ParloButton(
+                text = stringResource(
+                    if (previewing) {
+                        R.string.feature_recorder_assistant_stop
+                    } else {
+                        R.string.feature_recorder_assistant_play
+                    },
+                ),
+                onClick = { viewModel.previewSpoken(input) },
+                style = ButtonStyle.Tonal,
+            )
         }
     }
 }
@@ -621,40 +628,52 @@ private fun RecordedGreeting(clip: GreetingClipState, onRecord: () -> Unit, view
                 },
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (clip.recording) {
-                    Button(
-                        onClick = {
-                            haptics.confirm()
-                            viewModel.stopRecording()
-                        },
-                    ) { Text(stringResource(R.string.feature_recorder_assistant_stop)) }
-                } else {
-                    Button(onClick = onRecord) {
-                        Text(
-                            stringResource(
-                                if (clip.exists) {
+            AnimatedContent(
+                targetState = clip.recording to clip.exists,
+                transitionSpec = {
+                    (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.96f))
+                        .togetherWith(fadeOut(ParloMotion.standard()))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "greeting actions",
+            ) { (recording, exists) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (recording) {
+                        ParloButton(
+                            text = stringResource(R.string.feature_recorder_assistant_stop),
+                            onClick = {
+                                haptics.confirm()
+                                viewModel.stopRecording()
+                            },
+                        )
+                    } else {
+                        ParloButton(
+                            text = stringResource(
+                                if (exists) {
                                     R.string.feature_recorder_assistant_record_again
                                 } else {
                                     R.string.feature_recorder_assistant_record
                                 },
                             ),
+                            onClick = onRecord,
                         )
-                    }
-                    if (clip.exists) {
-                        OutlinedButton(onClick = viewModel::togglePlayback) {
-                            Text(
-                                stringResource(
+                        if (exists) {
+                            ParloButton(
+                                text = stringResource(
                                     if (clip.playing) {
                                         R.string.feature_recorder_assistant_stop
                                     } else {
                                         R.string.feature_recorder_assistant_play
                                     },
                                 ),
+                                onClick = viewModel::togglePlayback,
+                                style = ButtonStyle.Tonal,
                             )
-                        }
-                        TextButton(onClick = viewModel::deleteRecording) {
-                            Text(stringResource(R.string.feature_recorder_assistant_delete))
+                            ParloButton(
+                                text = stringResource(R.string.feature_recorder_assistant_delete),
+                                onClick = viewModel::deleteRecording,
+                                style = ButtonStyle.Text,
+                            )
                         }
                     }
                 }

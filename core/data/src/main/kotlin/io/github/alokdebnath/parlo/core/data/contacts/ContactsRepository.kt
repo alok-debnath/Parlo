@@ -40,8 +40,11 @@ interface ContactsRepository {
 
     suspend fun setRingtone(contactId: Long, ringtoneUri: String?)
 
-    /** Moves contacts to Parlo's trash, then deletes them from the phone. */
-    suspend fun delete(contactIds: Collection<Long>)
+    /**
+     * Moves contacts to Parlo's trash, then deletes them from the phone. Returns the trash ids of
+     * the contacts it moved (empty when nothing could be deleted), for undoing exactly this delete.
+     */
+    suspend fun delete(contactIds: Collection<Long>): List<Long>
 
     /** Places new contacts can be saved: the device and any writable account. */
     suspend fun writableAccounts(): List<ContactAccount>

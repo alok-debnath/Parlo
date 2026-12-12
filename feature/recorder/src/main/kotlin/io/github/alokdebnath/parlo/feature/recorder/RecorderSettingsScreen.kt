@@ -10,9 +10,16 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,24 +27,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -60,11 +70,16 @@ import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.ListGroup
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.RecorderMode
@@ -228,12 +243,11 @@ fun RecorderSettingsScreen(
     LargeHeaderList(
         title = stringResource(R.string.feature_recorder_record_calls),
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.feature_recorder_back),
-                )
-            }
+            ParloIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.feature_recorder_back),
+                onClick = onBack,
+            )
         },
     ) {
         item(key = "status") { RecorderStatusCard(state, viewModel, context) }
@@ -251,7 +265,9 @@ fun RecorderSettingsScreen(
             },
         )
         if (state.settings.autoRecord == AutoRecord.SelectedNumbers) {
-            item(key = "numbers") { SelectedNumbers(state.settings.selectedNumbers, viewModel) }
+            item(key = "numbers") {
+                SelectedNumbers(state.settings.selectedNumbers, viewModel, Modifier.animateItem())
+            }
         }
         cardGroup(
             "mode",
@@ -337,32 +353,68 @@ private fun RecorderStatusCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                when (recorder.availability) {
-                    RecorderAvailability.NotPaired -> Button(onClick = {
-                        PairingService.start(context)
-                        context.openDeveloperOptions()
-                    }) { Text(stringResource(R.string.feature_recorder_record_set_up)) }
+            AnimatedContent(
+                targetState = recorder.availability,
+                modifier = Modifier.padding(top = 8.dp),
+                transitionSpec = {
+                    (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.96f))
+                        .togetherWith(fadeOut(ParloMotion.standard()))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "recorder actions",
+            ) { availability ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when (availability) {
+                        RecorderAvailability.NotPaired -> ParloButton(
+                            text = stringResource(R.string.feature_recorder_record_set_up),
+                            onClick = {
+                                PairingService.start(context)
+                                context.openDeveloperOptions()
+                            },
+                        )
 
-                    RecorderAvailability.Stopped -> {
-                        Button(onClick = viewModel::startRecorder) {
-                            Text(stringResource(R.string.feature_recorder_record_start))
+                        RecorderAvailability.Stopped -> {
+                            ParloButton(
+                                text = stringResource(R.string.feature_recorder_record_start),
+                                onClick = viewModel::startRecorder,
+                            )
+                            ParloButton(
+                                text = stringResource(R.string.feature_recorder_record_pair_again),
+                                onClick = {
+                                    PairingService.start(context)
+                                    context.openDeveloperOptions()
+                                },
+                                style = ButtonStyle.Text,
+                            )
                         }
-                        TextButton(onClick = {
-                            PairingService.start(context)
-                            context.openDeveloperOptions()
-                        }) { Text(stringResource(R.string.feature_recorder_record_pair_again)) }
-                    }
 
-                    RecorderAvailability.Starting -> Unit
+                        RecorderAvailability.Starting -> Row(
+                            modifier = Modifier.heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Text(
+                                stringResource(R.string.feature_recorder_record_state_starting),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
 
-                    RecorderAvailability.Running -> OutlinedButton(onClick = viewModel::stopRecorder) {
-                        Text(stringResource(R.string.feature_recorder_record_stop))
+                        RecorderAvailability.Running -> ParloButton(
+                            text = stringResource(R.string.feature_recorder_record_stop),
+                            onClick = viewModel::stopRecorder,
+                            style = ButtonStyle.Tonal,
+                        )
                     }
-                }
-                if (recorder.availability != RecorderAvailability.NotPaired) {
-                    TextButton(onClick = viewModel::unpair) {
-                        Text(stringResource(R.string.feature_recorder_record_unpair))
+                    if (availability != RecorderAvailability.NotPaired) {
+                        ParloButton(
+                            text = stringResource(R.string.feature_recorder_record_unpair),
+                            onClick = viewModel::unpair,
+                            style = ButtonStyle.Text,
+                        )
                     }
                 }
             }
@@ -371,40 +423,79 @@ private fun RecorderStatusCard(
 }
 
 @Composable
-private fun SelectedNumbers(numbers: Set<String>, viewModel: RecordingSettingsViewModel) {
-    var input by rememberSaveable { mutableStateOf("") }
-    ListGroup(Modifier.padding(bottom = 12.dp)) {
-        numbers.sorted().forEach { number ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
-            ) {
-                Text(number, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                IconButton(onClick = { viewModel.update { it.copy(selectedNumbers = it.selectedNumbers - number) } }) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.feature_recorder_remove))
+private fun SelectedNumbers(
+    numbers: Set<String>,
+    viewModel: RecordingSettingsViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val input = rememberTextFieldState()
+    // Removal is saved at once; the row just stays drawn until its exit animation is done.
+    var removing by remember { mutableStateOf(emptySet<String>()) }
+    fun add() {
+        val number = input.text.toString().trim()
+        if (number.any(Char::isDigit)) {
+            removing -= number
+            viewModel.update { it.copy(selectedNumbers = it.selectedNumbers + number) }
+            input.clearText()
+        }
+    }
+    ListGroup(modifier.padding(bottom = 12.dp).animateContentSize(ParloMotion.standard())) {
+        (numbers + removing).sorted().forEach { number ->
+            key(number) {
+                val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+                shown.targetState = number !in removing
+                if (number in removing) {
+                    LaunchedEffect(Unit) {
+                        delay(REMOVE_MILLIS)
+                        removing -= number
+                    }
+                }
+                AnimatedVisibility(
+                    visibleState = shown,
+                    enter = fadeIn(ParloMotion.standard()) + expandVertically(ParloMotion.standard()),
+                    exit = fadeOut(ParloMotion.standard()) + shrinkVertically(ParloMotion.standard()),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                    ) {
+                        Text(number, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        ParloIconButton(
+                            icon = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.feature_recorder_remove),
+                            onClick = {
+                                removing += number
+                                viewModel.update { it.copy(selectedNumbers = it.selectedNumbers - number) }
+                            },
+                        )
+                    }
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                label = { Text(stringResource(R.string.feature_recorder_phone_number)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            ParloTextField(
+                state = input,
+                hint = stringResource(R.string.feature_recorder_phone_number),
+                clearDescription = stringResource(R.string.feature_recorder_clear),
                 modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                onKeyboardAction = { add() },
             )
-            TextButton(
-                enabled = input.any(Char::isDigit),
-                onClick = {
-                    val number = input.trim()
-                    viewModel.update { it.copy(selectedNumbers = it.selectedNumbers + number) }
-                    input = ""
-                },
-            ) { Text(stringResource(R.string.feature_recorder_add)) }
+            ParloButton(
+                text = stringResource(R.string.feature_recorder_add),
+                onClick = ::add,
+                style = ButtonStyle.Text,
+                enabled = input.text.any(Char::isDigit),
+            )
         }
     }
 }
+
+private const val REMOVE_MILLIS = 250L
 
 @Composable
 private fun RestoreStatusBlock(status: RestoreStatus, onOpenSettings: () -> Unit) {
@@ -430,9 +521,11 @@ private fun RestoreStatusBlock(status: RestoreStatus, onOpenSettings: () -> Unit
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (shown is RestoreStatus.Denied && shown.permanent) {
-                    TextButton(onClick = onOpenSettings) {
-                        Text(stringResource(R.string.feature_recorder_restore_open_settings))
-                    }
+                    ParloButton(
+                        text = stringResource(R.string.feature_recorder_restore_open_settings),
+                        onClick = onOpenSettings,
+                        style = ButtonStyle.Text,
+                    )
                 }
             }
         }

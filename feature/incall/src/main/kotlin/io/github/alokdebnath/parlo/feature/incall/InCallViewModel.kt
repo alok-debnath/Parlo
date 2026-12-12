@@ -11,13 +11,17 @@ import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
+import io.github.alokdebnath.parlo.core.model.isLive
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
+import io.github.alokdebnath.parlo.core.recording.ActiveRecording
 import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import io.github.alokdebnath.parlo.core.recording.CallRecording
 import io.github.alokdebnath.parlo.core.telecom.CallController
+import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.core.telecom.PhoneAccounts
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,9 +50,20 @@ data class InCallUiState(
     val canAssist: Boolean = false,
     /** The call the assistant is taking a message on, if any. */
     val assisting: ActiveAssistance? = null,
+    /** True after Call back, until the new call shows up: keeps the ended screen from closing. */
+    val dialing: Boolean = false,
 ) {
     fun caller(call: OngoingCall): CallerInfo = callers[call.number] ?: CallerInfo.unknown(call.number)
 }
+
+private const val DIALING_TIMEOUT_MILLIS = 5_000L
+
+private data class Extras(
+    val accounts: List<PhoneAccount>,
+    val recording: ActiveRecording?,
+    val assisting: ActiveAssistance?,
+    val dialing: Boolean,
+)
 
 @HiltViewModel
 class InCallViewModel @Inject constructor(
@@ -58,18 +73,20 @@ class InCallViewModel @Inject constructor(
     private val phoneAccounts: PhoneAccounts,
     private val callRecorder: CallRecording,
     private val callAssistance: CallAssistance,
+    private val callPlacer: CallPlacer,
 ) : ViewModel() {
     private val callers = MutableStateFlow<Map<String, CallerInfo>>(emptyMap())
     private val lastCall = MutableStateFlow<OngoingCall?>(null)
     private val accounts = MutableStateFlow<List<PhoneAccount>>(emptyList())
+    private val dialing = MutableStateFlow(false)
 
     val uiState: StateFlow<InCallUiState> = combine(
         controller.state,
         callers,
         settings.callSettings,
-        combine(accounts, callRecorder.active, callAssistance.active, ::Triple),
+        combine(accounts, callRecorder.active, callAssistance.active, dialing, ::Extras),
         lastCall,
-    ) { calls, callers, settings, (accounts, recording, assisting), last ->
+    ) { calls, callers, settings, (accounts, recording, assisting, dialing), last ->
         InCallUiState(
             calls = calls,
             callers = callers,
@@ -81,12 +98,14 @@ class InCallViewModel @Inject constructor(
             canRecord = callRecorder.isSupported,
             canAssist = callAssistance.isSupported,
             assisting = assisting,
+            dialing = dialing,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InCallUiState())
 
     init {
         viewModelScope.launch {
             controller.state.collect { state ->
+                if (state.calls.any { it.isLive }) dialing.value = false
                 state.calls.lastOrNull { it.parentId == null }?.let { lastCall.value = it }
                 state.calls.map { it.number }.distinct().filter { it !in callers.value }.forEach(::lookUp)
                 if (state.calls.any { it.state == CallState.SelectingAccount } &&
@@ -110,6 +129,18 @@ class InCallViewModel @Inject constructor(
     fun decline(call: OngoingCall, message: String? = null) = controller.reject(call.id, message)
 
     fun endAndAnswer(call: OngoingCall) = controller.endAndAnswer(call.id)
+
+    /** Dials the number of a call that just ended. */
+    @Suppress("MissingPermission") // Parlo is the default dialer, which holds CALL_PHONE.
+    fun callBack(call: OngoingCall) {
+        if (runCatching { callPlacer.placeCall(call.number, call.account?.id) }.isFailure) return
+        dialing.value = true
+        // If the call never shows up, let the screen close after all.
+        viewModelScope.launch {
+            delay(DIALING_TIMEOUT_MILLIS)
+            dialing.value = false
+        }
+    }
 
     fun hangUp(call: OngoingCall) = controller.hangUp(call.id)
 

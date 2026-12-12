@@ -2,7 +2,6 @@ package io.github.alokdebnath.parlo.feature.contacts
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -31,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 
@@ -60,7 +61,6 @@ internal fun ContactRow(
                 role = if (selecting) Role.Checkbox else Role.Button,
             )
             .semantics { if (selecting) toggleableState = ToggleableState(selected) }
-            .animateContentSize(ParloMotion.standard())
             .heightIn(min = 64.dp)
             .padding(horizontal = ParloSpacing.rowInset, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -84,7 +84,13 @@ internal fun ContactRow(
                     Checkbox(checked = selected, onCheckedChange = null)
                 }
             } else {
-                Avatar(name = displayName, photoUri = contact.photoUri, size = 40.dp)
+                Avatar(
+                    name = displayName,
+                    photoUri = contact.photoUri,
+                    size = 40.dp,
+                    // Grows into the details' large picture when the contact opens.
+                    modifier = Modifier.sharedTextAcrossScreens(SharedKeys.avatar("contact-${contact.id}")),
+                )
             }
         }
         Column(Modifier.weight(1f)) {

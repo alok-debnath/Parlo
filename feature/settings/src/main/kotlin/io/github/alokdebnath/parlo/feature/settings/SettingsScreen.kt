@@ -6,13 +6,12 @@ import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +24,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
@@ -58,9 +59,11 @@ fun SettingsScreen(navigator: SettingsNavigator, viewModel: SettingsViewModel = 
                         title = stringResource(R.string.feature_settings_default_app),
                         subtitle = stringResource(R.string.feature_settings_default_app_not_held),
                         trailing = {
-                            Button(onClick = { DialerRole.requestIntent(context)?.let(roleRequest::launch) }) {
-                                Text(stringResource(R.string.feature_settings_default_app_action))
-                            }
+                            ParloButton(
+                                text = stringResource(R.string.feature_settings_default_app_action),
+                                onClick = { DialerRole.requestIntent(context)?.let(roleRequest::launch) },
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                            )
                         },
                     )
                 },
@@ -228,7 +231,9 @@ private fun appearanceValue(appearance: AppearanceSettings): String {
 
 @Composable
 internal fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.feature_settings_back))
-    }
+    ParloIconButton(
+        icon = Icons.AutoMirrored.Filled.ArrowBack,
+        contentDescription = stringResource(R.string.feature_settings_back),
+        onClick = onBack,
+    )
 }

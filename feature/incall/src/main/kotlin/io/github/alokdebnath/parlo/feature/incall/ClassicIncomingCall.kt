@@ -1,5 +1,7 @@
 package io.github.alokdebnath.parlo.feature.incall
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.VectorConverter
@@ -94,18 +96,22 @@ internal fun ClassicIncomingCall(call: OngoingCall, state: InCallUiState, viewMo
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .animateContentSize(ParloMotion.standard())
                 .verticalScroll(rememberScrollState())
                 .padding(start = 32.dp, end = 32.dp, top = 48.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                callTitle(call, caller),
-                style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp, lineHeight = 48.sp),
-                fontWeight = FontWeight.Normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() },
-            )
+            // The name arrives after the contact lookup; fade it in over the number.
+            Crossfade(callTitle(call, caller), animationSpec = ParloMotion.standard(), label = "name") { title ->
+                Text(
+                    title,
+                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp, lineHeight = 48.sp),
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
             val subtitle = callSubtitle(call, caller)
             val sim = call.account?.label
             val details = when {

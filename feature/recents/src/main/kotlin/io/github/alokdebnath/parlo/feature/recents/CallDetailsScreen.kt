@@ -30,18 +30,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
+import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
+import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
@@ -67,21 +74,19 @@ fun CallDetailsScreen(
     var confirmBlock by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
-    if (confirmBlock) {
-        ConfirmDialog(
-            text = stringResource(R.string.feature_recents_block_number_confirm, number),
-            confirmLabel = stringResource(R.string.feature_recents_block),
-            onConfirm = { viewModel.setBlocked(true) },
-            onDismiss = { confirmBlock = false },
-        )
-    }
-    if (confirmDelete) {
-        ConfirmDialog(
-            text = stringResource(R.string.feature_recents_delete_history_confirm),
-            onConfirm = viewModel::deleteHistory,
-            onDismiss = { confirmDelete = false },
-        )
-    }
+    ConfirmDialog(
+        visible = confirmBlock,
+        text = stringResource(R.string.feature_recents_block_number_confirm, number),
+        confirmLabel = stringResource(R.string.feature_recents_block),
+        onConfirm = { viewModel.setBlocked(true) },
+        onDismiss = { confirmBlock = false },
+    )
+    ConfirmDialog(
+        visible = confirmDelete,
+        text = stringResource(R.string.feature_recents_delete_history_confirm),
+        onConfirm = viewModel::deleteHistory,
+        onDismiss = { confirmDelete = false },
+    )
 
     LargeHeaderList(
         title = title,
@@ -91,12 +96,11 @@ fun CallDetailsScreen(
             stringResource(R.string.feature_recents_blocked).takeIf { state.blocked },
         ).joinToString("  ").ifEmpty { null },
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.feature_recents_close),
-                )
-            }
+            ParloIconButton(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.feature_recents_close),
+                onClick = onBack,
+            )
         },
         actions = {
             DetailsMenu(
@@ -108,7 +112,12 @@ fun CallDetailsScreen(
     ) {
         item(key = "avatar") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Avatar(name = caller.name, photoUri = caller.photoUri, size = 96.dp)
+                Avatar(
+                    name = caller.name,
+                    photoUri = caller.photoUri,
+                    size = 96.dp,
+                    modifier = Modifier.sharedTextAcrossScreens(SharedKeys.avatar(number)),
+                )
             }
         }
         item(key = "actions") {
@@ -151,30 +160,33 @@ fun CallDetailsScreen(
                 )
             }
         }
-        item(key = "history-header") { SectionHeader(stringResource(R.string.feature_recents_history)) }
+        stickySection(key = "history-header") { stringResource(R.string.feature_recents_history) }
+        val last = state.calls.size - 1
         state.calls.forEachIndexed { index, call ->
-            item(key = call.id) {
-                Column(Modifier.groupedItem(index, state.calls.size)) {
+            item(key = call.id, contentType = if (index == last) CARD_END else "call") {
+                Column(
+                    Modifier
+                        .animateItem()
+                        .groupedItem(roundTop = index == 0, roundBottom = index == last),
+                ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(start = 18.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         val missed = call.type.isMissedKind
+                        val tint = call.type.tint()
                         Icon(
                             call.type.icon,
                             contentDescription = null,
-                            tint = if (missed) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(20.dp),
+                            tint = tint,
+                            modifier = Modifier.size(18.dp),
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
                                 call.type.label(),
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
+                                fontWeight = if (missed) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (missed) {
                                     MaterialTheme.colorScheme.error
                                 } else {
@@ -188,9 +200,7 @@ fun CallDetailsScreen(
                             )
                         }
                         Text(
-                            text = if (call.durationSeconds >
-                                0
-                            ) {
+                            text = if (call.durationSeconds > 0) {
                                 formatDuration(call.durationSeconds)
                             } else {
                                 stringResource(R.string.feature_recents_duration_none)
@@ -205,13 +215,14 @@ fun CallDetailsScreen(
                             durationMillis = recording.duration.inWholeMilliseconds,
                             playLabel = stringResource(R.string.feature_recents_play_recording),
                             pauseLabel = stringResource(R.string.feature_recents_pause_recording),
-                            modifier = Modifier.padding(start = 50.dp, end = 16.dp, bottom = 12.dp),
+                            modifier = Modifier.padding(start = 52.dp, end = 16.dp, bottom = 12.dp),
                         )
                     }
-                    if (index < state.calls.size - 1) {
+                    if (index < last) {
                         HorizontalDivider(
-                            Modifier.padding(start = 50.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
+                            // From the text's start to just short of the card's edge, as in Recents.
+                            Modifier.padding(start = 52.dp, end = 20.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                         )
                     }
                 }

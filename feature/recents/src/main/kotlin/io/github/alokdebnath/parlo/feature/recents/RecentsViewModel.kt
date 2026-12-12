@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,6 +15,7 @@ import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
 import io.github.alokdebnath.parlo.core.data.calllog.day
 import io.github.alokdebnath.parlo.core.data.calllog.groupCalls
+import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
@@ -28,7 +30,14 @@ import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -102,6 +111,8 @@ class RecentsViewModel @Inject constructor(
     recordingsRepository: RecordingsRepository,
     private val voiceMessagesRepository: VoiceMessagesRepository,
     callAssistance: CallAssistance,
+    /** Commits deletes even after the screen's view model is gone. */
+    @ApplicationScope private val committer: CoroutineScope,
 ) : ViewModel() {
     private val voicemailSupported = callAssistance.isSupported
 
@@ -112,6 +123,16 @@ class RecentsViewModel @Inject constructor(
     private val expanded = MutableStateFlow<Long?>(null)
     private val selected = MutableStateFlow<Set<Long>>(emptySet())
     private val names = MutableStateFlow<Map<String, String?>>(emptyMap())
+
+    /**
+     * Calls hidden from the list because they were deleted: the undoable batch and any batch
+     * being committed. Ids of deleted calls never come back, so they can stay in the set.
+     */
+    private val pendingDelete = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** The latest delete, which Undo still restores. */
+    private var undoable: Set<Long> = emptySet()
+    private var deleteTimer: Job? = null
 
     private val calls = permission.flatMapLatest { granted ->
         if (granted) callLog.observeCalls() else flowOf(emptyList())
@@ -140,7 +161,11 @@ class RecentsViewModel @Inject constructor(
      * The filtered, grouped list, built on a background thread. It depends only on the data, the
      * filter and the query: expanding or selecting a row doesn't rebuild it.
      */
-    private val list = combine(calls, filter, query, names, attachments) { calls, filter, query, names, attached ->
+    private val shownCalls = combine(calls, pendingDelete) { calls, hidden ->
+        if (hidden.isEmpty()) calls else calls.filterNot { it.id in hidden }
+    }
+
+    private val list = combine(shownCalls, filter, query, names, attachments) { calls, filter, query, names, attached ->
         val visible = calls.filter {
             it.matches(filter, attached.voiceMessages) && it.matches(query, names)
         }
@@ -245,11 +270,54 @@ class RecentsViewModel @Inject constructor(
 
     fun clearSelection() = selected.update { emptySet() }
 
-    fun deleteSelected() {
+    /** Hides the selected calls and deletes them unless [undoDelete] comes first; returns how many rows. */
+    fun deleteSelected(): Int {
         val keys = selected.value
-        val ids = uiState.value.allGroups.filter { it.key in keys }.flatMap { group -> group.entries.map { it.id } }
+        val groups = uiState.value.allGroups.filter { it.key in keys }
         selected.value = emptySet()
-        viewModelScope.launch { callLog.delete(ids) }
+        scheduleDelete(groups.flatMap { group -> group.entries.map { it.id } })
+        return groups.size
+    }
+
+    fun undoDelete() {
+        deleteTimer?.cancel()
+        deleteTimer = null
+        val restored = undoable
+        undoable = emptySet()
+        pendingDelete.update { it - restored }
+    }
+
+    private fun scheduleDelete(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        commitDelete()
+        undoable = ids.toSet()
+        pendingDelete.update { it + ids }
+        deleteTimer = viewModelScope.launch {
+            delay(UNDO_WINDOW_MILLIS)
+            commitDelete()
+        }
+    }
+
+    /** Deletes the undoable batch now. Its rows stay hidden; if the delete fails they return. */
+    private fun commitDelete() {
+        deleteTimer?.cancel()
+        deleteTimer = null
+        val ids = undoable
+        undoable = emptySet()
+        if (ids.isEmpty()) return
+        committer.launch(Dispatchers.IO) {
+            try {
+                callLog.delete(ids.toList())
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Couldn't delete calls", error)
+                pendingDelete.update { it - ids }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        commitDelete()
     }
 
     /** Blocks the numbers of the selected calls; returns how many were newly blocked. */
@@ -260,9 +328,7 @@ class RecentsViewModel @Inject constructor(
         return blocking.blockAll(numbers)
     }
 
-    fun deleteGroup(group: CallLogGroup) {
-        viewModelScope.launch { callLog.delete(group.entries.map { it.id }) }
-    }
+    fun deleteGroup(group: CallLogGroup) = scheduleDelete(group.entries.map { it.id })
 
     fun deleteAll() {
         viewModelScope.launch { callLog.deleteAll() }
@@ -300,10 +366,16 @@ class RecentsViewModel @Inject constructor(
         val missing = calls.asSequence().map {
             it.number
         }.filter { it.isNotEmpty() && it !in names.value }.distinct().take(MAX_LOOKUPS)
-        missing.forEach { number ->
-            viewModelScope.launch {
-                val name = callerInfo.lookup(number).name
-                names.update { it + (number to name) }
+            .toList()
+        if (missing.isEmpty()) return
+        // One lookup pass and a few batched updates, so a long call log rebuilds the list a
+        // handful of times instead of once per number.
+        viewModelScope.launch(Dispatchers.IO) {
+            missing.chunked(LOOKUP_BATCH).forEach { batch ->
+                val found = coroutineScope {
+                    batch.map { number -> async { number to callerInfo.lookup(number).name } }.awaitAll()
+                }
+                names.update { it + found }
             }
         }
     }
@@ -313,6 +385,7 @@ class RecentsViewModel @Inject constructor(
 
     private companion object {
         const val MAX_LOOKUPS = 300
+        const val LOOKUP_BATCH = 50
     }
 }
 
@@ -340,3 +413,8 @@ private fun String.csv(): String = if (any {
 } else {
     this
 }
+
+/** How long a delete can be undone: a little longer than its message can stay on screen. */
+private const val UNDO_WINDOW_MILLIS = 12_000L
+
+private const val TAG = "Recents"

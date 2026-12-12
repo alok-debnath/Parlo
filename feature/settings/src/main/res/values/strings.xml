@@ -35,6 +35,10 @@
     <string name="feature_settings_blocked_list">Blocked numbers</string>
     <string name="feature_settings_no_blocked">No blocked numbers</string>
     <string name="feature_settings_unblock">Unblock</string>
+    <string name="feature_settings_unblocked">%1$s unblocked</string>
+    <string name="feature_settings_undo">Undo</string>
+    <string name="feature_settings_clear">Clear</string>
+    <string name="feature_settings_message_deleted">Message deleted</string>
     <string name="feature_settings_block_import">Import</string>
     <string name="feature_settings_block_export">Export</string>
     <plurals name="feature_settings_blocked_imported">

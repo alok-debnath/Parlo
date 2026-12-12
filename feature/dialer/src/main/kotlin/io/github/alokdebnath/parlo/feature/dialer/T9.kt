@@ -50,36 +50,42 @@ internal fun t9MatchedIndices(name: String, typed: String): List<Int> {
 private val WORD_BREAKS = charArrayOf(' ', '-', '.', ',')
 
 /**
- * Contacts matching [typed]: names whose word (or run of words) starts with the T9 digits,
- * then numbers containing the digits. Name matches come first, as on One UI.
+ * Everything keypad matching needs, worked out once per contacts change so that a key press only
+ * compares digits: the keypad digits each name spells from each word onwards, and the numbers by
+ * contact.
  */
-internal fun keypadMatches(
-    typed: String,
-    contacts: List<ContactSummary>,
-    phones: List<ContactPhone>,
-    limit: Int = 20,
-): List<KeypadMatch> {
-    val digits = typed.filter(Char::isDigit)
-    if (digits.isEmpty()) return emptyList()
-    val byId = contacts.associateBy { it.id }
-    val phonesByContact = phones.groupBy { it.contactId }
-
-    val nameMatches = contacts.filter { contact ->
+internal class KeypadIndex(private val contacts: List<ContactSummary>, private val phones: List<ContactPhone>) {
+    private val byId = contacts.associateBy { it.id }
+    private val phonesByContact = phones.groupBy { it.contactId }
+    private val nameSuffixes: List<List<String>> = contacts.map { contact ->
         val words = t9Words(contact.name)
-        words.indices.any { start -> words.drop(start).joinToString("").startsWith(digits) }
-    }.flatMap { contact ->
-        phonesByContact[contact.id].orEmpty().map { KeypadMatch(contact, it.number, matchedName = true) }
+        words.indices.map { start -> words.drop(start).joinToString("") }
     }
 
-    val numberMatches = if (digits.length < 2) {
-        emptyList()
-    } else {
-        phones.filter { it.digits.contains(digits) }.mapNotNull { phone ->
-            byId[phone.contactId]?.let { KeypadMatch(it, phone.number, matchedName = false) }
+    /**
+     * Contacts matching [typed]: names whose word (or run of words) starts with the T9 digits,
+     * then numbers containing the digits. Name matches come first, as on One UI.
+     */
+    fun matches(typed: String, limit: Int = 20): List<KeypadMatch> {
+        val digits = typed.filter(Char::isDigit)
+        if (digits.isEmpty()) return emptyList()
+
+        val nameMatches = contacts.indices.filter { i -> nameSuffixes[i].any { it.startsWith(digits) } }
+            .flatMap { i ->
+                val contact = contacts[i]
+                phonesByContact[contact.id].orEmpty().map { KeypadMatch(contact, it.number, matchedName = true) }
+            }
+
+        val numberMatches = if (digits.length < 2) {
+            emptyList()
+        } else {
+            phones.filter { it.digits.contains(digits) }.mapNotNull { phone ->
+                byId[phone.contactId]?.let { KeypadMatch(it, phone.number, matchedName = false) }
+            }
         }
-    }
 
-    return (nameMatches + numberMatches)
-        .distinctBy { it.contact.id to it.number.filter(Char::isDigit) }
-        .take(limit)
+        return (nameMatches + numberMatches)
+            .distinctBy { it.contact.id to it.number.filter(Char::isDigit) }
+            .take(limit)
+    }
 }

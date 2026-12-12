@@ -23,11 +23,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
@@ -53,9 +54,11 @@ import java.util.concurrent.TimeUnit
 
 @Composable
 private fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.feature_contacts_back))
-    }
+    ParloIconButton(
+        Icons.AutoMirrored.Filled.ArrowBack,
+        stringResource(R.string.feature_contacts_back),
+        onClick = onBack,
+    )
 }
 
 @Composable
@@ -66,9 +69,11 @@ fun ContactGroupsScreen(navigator: ContactsNavigator, viewModel: ContactGroupsVi
         title = stringResource(R.string.feature_contacts_groups),
         navigationIcon = { BackButton(navigator::back) },
         actions = {
-            IconButton(onClick = { creating = true }) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.feature_contacts_new_group))
-            }
+            ParloIconButton(
+                Icons.Filled.Add,
+                stringResource(R.string.feature_contacts_new_group),
+                onClick = { creating = true },
+            )
         },
     ) {
         val list = groups ?: return@LargeHeaderList
@@ -77,8 +82,8 @@ fun ContactGroupsScreen(navigator: ContactsNavigator, viewModel: ContactGroupsVi
                 EmptyState(
                     Icons.Filled.Group,
                     stringResource(R.string.feature_contacts_no_groups),
-                    "",
-                    Modifier.padding(top = 32.dp),
+                    null,
+                    Modifier.animateItem().padding(top = 32.dp),
                 )
             }
         }
@@ -131,15 +136,21 @@ fun ContactGroupScreen(
         subtitle = pluralStringResource(R.plurals.feature_contacts_members, state.members.size, state.members.size),
         navigationIcon = { BackButton(navigator::back) },
         actions = {
-            IconButton(onClick = { picking = true }) {
-                Icon(Icons.Filled.PersonAdd, contentDescription = stringResource(R.string.feature_contacts_add_members))
-            }
-            IconButton(onClick = { renaming = true }) {
-                Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.feature_contacts_rename_group))
-            }
-            IconButton(onClick = { confirmDelete = true }) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.feature_contacts_delete_group))
-            }
+            ParloIconButton(
+                Icons.Filled.PersonAdd,
+                stringResource(R.string.feature_contacts_add_members),
+                onClick = { picking = true },
+            )
+            ParloIconButton(
+                Icons.Filled.Edit,
+                stringResource(R.string.feature_contacts_rename_group),
+                onClick = { renaming = true },
+            )
+            ParloIconButton(
+                Icons.Filled.Delete,
+                stringResource(R.string.feature_contacts_delete_group),
+                onClick = { confirmDelete = true },
+            )
         },
     ) {
         if (state.members.isEmpty()) {
@@ -147,8 +158,8 @@ fun ContactGroupScreen(
                 EmptyState(
                     Icons.Filled.Group,
                     stringResource(R.string.feature_contacts_no_members),
-                    "",
-                    Modifier.padding(top = 32.dp),
+                    null,
+                    Modifier.animateItem().padding(top = 32.dp),
                 )
             }
         }
@@ -182,15 +193,22 @@ fun ContactGroupScreen(
             onDismissRequest = { confirmDelete = false },
             title = { Text(stringResource(R.string.feature_contacts_delete_group)) },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    viewModel.delete(navigator::back)
-                }) { Text(stringResource(R.string.feature_contacts_delete)) }
+                ParloButton(
+                    text = stringResource(R.string.feature_contacts_delete),
+                    style = ButtonStyle.Text,
+                    contentColor = MaterialTheme.colorScheme.error,
+                    onClick = {
+                        confirmDelete = false
+                        viewModel.delete(navigator::back)
+                    },
+                )
             },
             dismissButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                }) { Text(stringResource(R.string.feature_contacts_cancel)) }
+                ParloButton(
+                    text = stringResource(R.string.feature_contacts_cancel),
+                    style = ButtonStyle.Text,
+                    onClick = { confirmDelete = false },
+                )
             },
         )
     }
@@ -220,13 +238,21 @@ fun ContactGroupScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    picking = false
-                    viewModel.setMembers(chosen)
-                }) { Text(stringResource(R.string.feature_contacts_done)) }
+                ParloButton(
+                    text = stringResource(R.string.feature_contacts_done),
+                    style = ButtonStyle.Text,
+                    onClick = {
+                        picking = false
+                        viewModel.setMembers(chosen)
+                    },
+                )
             },
             dismissButton = {
-                TextButton(onClick = { picking = false }) { Text(stringResource(R.string.feature_contacts_cancel)) }
+                ParloButton(
+                    text = stringResource(R.string.feature_contacts_cancel),
+                    style = ButtonStyle.Text,
+                    onClick = { picking = false },
+                )
             },
         )
     }
@@ -241,12 +267,11 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
         navigationIcon = { BackButton(navigator::back) },
         actions = {
             if (!items.isNullOrEmpty()) {
-                IconButton(onClick = viewModel::emptyTrash) {
-                    Icon(
-                        Icons.Filled.DeleteSweep,
-                        contentDescription = stringResource(R.string.feature_contacts_empty_trash),
-                    )
-                }
+                ParloIconButton(
+                    Icons.Filled.DeleteSweep,
+                    stringResource(R.string.feature_contacts_empty_trash),
+                    onClick = viewModel::emptyTrash,
+                )
             }
         },
     ) {
@@ -256,8 +281,8 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
                 EmptyState(
                     Icons.Filled.Delete,
                     stringResource(R.string.feature_contacts_trash_empty),
-                    "",
-                    Modifier.padding(top = 32.dp),
+                    null,
+                    Modifier.animateItem().padding(top = 32.dp),
                 )
             }
         }
@@ -274,15 +299,16 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
                         subtitle = pluralStringResource(R.plurals.feature_contacts_days_left, daysLeft, daysLeft),
                         leading = { Avatar(name = contact.name) },
                         trailing = {
-                            TextButton(onClick = {
-                                viewModel.restore(contact.id)
-                            }) { Text(stringResource(R.string.feature_contacts_restore)) }
-                            IconButton(onClick = { viewModel.deleteForever(contact.id) }) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = stringResource(R.string.feature_contacts_delete_forever),
-                                )
-                            }
+                            ParloButton(
+                                text = stringResource(R.string.feature_contacts_restore),
+                                style = ButtonStyle.Text,
+                                onClick = { viewModel.restore(contact.id) },
+                            )
+                            ParloIconButton(
+                                Icons.Filled.Delete,
+                                stringResource(R.string.feature_contacts_delete_forever),
+                                onClick = { viewModel.deleteForever(contact.id) },
+                            )
                         },
                     )
                 }
@@ -299,7 +325,11 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
         navigationIcon = { BackButton(navigator::back) },
         actions = {
             if (!sets.isNullOrEmpty()) {
-                TextButton(onClick = viewModel::mergeAll) { Text(stringResource(R.string.feature_contacts_merge_all)) }
+                ParloButton(
+                    text = stringResource(R.string.feature_contacts_merge_all),
+                    style = ButtonStyle.Text,
+                    onClick = viewModel::mergeAll,
+                )
             }
         },
     ) {
@@ -309,8 +339,8 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
                 EmptyState(
                     Icons.Filled.MergeType,
                     stringResource(R.string.feature_contacts_no_duplicates),
-                    "",
-                    Modifier.padding(top = 32.dp),
+                    null,
+                    Modifier.animateItem().padding(top = 32.dp),
                 )
             }
         }
@@ -342,9 +372,11 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = {
-                            viewModel.merge(set)
-                        }) { Text(stringResource(R.string.feature_contacts_merge)) }
+                        ParloButton(
+                            text = stringResource(R.string.feature_contacts_merge),
+                            style = ButtonStyle.Text,
+                            onClick = { viewModel.merge(set) },
+                        )
                     }
                 }
             }
@@ -370,11 +402,22 @@ private fun TextPrompt(
             }, singleLine = true, placeholder = { Text(stringResource(R.string.feature_contacts_group_name)) })
         },
         confirmButton = {
-            TextButton(enabled = text.isNotBlank(), onClick = {
-                onConfirm(text.trim())
-                onDismiss()
-            }) { Text(confirm) }
+            ParloButton(
+                text = confirm,
+                style = ButtonStyle.Text,
+                enabled = text.isNotBlank(),
+                onClick = {
+                    onConfirm(text.trim())
+                    onDismiss()
+                },
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.feature_contacts_cancel)) } },
+        dismissButton = {
+            ParloButton(
+                text = stringResource(R.string.feature_contacts_cancel),
+                style = ButtonStyle.Text,
+                onClick = onDismiss,
+            )
+        },
     )
 }

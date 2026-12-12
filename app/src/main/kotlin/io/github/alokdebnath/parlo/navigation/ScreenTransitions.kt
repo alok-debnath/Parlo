@@ -20,15 +20,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import io.github.alokdebnath.parlo.core.designsystem.motion.LocalScreenVisibility
 
 /**
  * How screens move: Android's own page transition. Opening a screen slides it in a short way
@@ -93,18 +97,26 @@ private const val DURATION = 400
 internal fun <T : Any> rememberScreenCardDecorator(): NavEntryDecorator<T> = remember {
     NavEntryDecorator(
         decorate = { entry ->
-            val transition = LocalNavAnimatedContentScope.current.transition
-            val corner by transition.animateDp(
+            val screenScope = LocalNavAnimatedContentScope.current
+            val transition = screenScope.transition
+            val corner = transition.animateDp(
                 transitionSpec = { tween(DURATION / 2, easing = LinearEasing) },
                 label = "screen corner",
             ) { state -> if (state == EnterExitState.Visible) 0.dp else CARD_CORNER }
+            val background = MaterialTheme.colorScheme.background
             Box(
                 Modifier
                     .fillMaxSize()
-                    .then(if (corner > 0.dp) Modifier.clip(RoundedCornerShape(corner)) else Modifier)
-                    .background(MaterialTheme.colorScheme.background),
+                    // The corner is read while drawing, so a moving screen doesn't recompose
+                    // every frame.
+                    .graphicsLayer {
+                        val radius = corner.value
+                        clip = radius > 0.dp
+                        shape = if (radius > 0.dp) RoundedCornerShape(radius) else RectangleShape
+                    }
+                    .background(background),
             ) {
-                entry.Content()
+                CompositionLocalProvider(LocalScreenVisibility provides screenScope) { entry.Content() }
             }
         },
     )

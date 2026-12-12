@@ -9,17 +9,15 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
@@ -28,19 +26,19 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,8 +64,16 @@ import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
+import io.github.alokdebnath.parlo.core.designsystem.component.SelectionAction
+import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
+import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
@@ -92,9 +98,12 @@ fun RecentsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
-    var confirmDeleteSelected by rememberSaveable { mutableStateOf(false) }
     var confirmBlockSelected by rememberSaveable { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    // The count when the question opened, so it doesn't change while the card closes.
+    var blockCount by rememberSaveable { mutableIntStateOf(0) }
+    val messenger = rememberMessenger()
+    val resources = LocalResources.current
+    val undoLabel = stringResource(R.string.feature_recents_undo)
     val exportedText = stringResource(R.string.feature_recents_exported)
     val exportFailedText = stringResource(R.string.feature_recents_export_failed)
 
@@ -108,94 +117,102 @@ fun RecentsScreen(
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
-            scope.launch { message = if (viewModel.export(uri)) exportedText else exportFailedText }
+            scope.launch { messenger.show(if (viewModel.export(uri)) exportedText else exportFailedText) }
         }
     }
 
     Box(modifier.fillMaxSize()) {
-        when {
-            !state.hasPermission -> EmptyState(
-                icon = Icons.Filled.History,
-                title = stringResource(R.string.feature_recents_permission_title),
-                message = stringResource(R.string.feature_recents_permission_message),
-                action = {
-                    Button(onClick = {
-                        permissionRequest.launch(
-                            arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CONTACTS),
+        AnimatedContent(
+            targetState = state.hasPermission,
+            transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
+            label = "permission",
+        ) { granted ->
+            when {
+                !granted -> EmptyState(
+                    icon = Icons.Filled.History,
+                    title = stringResource(R.string.feature_recents_permission_title),
+                    message = stringResource(R.string.feature_recents_permission_message),
+                    action = {
+                        ParloButton(
+                            text = stringResource(R.string.feature_recents_permission_action),
+                            onClick = {
+                                permissionRequest.launch(
+                                    arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CONTACTS),
+                                )
+                            },
                         )
-                    }) { Text(stringResource(R.string.feature_recents_permission_action)) }
-                },
-            )
+                    },
+                )
 
-            else -> RecentsList(
-                state = state,
-                viewModel = viewModel,
-                onOpenDetails = onOpenDetails,
-                menu = {
-                    RecentsMenu(
-                        onRecordings = onOpenRecordings,
-                        onExport = { exporter.launch("call-history.csv") },
-                        onDeleteAll = { confirmDeleteAll = true },
-                        onSettings = onOpenSettings,
-                    )
-                },
-            )
+                else -> RecentsList(
+                    state = state,
+                    viewModel = viewModel,
+                    onOpenDetails = onOpenDetails,
+                    menu = {
+                        RecentsMenu(
+                            onRecordings = onOpenRecordings,
+                            onExport = { exporter.launch("call-history.csv") },
+                            onDeleteAll = { confirmDeleteAll = true },
+                            onSettings = onOpenSettings,
+                        )
+                    },
+                )
+            }
         }
 
-        if (state.selecting) {
-            SelectionBar(
-                count = state.selected.size,
-                allSelected = state.selected.size == state.allGroups.size,
-                onSelectAll = viewModel::selectAll,
-                onClear = viewModel::clearSelection,
-                onDelete = { confirmDeleteSelected = true },
-                onBlock = { confirmBlockSelected = true },
-            )
-        }
-    }
-
-    if (confirmDeleteAll) {
-        ConfirmDialog(
-            text = stringResource(R.string.feature_recents_delete_all_confirm),
-            onConfirm = viewModel::deleteAll,
-            onDismiss = { confirmDeleteAll = false },
-        )
-    }
-    if (confirmDeleteSelected) {
-        ConfirmDialog(
-            text = pluralStringResource(
-                R.plurals.feature_recents_delete_confirm,
-                state.selected.size,
-                state.selected.size,
+        val count = state.selected.size
+        SelectionBars(
+            visible = state.selecting,
+            title = pluralStringResource(R.plurals.feature_recents_selected, count, count),
+            allSelected = count > 0 && count == state.allGroups.size,
+            onToggleAll = { if (count == state.allGroups.size) viewModel.clearSelection() else viewModel.selectAll() },
+            onCancel = viewModel::clearSelection,
+            actions = listOf(
+                SelectionAction(
+                    Icons.Outlined.Block,
+                    stringResource(R.string.feature_recents_block),
+                    onClick = {
+                        blockCount = count
+                        confirmBlockSelected = true
+                    },
+                    enabled = count > 0,
+                ),
+                SelectionAction(
+                    Icons.Outlined.Delete,
+                    stringResource(R.string.feature_recents_delete),
+                    onClick = {
+                        // No confirmation: the delete can be undone from its message.
+                        val deleted = viewModel.deleteSelected()
+                        messenger.show(
+                            resources.getQuantityString(R.plurals.feature_recents_deleted_count, deleted, deleted),
+                            undoLabel,
+                            viewModel::undoDelete,
+                        )
+                    },
+                    enabled = count > 0,
+                ),
             ),
-            onConfirm = viewModel::deleteSelected,
-            onDismiss = { confirmDeleteSelected = false },
         )
     }
-    if (confirmBlockSelected) {
-        val resources = LocalResources.current
-        ConfirmDialog(
-            text = pluralStringResource(
-                R.plurals.feature_recents_block_confirm,
-                state.selected.size,
-                state.selected.size,
-            ),
-            confirmLabel = stringResource(R.string.feature_recents_block),
-            onConfirm = {
-                scope.launch {
-                    val count = viewModel.blockSelected()
-                    message = resources.getQuantityString(R.plurals.feature_recents_blocked_count, count, count)
-                }
-            },
-            onDismiss = { confirmBlockSelected = false },
-        )
-    }
-    message?.let { text ->
-        LaunchedEffect(text) {
-            android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
-            message = null
-        }
-    }
+
+    ConfirmDialog(
+        visible = confirmDeleteAll,
+        text = stringResource(R.string.feature_recents_delete_all_confirm),
+        onConfirm = viewModel::deleteAll,
+        onDismiss = { confirmDeleteAll = false },
+    )
+    ConfirmDialog(
+        visible = confirmBlockSelected,
+        text = pluralStringResource(R.plurals.feature_recents_block_confirm, blockCount, blockCount),
+        confirmLabel = stringResource(R.string.feature_recents_block),
+        onConfirm = {
+            scope.launch {
+                val count = viewModel.blockSelected()
+                messenger.show(resources.getQuantityString(R.plurals.feature_recents_blocked_count, count, count))
+            }
+        },
+        onDismiss = { confirmBlockSelected = false },
+    )
 }
 
 @Composable
@@ -212,23 +229,34 @@ private fun RecentsList(
             pluralStringResource(R.plurals.feature_recents_new_missed, it, it)
         },
         actions = {
-            SearchableActions(
-                searching = state.searching,
-                query = state.query,
-                onQueryChange = viewModel::setQuery,
-                onClose = { viewModel.setSearching(false) },
-                hint = stringResource(R.string.feature_recents_search_hint),
-                closeLabel = stringResource(R.string.feature_recents_close),
+            // Selection brings its own bar; the page's actions step aside.
+            AnimatedVisibility(
+                visible = !state.selecting,
+                enter = fadeIn(ParloMotion.standard()),
+                exit = fadeOut(ParloMotion.standard()),
             ) {
-                FilterButton(
-                    selected = state.filter,
-                    voicemail = state.voicemailSupported,
-                    onSelect = viewModel::setFilter,
-                )
-                IconButton(onClick = { viewModel.setSearching(true) }) {
-                    Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.feature_recents_search))
+                Row {
+                    SearchableActions(
+                        searching = state.searching,
+                        query = state.query,
+                        onQueryChange = viewModel::setQuery,
+                        onClose = { viewModel.setSearching(false) },
+                        hint = stringResource(R.string.feature_recents_search_hint),
+                        closeLabel = stringResource(R.string.feature_recents_close),
+                    ) {
+                        FilterButton(
+                            selected = state.filter,
+                            voicemail = state.voicemailSupported,
+                            onSelect = viewModel::setFilter,
+                        )
+                        ParloIconButton(
+                            Icons.Filled.Search,
+                            contentDescription = stringResource(R.string.feature_recents_search),
+                            onClick = { viewModel.setSearching(true) },
+                        )
+                        menu()
+                    }
                 }
-                menu()
             }
         },
     ) {
@@ -255,6 +283,7 @@ private fun RecentsList(
                 }
             }
         }
+        if (state.loading) skeletonCard(key = "loading")
         if (state.sections.isEmpty() && state.unmatchedVoiceMessages.isEmpty() && !state.loading) {
             item(key = "empty", contentType = "empty") {
                 EmptyState(
@@ -264,8 +293,8 @@ private fun RecentsList(
                     } else {
                         stringResource(R.string.feature_recents_no_matches)
                     },
-                    message = if (state.isEmpty) stringResource(R.string.feature_recents_empty_message) else "",
-                    modifier = Modifier.padding(top = 32.dp),
+                    message = if (state.isEmpty) stringResource(R.string.feature_recents_empty_message) else null,
+                    modifier = Modifier.animateItem().padding(top = 32.dp),
                 )
             }
         }
@@ -446,66 +475,21 @@ private fun RecentsMenu(
 }
 
 @Composable
-private fun SelectionBar(
-    count: Int,
-    allSelected: Boolean,
-    onSelectAll: () -> Unit,
-    onClear: () -> Unit,
-    onDelete: () -> Unit,
-    onBlock: () -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = allSelected, onCheckedChange = { if (it) onSelectAll() else onClear() })
-                Text(
-                    text = pluralStringResource(R.plurals.feature_recents_selected, count, count),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onClear) { Text(stringResource(R.string.feature_recents_cancel)) }
-            }
-        }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-        ) {
-            Row(
-                Modifier.navigationBarsPadding().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                TextButton(onClick = onBlock) {
-                    Icon(Icons.Filled.Block, contentDescription = null)
-                    Text(stringResource(R.string.feature_recents_block), modifier = Modifier.padding(start = 8.dp))
-                }
-                TextButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, contentDescription = null)
-                    Text(stringResource(R.string.feature_recents_delete), modifier = Modifier.padding(start = 8.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun ConfirmDialog(
+    visible: Boolean,
     text: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     confirmLabel: String = stringResource(R.string.feature_recents_delete),
+    destructive: Boolean = true,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = {
-                onConfirm()
-                onDismiss()
-            }) { Text(confirmLabel) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.feature_recents_cancel)) } },
+    ParloDialog(
+        visible = visible,
+        onDismiss = onDismiss,
+        text = text,
+        confirmLabel = confirmLabel,
+        onConfirm = onConfirm,
+        dismissLabel = stringResource(R.string.feature_recents_cancel),
+        destructive = destructive,
     )
 }
