@@ -55,6 +55,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
+import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
@@ -340,30 +342,17 @@ private fun ContactsMenu(
     onExport: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.feature_contacts_more))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            listOf(
-                R.string.feature_contacts_groups to onGroups,
-                R.string.feature_contacts_duplicates to onDuplicates,
-                R.string.feature_contacts_import to onImport,
-                R.string.feature_contacts_export to onExport,
-                R.string.feature_contacts_trash to onTrash,
-                R.string.feature_contacts_settings to onSettings,
-            ).forEach { (label, action) ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
-                    onClick = {
-                        open = false
-                        action()
-                    },
-                )
-            }
-        }
-    }
+    MoreMenuButton(
+        contentDescription = stringResource(R.string.feature_contacts_more),
+        entries = listOf(
+            MenuEntry(stringResource(R.string.feature_contacts_groups), onClick = onGroups),
+            MenuEntry(stringResource(R.string.feature_contacts_duplicates), onClick = onDuplicates),
+            MenuEntry(stringResource(R.string.feature_contacts_import), onClick = onImport),
+            MenuEntry(stringResource(R.string.feature_contacts_export), onClick = onExport),
+            MenuEntry(stringResource(R.string.feature_contacts_trash), onClick = onTrash),
+            MenuEntry(stringResource(R.string.feature_contacts_settings), onClick = onSettings),
+        ),
+    )
 }
 
 @Composable

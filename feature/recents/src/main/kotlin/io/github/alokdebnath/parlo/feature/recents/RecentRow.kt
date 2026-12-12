@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalIconButton
@@ -106,47 +107,39 @@ internal fun RecentRow(
                 ),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 18.dp, top = 13.dp, bottom = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (selecting) {
-                    Checkbox(checked = selected, onCheckedChange = null)
-                } else {
-                    Avatar(name = name ?: call.cachedName, photoUri = call.cachedPhotoUri, size = 44.dp)
+                // One UI leads with the call's direction, not a picture: quicker to scan.
+                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                    if (selecting) {
+                        Checkbox(checked = selected, onCheckedChange = null)
+                    } else {
+                        Icon(
+                            call.type.icon,
+                            contentDescription = call.type.label(),
+                            modifier = Modifier.size(20.dp),
+                            tint = if (missed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = if (group.count > 1) "$title (${group.count})" else title,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = if (missed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            call.type.icon,
-                            contentDescription = call.type.label(),
-                            modifier = Modifier.size(14.dp),
-                            tint = if (missed) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        val detail = listOfNotNull(
-                            call.account?.label,
-                            if (name != null ||
-                                call.cachedName != null
-                            ) {
-                                call.cachedNumberLabel ?: call.number
-                            } else {
-                                call.location
-                            },
-                        ).joinToString("  ")
+                    val detail = listOfNotNull(
+                        call.account?.label,
+                        if (name != null || call.cachedName != null) {
+                            call.cachedNumberLabel ?: call.number
+                        } else {
+                            call.location
+                        },
+                    ).joinToString("  ")
+                    if (detail.isNotEmpty()) {
                         Text(
                             text = detail,
                             style = MaterialTheme.typography.bodyMedium,
@@ -156,34 +149,49 @@ internal fun RecentRow(
                         )
                     }
                 }
-                if (voiceMessages.isNotEmpty()) {
-                    val unheard = voiceMessages.any { it.isNew }
-                    Icon(
-                        Icons.Filled.Voicemail,
-                        contentDescription = stringResource(
-                            if (unheard) {
-                                R.string.feature_recents_new_voice_message
-                            } else {
-                                R.string.feature_recents_voice_message
-                            },
-                        ),
-                        tint = if (unheard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = timeOfDay(call.dateMillis),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (missed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
+                    // Small status marks under the time, as One UI shows them.
+                    if (recordings.isNotEmpty() || voiceMessages.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (voiceMessages.isNotEmpty()) {
+                                val unheard = voiceMessages.any { it.isNew }
+                                Icon(
+                                    Icons.Filled.Voicemail,
+                                    contentDescription = stringResource(
+                                        if (unheard) {
+                                            R.string.feature_recents_new_voice_message
+                                        } else {
+                                            R.string.feature_recents_voice_message
+                                        },
+                                    ),
+                                    tint = if (unheard) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            if (recordings.isNotEmpty()) {
+                                Icon(
+                                    Icons.Filled.Mic,
+                                    contentDescription = stringResource(R.string.feature_recents_has_recording),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
                 }
-                if (recordings.isNotEmpty()) {
-                    Icon(
-                        Icons.Filled.GraphicEq,
-                        contentDescription = stringResource(R.string.feature_recents_has_recording),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text(
-                    text = timeOfDay(call.dateMillis),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             AnimatedVisibility(
                 visible = expanded && !selecting,
@@ -192,7 +200,7 @@ internal fun RecentRow(
             ) {
                 // Indented under the name, so the expanded part reads as part of this call.
                 Column(
-                    modifier = Modifier.padding(start = 74.dp, end = 16.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     voiceMessages.forEach { message ->

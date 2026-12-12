@@ -93,6 +93,8 @@ import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.KEY_SIZE
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
+import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
@@ -494,29 +496,19 @@ private fun KeypadMenu(
     onSpeedDial: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.feature_dialer_more))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            buildList {
-                if (hasNumber) {
-                    add(R.string.feature_dialer_message to onMessage)
-                    add(R.string.feature_dialer_pause to onPause)
-                    add(R.string.feature_dialer_wait to onWait)
-                }
-                add(R.string.feature_dialer_paste to onPaste)
-                add(R.string.feature_dialer_speed_dial to onSpeedDial)
-                add(R.string.feature_dialer_settings to onSettings)
-            }.forEach { (label, action) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                    open = false
-                    action()
-                })
+    MoreMenuButton(
+        contentDescription = stringResource(R.string.feature_dialer_more),
+        entries = buildList {
+            if (hasNumber) {
+                add(MenuEntry(stringResource(R.string.feature_dialer_message), onClick = onMessage))
+                add(MenuEntry(stringResource(R.string.feature_dialer_pause), onClick = onPause))
+                add(MenuEntry(stringResource(R.string.feature_dialer_wait), onClick = onWait))
             }
-        }
-    }
+            add(MenuEntry(stringResource(R.string.feature_dialer_paste), onClick = onPaste))
+            add(MenuEntry(stringResource(R.string.feature_dialer_speed_dial), onClick = onSpeedDial))
+            add(MenuEntry(stringResource(R.string.feature_dialer_settings), onClick = onSettings))
+        },
+    )
 }
 
 @Serializable

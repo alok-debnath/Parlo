@@ -51,6 +51,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
+import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
@@ -405,24 +407,16 @@ private fun DetailsMenu(
     onBlock: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.feature_contacts_more))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            listOf(
-                R.string.feature_contacts_share to onShare,
-                R.string.feature_contacts_ringtone to onRingtone,
-                (if (blocked) R.string.feature_contacts_unblock else R.string.feature_contacts_block)
-                    .takeIf { canBlock } to onBlock,
-                R.string.feature_contacts_delete to onDelete,
-            ).mapNotNull { (label, action) -> label?.let { it to action } }.forEach { (label, action) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                    open = false
-                    action()
-                })
-            }
-        }
-    }
+    MoreMenuButton(
+        contentDescription = stringResource(R.string.feature_contacts_more),
+        entries = listOfNotNull(
+            MenuEntry(stringResource(R.string.feature_contacts_share), onClick = onShare),
+            MenuEntry(stringResource(R.string.feature_contacts_ringtone), onClick = onRingtone),
+            MenuEntry(
+                stringResource(if (blocked) R.string.feature_contacts_unblock else R.string.feature_contacts_block),
+                onClick = onBlock,
+            ).takeIf { canBlock },
+            MenuEntry(stringResource(R.string.feature_contacts_delete), destructive = true, onClick = onDelete),
+        ),
+    )
 }

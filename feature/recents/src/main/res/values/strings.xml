@@ -90,4 +90,6 @@
     <string name="feature_recents_pause_voice_message">Pause voice message</string>
     <string name="feature_recents_voice_messages">Voice messages</string>
     <string name="feature_recents_unknown_caller">Unknown caller</string>
+    <string name="feature_recents_filter">Filter calls</string>
+    <string name="feature_recents_filter_clear">Show all calls</string>
 </resources>

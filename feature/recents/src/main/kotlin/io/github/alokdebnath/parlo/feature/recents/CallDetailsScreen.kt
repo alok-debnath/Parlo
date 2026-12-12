@@ -41,6 +41,8 @@ import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
+import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
@@ -225,21 +227,18 @@ fun CallDetailsScreen(
 
 @Composable
 private fun DetailsMenu(blocked: Boolean, onBlock: () -> Unit, onDeleteHistory: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.feature_recents_more))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            listOf(
-                (if (blocked) R.string.feature_recents_unblock else R.string.feature_recents_block) to onBlock,
-                R.string.feature_recents_delete_history to onDeleteHistory,
-            ).forEach { (label, action) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                    open = false
-                    action()
-                })
-            }
-        }
-    }
+    MoreMenuButton(
+        contentDescription = stringResource(R.string.feature_recents_more),
+        entries = listOf(
+            MenuEntry(
+                stringResource(if (blocked) R.string.feature_recents_unblock else R.string.feature_recents_block),
+                onClick = onBlock,
+            ),
+            MenuEntry(
+                stringResource(R.string.feature_recents_delete_history),
+                destructive = true,
+                onClick = onDeleteHistory,
+            ),
+        ),
+    )
 }

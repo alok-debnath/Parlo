@@ -3,6 +3,13 @@ package io.github.alokdebnath.parlo.feature.recents
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +19,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.IosShare
@@ -50,6 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -66,9 +78,10 @@ import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
-import io.github.alokdebnath.parlo.core.designsystem.component.PillTabs
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
 import kotlinx.coroutines.launch
@@ -212,6 +225,7 @@ private fun RecentsList(
     LargeHeaderList(
         title = stringResource(R.string.feature_recents_title),
         actions = {
+            FilterButton(selected = state.filter, voicemail = state.voicemailSupported, onSelect = viewModel::setFilter)
             IconButton(onClick = { viewModel.setSearching(true) }) {
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.feature_recents_search))
             }
@@ -219,7 +233,14 @@ private fun RecentsList(
         },
     ) {
         item(key = "filters", contentType = "filters") {
-            FilterRow(selected = state.filter, voicemail = state.voicemailSupported, onSelect = viewModel::setFilter)
+            // A filter that is on stays visible, and one tap clears it.
+            AnimatedVisibility(
+                visible = state.filter != RecentsFilter.All,
+                enter = expandVertically(ParloMotion.standard()) + fadeIn(),
+                exit = shrinkVertically(ParloMotion.standard()) + fadeOut(),
+            ) {
+                ActiveFilter(state.filter, onClear = { viewModel.setFilter(RecentsFilter.All) })
+            }
         }
         if (state.unmatchedVoiceMessages.isNotEmpty()) {
             item(key = "vm-header", contentType = "day") {
@@ -284,7 +305,7 @@ private fun RecentsList(
                     }
                     if (index < section.groups.size - 1) {
                         HorizontalDivider(
-                            modifier = Modifier.padding(start = 76.dp, end = 16.dp),
+                            modifier = Modifier.padding(start = 56.dp, end = 16.dp),
                             color = MaterialTheme.colorScheme.outlineVariant,
                         )
                     }
@@ -340,26 +361,54 @@ private fun VoiceMessageRow(message: VoiceMessage, name: String?, onPlay: () -> 
 }
 
 @Composable
-private fun FilterRow(selected: RecentsFilter, voicemail: Boolean, onSelect: (RecentsFilter) -> Unit) {
+private fun FilterButton(selected: RecentsFilter, voicemail: Boolean, onSelect: (RecentsFilter) -> Unit) {
     val filters = RecentsFilter.entries.filter { voicemail || it != RecentsFilter.Voicemail }
-    val labels = filters.map { filter ->
-        stringResource(
-            when (filter) {
-                RecentsFilter.All -> R.string.feature_recents_filter_all
-                RecentsFilter.Missed -> R.string.feature_recents_filter_missed
-                RecentsFilter.Voicemail -> R.string.feature_recents_filter_voicemail
-                RecentsFilter.Incoming -> R.string.feature_recents_filter_incoming
-                RecentsFilter.Outgoing -> R.string.feature_recents_filter_outgoing
-            },
-        )
-    }
-    PillTabs(
-        options = labels,
-        selected = filters.indexOf(selected).coerceAtLeast(0),
-        onSelect = { onSelect(filters[it]) },
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        modifier = Modifier.padding(vertical = 4.dp),
+    MoreMenuButton(
+        contentDescription = stringResource(R.string.feature_recents_filter),
+        icon = Icons.Filled.FilterList,
+        tint = if (selected != RecentsFilter.All) MaterialTheme.colorScheme.primary else Color.Unspecified,
+        entries = filters.map { filter ->
+            MenuEntry(stringResource(filter.label()), selected = filter == selected, onClick = { onSelect(filter) })
+        },
     )
+}
+
+/** A small chip saying which calls are shown, with a cross that shows all calls again. */
+@Composable
+private fun ActiveFilter(filter: RecentsFilter, onClear: () -> Unit) {
+    Row(Modifier.padding(start = 20.dp, top = 4.dp, bottom = 4.dp)) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .pressable(onClick = onClear, pressedScale = 0.95f)
+                .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AnimatedContent(targetState = filter, label = "filter") { shown ->
+                Text(
+                    stringResource(shown.label()),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = stringResource(R.string.feature_recents_filter_clear),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+private fun RecentsFilter.label(): Int = when (this) {
+    RecentsFilter.All -> R.string.feature_recents_filter_all
+    RecentsFilter.Missed -> R.string.feature_recents_filter_missed
+    RecentsFilter.Voicemail -> R.string.feature_recents_filter_voicemail
+    RecentsFilter.Incoming -> R.string.feature_recents_filter_incoming
+    RecentsFilter.Outgoing -> R.string.feature_recents_filter_outgoing
 }
 
 @Composable
@@ -372,25 +421,11 @@ private fun RecentsMenu(
     MoreMenuButton(
         contentDescription = stringResource(R.string.feature_recents_more),
         entries = listOfNotNull(
-            onRecordings?.let {
-                MenuEntry(stringResource(R.string.feature_recents_recordings), Icons.Filled.GraphicEq, onClick = it)
-            },
-            MenuEntry(stringResource(R.string.feature_recents_export), Icons.Filled.IosShare, onClick = onExport),
-            MenuEntry(
-                stringResource(R.string.feature_recents_delete_all),
-                Icons.Filled.Delete,
-                destructive = true,
-                onClick = onDeleteAll,
-            ),
-        ) +
-            listOf(
-                null,
-                MenuEntry(
-                    stringResource(R.string.feature_recents_settings),
-                    Icons.Filled.Settings,
-                    onClick = onSettings,
-                ),
-            ),
+            onRecordings?.let { MenuEntry(stringResource(R.string.feature_recents_recordings), onClick = it) },
+            MenuEntry(stringResource(R.string.feature_recents_export), onClick = onExport),
+            MenuEntry(stringResource(R.string.feature_recents_delete_all), destructive = true, onClick = onDeleteAll),
+            MenuEntry(stringResource(R.string.feature_recents_settings), onClick = onSettings),
+        ),
     )
 }
 

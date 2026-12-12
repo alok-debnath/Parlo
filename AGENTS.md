@@ -56,6 +56,8 @@ Fix what it finds, or note why not, before the commit.
 
 - Kotlin only. UI in Jetpack Compose with Material 3; no XML layouts.
 - State flows one way: a `@HiltViewModel` exposes `StateFlow` UI state, and screens collect it with `collectAsStateWithLifecycle()`.
+- **Motion is a rule, not polish: nothing may appear, disappear, resize or move instantly.** Every change of state animates from where it was to where it goes: lists use `Modifier.animateItem()`, things that show or hide use `AnimatedVisibility` (expand/shrink plus fade), swapped content uses `AnimatedContent`, colours use `animateColorAsState`, sizes use `animateContentSize()`, screens use `ScreenTransitions`. Use the springs in `ParloMotion` (core/designsystem `motion/Motion.kt`), not fixed tweens, except for very short fades.
+- Every interaction gives feedback: `Modifier.pressable` (press-in plus haptic) or `rememberHaptics()` for custom controls.
 - All user-facing text goes in `res/values/strings.xml` of the module that shows it, prefixed with the module name (`feature_dialer_…`).
 - Check `Build.VERSION.SDK_INT` before any API above `minSdk` 29. Lint fails the build on `NewApi`.
 - Room schemas are exported to `core/database/schemas/`. Bump the database version and add a migration for every schema change, and commit the new schema file.
