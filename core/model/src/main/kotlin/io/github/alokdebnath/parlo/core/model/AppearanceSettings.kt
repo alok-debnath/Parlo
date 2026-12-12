@@ -16,3 +16,10 @@ enum class ThemeStyle {
 
 /** Light, dark, or following the system. */
 enum class DarkMode { System, Light, Dark }
+
+data class ContactSettings(
+    val sortByFamilyName: Boolean = false,
+    val familyNameFirst: Boolean = false,
+    /** Where new contacts are saved; null means ask, or the device when there is only one place. */
+    val defaultAccount: ContactAccount? = null,
+)

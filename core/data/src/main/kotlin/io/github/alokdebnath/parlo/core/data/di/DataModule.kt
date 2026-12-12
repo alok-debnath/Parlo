@@ -8,6 +8,12 @@ import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.caller.ContactsCallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
 import io.github.alokdebnath.parlo.core.data.calllog.SystemCallLogRepository
+import io.github.alokdebnath.parlo.core.data.contacts.ContactGroupsRepository
+import io.github.alokdebnath.parlo.core.data.contacts.ContactTrashRepository
+import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
+import io.github.alokdebnath.parlo.core.data.contacts.RoomContactTrashRepository
+import io.github.alokdebnath.parlo.core.data.contacts.SystemContactGroupsRepository
+import io.github.alokdebnath.parlo.core.data.contacts.SystemContactsRepository
 import io.github.alokdebnath.parlo.core.data.repository.LocalRecordingsRepository
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.settings.DataStoreSettingsRepository
@@ -24,6 +30,15 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindCallLogRepository(impl: SystemCallLogRepository): CallLogRepository
+
+    @Binds
+    abstract fun bindContactsRepository(impl: SystemContactsRepository): ContactsRepository
+
+    @Binds
+    abstract fun bindContactGroupsRepository(impl: SystemContactGroupsRepository): ContactGroupsRepository
+
+    @Binds
+    abstract fun bindContactTrashRepository(impl: RoomContactTrashRepository): ContactTrashRepository
 
     @Binds
     abstract fun bindSettingsRepository(impl: DataStoreSettingsRepository): SettingsRepository

@@ -11,6 +11,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.CallSettings
+import io.github.alokdebnath.parlo.core.model.ContactAccount
+import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
 import javax.inject.Inject
@@ -22,9 +24,11 @@ import kotlinx.coroutines.flow.map
 interface SettingsRepository {
     val callSettings: Flow<CallSettings>
     val appearance: Flow<AppearanceSettings>
+    val contactSettings: Flow<ContactSettings>
 
     suspend fun updateCallSettings(transform: (CallSettings) -> CallSettings)
     suspend fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings)
+    suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings)
 }
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -37,6 +41,37 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
     override val callSettings: Flow<CallSettings> = store.data.map { it.toCallSettings() }
 
     override val appearance: Flow<AppearanceSettings> = store.data.map { it.toAppearance() }
+
+    override val contactSettings: Flow<ContactSettings> = store.data.map { it.toContactSettings() }
+
+    override suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings) {
+        store.edit { prefs ->
+            val next = transform(prefs.toContactSettings())
+            prefs[Keys.sortByFamily] = next.sortByFamilyName
+            prefs[Keys.familyFirst] = next.familyNameFirst
+            val account = next.defaultAccount
+            if (account == null) {
+                prefs.remove(Keys.defaultAccount)
+            } else {
+                prefs[Keys.defaultAccount] =
+                    listOf(
+                        account.name.orEmpty(),
+                        account.type.orEmpty(),
+                        account.label,
+                    ).joinToString(MESSAGE_SEPARATOR)
+            }
+        }
+    }
+
+    private fun Preferences.toContactSettings() = ContactSettings(
+        sortByFamilyName = this[Keys.sortByFamily] ?: false,
+        familyNameFirst = this[Keys.familyFirst] ?: false,
+        defaultAccount = this[Keys.defaultAccount]?.split(MESSAGE_SEPARATOR)?.takeIf {
+            it.size == 3
+        }?.let { (name, type, label) ->
+            ContactAccount(name.ifEmpty { null }, type.ifEmpty { null }, label)
+        },
+    )
 
     override suspend fun updateCallSettings(transform: (CallSettings) -> CallSettings) {
         store.edit { prefs ->
@@ -92,6 +127,9 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val proximity = booleanPreferencesKey("proximity_screen_off")
         val themeStyle = stringPreferencesKey("theme_style")
         val darkMode = stringPreferencesKey("dark_mode")
+        val sortByFamily = booleanPreferencesKey("contacts_sort_by_family")
+        val familyFirst = booleanPreferencesKey("contacts_family_first")
+        val defaultAccount = stringPreferencesKey("contacts_default_account")
     }
 
     private companion object {

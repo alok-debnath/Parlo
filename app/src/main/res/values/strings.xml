@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Parlo</string>
+    <string name="contacts_app_name">Parlo Contacts</string>
     <string name="nav_recents">Recents</string>
     <string name="nav_contacts">Contacts</string>
     <string name="nav_keypad">Keypad</string>

@@ -44,54 +44,54 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 - ✅ Default phone app role, `InCallService`, keypad that places calls
 - ✅ Basic in-call screen, call notifications, ringing through Telecom
 
-### Phase 1: Calls
+### Phase 1: Calls ✅
 
 | Feature | Reference |
 |---|---|
-| ⬜ Mute, speaker, and audio routing to earpiece, wired headset or Bluetooth | Fossify Phone `AudioRoute`, Koler `AudioRepository` |
-| ⬜ Hold, call timer, in-call keypad (DTMF) | Fossify Phone `CallActivity` |
-| ⬜ Add call, swap, merge into a conference, split or end one caller | Fossify Phone `ConferenceActivity` |
-| ⬜ Call waiting: answer, hold the current call, or end it | Fossify Phone `CallManager` |
-| ⬜ Dual SIM: choose a SIM per call, remember it per contact | Fossify Phone `SelectSIMDialog` |
-| ⬜ Proximity sensor turns the screen off near the ear | Koler `ProximityScreenOff` |
-| ⬜ Swipe to answer; reject with a text message | Fossify Phone |
-| ⬜ Missed-call notification with Call back and Message | Koler `MissedCallNotification` |
-| ⬜ Emergency numbers and MMI codes such as `*#06#` | Fossify Phone (`CALL_PRIVILEGED`) |
+| ✅ Mute, speaker, and audio routing to earpiece, wired headset or Bluetooth | Fossify Phone `AudioRoute`, Koler `AudioRepository` |
+| ✅ Hold, call timer, in-call keypad (DTMF) | Fossify Phone `CallActivity` |
+| ✅ Add call, swap, merge into a conference, split or end one caller | Fossify Phone `ConferenceActivity` |
+| ✅ Call waiting: answer, hold the current call, or end it | Fossify Phone `CallManager` |
+| ✅ Dual SIM: choose a SIM per call, remember it per contact | Fossify Phone `SelectSIMDialog` |
+| ✅ Proximity sensor turns the screen off near the ear | Koler `ProximityScreenOff` |
+| ✅ Swipe to answer; reject with a text message | Fossify Phone |
+| ✅ Missed-call notification with Call back and Message | Koler `MissedCallNotification` |
+| 🚧 Emergency numbers and MMI codes such as `*#06#` | Fossify Phone (`CALL_PRIVILEGED`) |
 | ⬜ Own ringer (replaces Telecom's), respecting silent, vibrate and Do Not Disturb | Fossify Phone `CallService` |
-| ⬜ Answering and ending: Volume up answers, Side key ends, answer automatically on a headset after a delay | One UI |
-| ⬜ Call alerts: vibrate when answered, vibrate when the call ends, call-end tone | One UI |
-| ⬜ Quick decline messages, editable | One UI |
+| ✅ Answering and ending: Volume up answers, Side key ends, answer automatically on a headset after a delay | One UI |
+| ✅ Call alerts: vibrate when answered, vibrate when the call ends, call-end tone | One UI |
+| 🚧 Quick decline messages, editable | One UI |
 | ⬜ Call background: a colour, gradient or picture behind the call screen | One UI |
 | ⬜ Call display while using other apps: full screen or pop-up | One UI |
 
-### Phase 2: Call history
+### Phase 2: Call history ✅
 
 | Feature | Reference |
 |---|---|
-| ⬜ Call history from the system call log, live-updating, grouped by day | Fossify Phone `RecentsHelper`, Koler `RecentRepository` |
-| ⬜ Tap a call to expand it with call, message and details; swipe right to call, left to message | One UI |
-| ⬜ Select several calls with a long press, then delete or block | One UI |
+| ✅ Call history from the system call log, live-updating, grouped by day | Fossify Phone `RecentsHelper`, Koler `RecentRepository` |
+| ✅ Tap a call to expand it with call, message and details; swipe right to call, left to message | One UI |
+| ✅ Select several calls with a long press, then delete or block | One UI |
 | ⬜ Group calls in a row from the same number; call details per group | Fossify Phone `ShowGroupedCallsDialog` |
-| ⬜ Filter by missed, incoming, outgoing or SIM; search | Fossify Phone |
-| ⬜ Delete single calls or all; export call history | Fossify Phone `ExportCallHistoryDialog` |
-| ⬜ Caller name and photo from contacts | Fossify Phone `CallContactHelper` |
+| ✅ Filter by missed, incoming, outgoing or SIM; search | Fossify Phone |
+| ✅ Delete single calls or all; export call history | Fossify Phone `ExportCallHistoryDialog` |
+| ✅ Caller name and photo from contacts | Fossify Phone `CallContactHelper` |
 
-### Phase 3: Contacts
+### Phase 3: Contacts ✅
 
 | Feature | Reference |
 |---|---|
-| ⬜ Contact list with fast scroll and search | Fossify Contacts, Koler `ContactsScreen` |
-| ⬜ View contact, with call, message, email and share actions | Fossify Contacts `ViewContactActivity` |
-| ⬜ Create and edit contacts with every field: names, numbers, emails, addresses, events, organisation, websites, notes, photo, ringtone | Fossify Contacts `EditContactActivity` |
-| ⬜ Favourites | Fossify Contacts `FavoritesFragment` |
-| ⬜ Groups: create, rename, add and remove members | Fossify Contacts `GroupsFragment` |
+| ✅ Contact list with fast scroll and search | Fossify Contacts, Koler `ContactsScreen` |
+| ✅ View contact, with call, message, email and share actions | Fossify Contacts `ViewContactActivity` |
+| ✅ Create and edit contacts with every field: names, numbers, emails, addresses, events, organisation, websites, notes, photo, ringtone | Fossify Contacts `EditContactActivity` |
+| ✅ Favourites | Fossify Contacts `FavoritesFragment` |
+| ✅ Groups: create, rename, add and remove members | Fossify Contacts `GroupsFragment` |
 | ⬜ Choose which accounts' contacts to show | Fossify Contacts `FilterContactSourcesDialog` |
-| ⬜ Import and export vCard (`.vcf`); scheduled automatic backups | Fossify Contacts `VcfImporter`, `VcfExporter`, `AutomaticBackupReceiver` |
-| ⬜ Find and merge duplicates | Fossify Commons |
-| ⬜ Handle "insert or edit contact" requests from other apps | Fossify Contacts `InsertOrEditContactActivity` |
-| ⬜ My profile card at the top of contacts | One UI |
-| ⬜ Trash: deleted contacts kept for 30 days and can be restored | One UI |
-| ⬜ A–Z index scroller along the edge of the list | One UI |
+| ✅ Import and export vCard (`.vcf`); scheduled automatic backups | Fossify Contacts `VcfImporter`, `VcfExporter`, `AutomaticBackupReceiver` |
+| ✅ Find and merge duplicates | Fossify Commons |
+| ✅ Handle "insert or edit contact" requests from other apps | Fossify Contacts `InsertOrEditContactActivity` |
+| ✅ My profile card at the top of contacts | One UI |
+| ✅ Trash: deleted contacts kept for 30 days and can be restored | One UI |
+| ✅ A–Z index scroller along the edge of the list | One UI |
 | ⬜ Sort by first or last name; name format | One UI |
 | ⬜ Default storage location for new contacts (phone, SIM or an account) | One UI |
 

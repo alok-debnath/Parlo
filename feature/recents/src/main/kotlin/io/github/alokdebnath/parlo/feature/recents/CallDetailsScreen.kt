@@ -50,6 +50,8 @@ data class CallDetailsKey(val number: String) : NavKey
 fun CallDetailsScreen(
     number: String,
     onBack: () -> Unit,
+    onOpenContact: (Long) -> Unit,
+    onAddContact: (String) -> Unit,
     viewModel: CallDetailsViewModel = hiltViewModel<CallDetailsViewModel, CallDetailsViewModel.Factory>(key = number) {
         it.create(number)
     },
@@ -102,14 +104,14 @@ fun CallDetailsScreen(
                     RoundAction(
                         Icons.Filled.Person,
                         stringResource(R.string.feature_recents_view_contact),
-                        { ExternalActions.viewContact(context, caller.contactId!!) },
+                        { onOpenContact(caller.contactId!!) },
                         size = 56.dp,
                     )
                 } else {
                     RoundAction(
                         Icons.Filled.PersonAdd,
                         stringResource(R.string.feature_recents_add_contact),
-                        { ExternalActions.addToContact(context, number) },
+                        { onAddContact(number) },
                         size = 56.dp,
                     )
                 }

@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.alokdebnath.parlo.core.database.ParloDatabase
 import io.github.alokdebnath.parlo.core.database.dao.RecordingDao
+import io.github.alokdebnath.parlo.core.database.dao.TrashedContactDao
 import javax.inject.Singleton
 
 @Module
@@ -21,4 +22,7 @@ internal object DatabaseModule {
 
     @Provides
     fun provideRecordingDao(database: ParloDatabase): RecordingDao = database.recordingDao()
+
+    @Provides
+    fun provideTrashedContactDao(database: ParloDatabase): TrashedContactDao = database.trashedContactDao()
 }

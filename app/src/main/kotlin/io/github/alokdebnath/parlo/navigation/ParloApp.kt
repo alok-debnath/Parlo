@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,7 +26,20 @@ import androidx.navigation3.ui.NavDisplay
 import dev.chrisbanes.haze.rememberHazeState
 import io.github.alokdebnath.parlo.core.designsystem.component.LocalGlassState
 import io.github.alokdebnath.parlo.core.designsystem.component.glass
+import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsKey
+import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsScreen
+import io.github.alokdebnath.parlo.feature.contacts.ContactDuplicatesKey
+import io.github.alokdebnath.parlo.feature.contacts.ContactDuplicatesScreen
+import io.github.alokdebnath.parlo.feature.contacts.ContactEditKey
+import io.github.alokdebnath.parlo.feature.contacts.ContactEditScreen
+import io.github.alokdebnath.parlo.feature.contacts.ContactGroupKey
+import io.github.alokdebnath.parlo.feature.contacts.ContactGroupScreen
+import io.github.alokdebnath.parlo.feature.contacts.ContactGroupsKey
+import io.github.alokdebnath.parlo.feature.contacts.ContactGroupsScreen
+import io.github.alokdebnath.parlo.feature.contacts.ContactTrashKey
+import io.github.alokdebnath.parlo.feature.contacts.ContactTrashScreen
 import io.github.alokdebnath.parlo.feature.contacts.ContactsKey
+import io.github.alokdebnath.parlo.feature.contacts.ContactsNavigator
 import io.github.alokdebnath.parlo.feature.contacts.ContactsScreen
 import io.github.alokdebnath.parlo.feature.dialer.DialerKey
 import io.github.alokdebnath.parlo.feature.dialer.DialerScreen
@@ -42,6 +56,9 @@ import io.github.alokdebnath.parlo.feature.settings.SettingsScreen
 sealed interface StartDestination {
     data class Keypad(val number: String) : StartDestination
     data object Recents : StartDestination
+    data object Contacts : StartDestination
+    data class ViewContact(val contactId: Long) : StartDestination
+    data class EditContact(val key: ContactEditKey) : StartDestination
 }
 
 @Composable
@@ -53,6 +70,9 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
         when (pendingDestination) {
             is StartDestination.Keypad -> backStack.showTopLevel(DialerKey(pendingDestination.number))
             StartDestination.Recents -> backStack.showTopLevel(RecentsKey)
+            StartDestination.Contacts -> backStack.showTopLevel(ContactsKey)
+            is StartDestination.ViewContact -> backStack.add(ContactDetailsKey(pendingDestination.contactId))
+            is StartDestination.EditContact -> backStack.add(pendingDestination.key)
             null -> return@LaunchedEffect
         }
         onDestinationConsumed()
@@ -60,6 +80,37 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
 
     val openSettings: () -> Unit = { backStack.add(SettingsKey) }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
+    val contactsNavigator = remember(backStack) {
+        object : ContactsNavigator {
+            override fun openContact(contactId: Long) {
+                backStack.add(ContactDetailsKey(contactId))
+            }
+
+            override fun editContact(key: ContactEditKey) {
+                backStack.add(key)
+            }
+
+            override fun openGroups() {
+                backStack.add(ContactGroupsKey)
+            }
+
+            override fun openGroup(groupId: Long, title: String) {
+                backStack.add(ContactGroupKey(groupId, title))
+            }
+
+            override fun openTrash() {
+                backStack.add(ContactTrashKey)
+            }
+
+            override fun openDuplicates() {
+                backStack.add(ContactDuplicatesKey)
+            }
+
+            override fun openSettings() = openSettings()
+
+            override fun back() = goBack()
+        }
+    }
 
     CompositionLocalProvider(LocalGlassState provides glass) {
         Box(Modifier.fillMaxSize()) {
@@ -84,8 +135,32 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                             onOpenSettings = openSettings,
                         )
                     }
-                    entry<CallDetailsKey> { key -> CallDetailsScreen(number = key.number, onBack = goBack) }
-                    entry<ContactsKey> { ContactsScreen() }
+                    entry<CallDetailsKey> { key ->
+                        CallDetailsScreen(
+                            number = key.number,
+                            onBack = goBack,
+                            onOpenContact = contactsNavigator::openContact,
+                            onAddContact = { number -> contactsNavigator.editContact(ContactEditKey(phone = number)) },
+                        )
+                    }
+                    entry<ContactsKey> { ContactsScreen(navigator = contactsNavigator) }
+                    entry<ContactDetailsKey> { key ->
+                        ContactDetailsScreen(contactId = key.contactId, navigator = contactsNavigator)
+                    }
+                    entry<ContactEditKey> { key ->
+                        ContactEditScreen(
+                            key = key,
+                            navigator = contactsNavigator,
+                            onSaved = { id ->
+                                backStack.removeLastOrNull()
+                                if (key.contactId == null) backStack.add(ContactDetailsKey(id))
+                            },
+                        )
+                    }
+                    entry<ContactGroupsKey> { ContactGroupsScreen(navigator = contactsNavigator) }
+                    entry<ContactGroupKey> { key -> ContactGroupScreen(key.groupId, key.title, contactsNavigator) }
+                    entry<ContactTrashKey> { ContactTrashScreen(navigator = contactsNavigator) }
+                    entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
                     entry<RecordingsKey> { RecordingsScreen() }
                     entry<SettingsKey> { SettingsScreen() }
                 },

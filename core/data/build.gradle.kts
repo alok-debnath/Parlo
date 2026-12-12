@@ -9,4 +9,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
+    // R8 strips ez-vcard's unused HTML and JSON support from release builds.
+    implementation(libs.ez.vcard)
 }
