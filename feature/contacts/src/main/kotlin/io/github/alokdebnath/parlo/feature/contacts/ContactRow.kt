@@ -49,6 +49,8 @@ internal fun ContactRow(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    /** False where the same contact shows twice on screen (Frequently contacted), to keep one flying picture. */
+    sharedAvatar: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -89,7 +91,11 @@ internal fun ContactRow(
                     photoUri = contact.photoUri,
                     size = 40.dp,
                     // Grows into the details' large picture when the contact opens.
-                    modifier = Modifier.sharedTextAcrossScreens(SharedKeys.avatar("contact-${contact.id}")),
+                    modifier = if (sharedAvatar) {
+                        Modifier.sharedTextAcrossScreens(SharedKeys.avatar("contact-${contact.id}"))
+                    } else {
+                        Modifier
+                    },
                 )
             }
         }

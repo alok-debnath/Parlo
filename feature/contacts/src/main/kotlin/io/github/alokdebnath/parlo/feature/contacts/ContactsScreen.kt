@@ -349,6 +349,42 @@ private fun ContactsList(
                 )
             }
         }
+        if (state.frequent.isNotEmpty()) {
+            itemKeys += "frequent-header"
+            stickySection(key = "frequent-header") { stringResource(R.string.feature_contacts_frequent) }
+            state.frequent.forEachIndexed { index, contact ->
+                val last = state.frequent.size - 1
+                keyedItem(
+                    itemKeys,
+                    "frequent-${contact.id}",
+                    contentType = if (index ==
+                        last
+                    ) {
+                        CARD_END
+                    } else {
+                        "contact"
+                    },
+                ) {
+                    Column(Modifier.animateItem().groupedItem(roundTop = index == 0, roundBottom = index == last)) {
+                        ContactRow(
+                            contact = contact,
+                            displayName = name(contact),
+                            selecting = selecting,
+                            selected = contact.id in selected,
+                            onClick = { onClick(contact.id) },
+                            onLongClick = { onLongClick(contact.id) },
+                            sharedAvatar = false,
+                        )
+                        if (index < last) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = ContactNameStart, end = ParloSpacing.rowInset),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
         if (state.sections.isEmpty() && !state.loading) {
             val noContacts = state.total == 0
             keyedItem(itemKeys, "empty") {

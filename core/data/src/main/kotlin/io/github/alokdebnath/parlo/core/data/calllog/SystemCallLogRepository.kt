@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -76,18 +77,29 @@ internal class SystemCallLogRepository @Inject constructor(@ApplicationContext p
         }
     }
 
-    private fun observe(selection: String?, args: Array<String>?): Flow<List<CallLogEntry>> = callbackFlow {
+    /**
+     * Re-reads the log on every change. The observer only signals; the query itself runs on the
+     * IO dispatcher, and a burst of changes collapses into one read.
+     */
+    private fun observe(selection: String?, args: Array<String>?): Flow<List<CallLogEntry>> {
         val accounts = AccountCache(context)
-        fun load() {
-            trySend(if (can(Manifest.permission.READ_CALL_LOG)) query(selection, args, accounts) else emptyList())
-        }
+        return changes()
+            .conflate()
+            .map { if (can(Manifest.permission.READ_CALL_LOG)) query(selection, args, accounts) else emptyList() }
+            .flowOn(Dispatchers.IO)
+    }
+
+    /** Emits once at start and again whenever the call log changes. */
+    private fun changes(): Flow<Unit> = callbackFlow {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) = load()
+            override fun onChange(selfChange: Boolean) {
+                trySend(Unit)
+            }
         }
         runCatching { resolver.registerContentObserver(Calls.CONTENT_URI, true, observer) }
-        load()
+        trySend(Unit)
         awaitClose { resolver.unregisterContentObserver(observer) }
-    }.conflate().flowOn(Dispatchers.IO)
+    }
 
     private fun query(selection: String?, args: Array<String>?, accounts: AccountCache): List<CallLogEntry> =
         runCatching {

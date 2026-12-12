@@ -437,7 +437,14 @@ private class ClipPlayer(private val context: Context, private val location: Str
             return PlayResult.FocusBusy
         }
         completed = false
-        return if (runCatching { ready.start() }.isSuccess) PlayResult.Started else PlayResult.Failed
+        val started = runCatching { ready.start() }.isSuccess
+        if (started) {
+            // One clip at a time: starting this one pauses whichever was playing; its screen
+            // notices on its next tick and shows it paused.
+            nowPlaying?.takeIf { it !== this }?.pause()
+            nowPlaying = this
+        }
+        return if (started) PlayResult.Started else PlayResult.Failed
     }
 
     fun pause() {
@@ -451,6 +458,7 @@ private class ClipPlayer(private val context: Context, private val location: Str
     }
 
     fun release() {
+        if (nowPlaying === this) nowPlaying = null
         released = true
         runCatching { player?.release() }
         player = null
@@ -489,6 +497,9 @@ private class ClipPlayer(private val context: Context, private val location: Str
     }
 
     private companion object {
+        /** The clip playing now, across every player on screen; touched on the main thread only. */
+        var nowPlaying: ClipPlayer? = null
+
         val ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)

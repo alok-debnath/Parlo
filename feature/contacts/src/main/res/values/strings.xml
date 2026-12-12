@@ -158,4 +158,5 @@
     <string name="feature_contacts_merge_all_explain">Contacts in each set are joined into one.</string>
     <string name="feature_contacts_same_name">Same name</string>
     <string name="feature_contacts_same_number">Same phone number</string>
+    <string name="feature_contacts_frequent">Frequently contacted</string>
 </resources>

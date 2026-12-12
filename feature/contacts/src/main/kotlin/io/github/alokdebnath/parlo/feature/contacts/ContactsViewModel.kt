@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactTrashRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
@@ -24,6 +25,7 @@ import java.text.Normalizer
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +48,8 @@ data class ContactsUiState(
     val hasPermission: Boolean = true,
     val profile: ContactSummary? = null,
     val favourites: List<ContactSummary> = emptyList(),
+    /** One UI's "Frequently contacted": who you've called or been called by most lately. */
+    val frequent: List<ContactSummary> = emptyList(),
     val sections: List<ContactSection> = emptyList(),
     val total: Int = 0,
     val query: String = "",
@@ -66,8 +70,12 @@ class ContactsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val callPlacer: CallPlacer,
     @ApplicationScope private val appScope: CoroutineScope,
+    callLog: CallLogRepository,
 ) : ViewModel() {
     private val permission = MutableStateFlow(hasPermission())
+
+    /** Call history feeds Frequently contacted; re-checked on resume, as granting it fires no change. */
+    private val callLogPermission = MutableStateFlow(hasCallLogPermission())
     private val query = MutableStateFlow("")
     private val searching = MutableStateFlow(false)
     private val selected = MutableStateFlow<Set<Long>>(emptySet())
@@ -120,6 +128,7 @@ class ContactsViewModel @Inject constructor(
         ListModel(
             profile = data.profile,
             favourites = if (query.isBlank()) shown.filter { it.starred } else emptyList(),
+
             sections = visible.sortedWith(compareBy(collator) { name(it) })
                 .groupBy { indexLetter(name(it)) }
                 .map { (letter, list) -> ContactSection(letter, list) },
@@ -142,17 +151,42 @@ class ContactsViewModel @Inject constructor(
         val loaded: Boolean = false,
     )
 
+    /**
+     * Who you've called or been called by most in the last month. Its own flow, so a new call
+     * doesn't re-sort the whole contact list; read only with contacts permission.
+     */
+    private val frequent: Flow<List<ContactSummary>> = combine(permission, callLogPermission) { contacts, calls ->
+        contacts && calls
+    }.distinctUntilChanged().flatMapLatest { granted ->
+        if (!granted) {
+            flowOf(emptyList())
+        } else {
+            combine(data, hiddenContacts, callLog.observeCalls()) { data, hidden, calls ->
+                val shown = if (hidden.isEmpty()) data.contacts else data.contacts.filterNot { it.id in hidden }
+                val byId = shown.associateBy { it.id }
+                frequentContacts(
+                    calls = calls,
+                    phones = data.phones,
+                    nowMillis = System.currentTimeMillis(),
+                    exclude = shown.filter { it.starred }.mapTo(HashSet()) { it.id },
+                ).mapNotNull(byId::get)
+            }
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
     val uiState: StateFlow<ContactsUiState> = combine(
         listModel,
         searching,
         selected,
         permission,
-    ) { list, searching, selected, granted ->
+        frequent,
+    ) { list, searching, selected, granted, frequent ->
         ContactsUiState(
             loading = !list.loaded,
             hasPermission = granted,
             profile = list.profile,
             favourites = list.favourites,
+            frequent = if (list.query.isBlank()) frequent else emptyList(),
             sections = list.sections,
             numbers = list.numbers,
             total = list.total,
@@ -165,7 +199,12 @@ class ContactsViewModel @Inject constructor(
 
     fun refreshPermission() {
         permission.value = hasPermission()
+        callLogPermission.value = hasCallLogPermission()
     }
+
+    private fun hasCallLogPermission() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) ==
+            PackageManager.PERMISSION_GRANTED
 
     fun setQuery(value: String) = query.update { value }
 

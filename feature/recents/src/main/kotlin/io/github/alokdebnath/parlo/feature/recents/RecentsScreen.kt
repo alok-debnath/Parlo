@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
@@ -92,6 +93,8 @@ fun RecentsScreen(
     modifier: Modifier = Modifier,
     /** Opens all call recordings; null in builds without recording. */
     onOpenRecordings: (() -> Unit)? = null,
+    /** Opens the keypad, offered when there are no calls yet. */
+    onOpenKeypad: () -> Unit = {},
     viewModel: RecentsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -148,6 +151,7 @@ fun RecentsScreen(
                     state = state,
                     viewModel = viewModel,
                     onOpenDetails = onOpenDetails,
+                    onOpenKeypad = onOpenKeypad,
                     menu = {
                         RecentsMenu(
                             onRecordings = onOpenRecordings,
@@ -220,6 +224,7 @@ private fun RecentsList(
     state: RecentsUiState,
     viewModel: RecentsViewModel,
     onOpenDetails: (String) -> Unit,
+    onOpenKeypad: () -> Unit,
     menu: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -295,6 +300,17 @@ private fun RecentsList(
                     },
                     message = if (state.isEmpty) stringResource(R.string.feature_recents_empty_message) else null,
                     modifier = Modifier.animateItem().padding(top = 32.dp),
+                    action = if (state.isEmpty) {
+                        {
+                            ParloButton(
+                                text = stringResource(R.string.feature_recents_open_keypad),
+                                onClick = onOpenKeypad,
+                                style = ButtonStyle.Tonal,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }

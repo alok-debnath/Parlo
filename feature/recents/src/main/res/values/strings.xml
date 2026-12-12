@@ -104,4 +104,5 @@
         <item quantity="one">%d call deleted</item>
         <item quantity="other">%d calls deleted</item>
     </plurals>
+    <string name="feature_recents_open_keypad">Open keypad</string>
 </resources>

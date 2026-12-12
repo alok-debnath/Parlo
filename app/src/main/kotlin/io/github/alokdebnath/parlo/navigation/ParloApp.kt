@@ -203,6 +203,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                                             Unit
                                         },
                                         onOpenSettings = openSettings,
+                                        onOpenKeypad = { backStack.showTopLevel(DialerKey()) },
                                         onOpenRecordings = if (FlavorFeatures.RECORDING) {
                                             { backStack.add(RecordingsKey) }
                                         } else {
