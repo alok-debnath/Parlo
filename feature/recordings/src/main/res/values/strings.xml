@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_recordings_empty_title">No recordings yet</string>
+    <string name="feature_recordings_empty_message">Recorded calls will show up here.</string>
+</resources>

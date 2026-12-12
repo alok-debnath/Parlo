@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_recents_empty_title">No recent calls</string>
+    <string name="feature_recents_empty_message">Your call history will show up here.</string>
+</resources>

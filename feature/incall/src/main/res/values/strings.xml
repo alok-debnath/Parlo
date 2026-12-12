@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_incall_answer">Answer</string>
+    <string name="feature_incall_decline">Decline</string>
+    <string name="feature_incall_hang_up">Hang up</string>
+    <string name="feature_incall_unknown_number">Unknown number</string>
+    <string name="feature_incall_state_ringing">Incoming call</string>
+    <string name="feature_incall_state_dialing">Calling…</string>
+    <string name="feature_incall_state_connecting">Connecting…</string>
+    <string name="feature_incall_state_active">On call</string>
+    <string name="feature_incall_state_holding">On hold</string>
+    <string name="feature_incall_state_ended">Call ended</string>
+</resources>

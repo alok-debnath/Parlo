@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_dialer_call">Call</string>
+    <string name="feature_dialer_delete">Delete</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_settings_default_app">Default phone app</string>
+    <string name="feature_settings_default_app_held">Parlo is your default phone app.</string>
+    <string name="feature_settings_default_app_not_held">Parlo needs to be the default phone app to handle calls.</string>
+    <string name="feature_settings_default_app_action">Set as default</string>
+    <string name="feature_settings_recording">Call recording</string>
+    <string name="feature_settings_recording_not_set_up">Not set up yet.</string>
+</resources>

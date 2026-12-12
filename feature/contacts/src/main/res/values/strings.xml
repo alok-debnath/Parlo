@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_contacts_empty_title">No contacts yet</string>
+    <string name="feature_contacts_empty_message">Your contacts will show up here.</string>
+</resources>
