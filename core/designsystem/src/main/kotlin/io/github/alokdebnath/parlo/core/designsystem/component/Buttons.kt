@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -23,12 +25,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.alokdebnath.parlo.core.designsystem.R
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 
 /**
@@ -47,7 +52,7 @@ fun ParloIconButton(
     iconSize: Int = 24,
 ) {
     val color by animateColorAsState(
-        tint.takeOrElse { LocalContentColor.current }.let { if (enabled) it else it.copy(alpha = 0.38f) },
+        tint.takeOrElse { LocalContentColor.current }.let { if (enabled) it else it.copy(alpha = ParloAlpha.disabled) },
         ParloMotion.standard(),
         label = "icon tint",
     )
@@ -64,7 +69,7 @@ fun ParloIconButton(
                     Modifier
                 },
             )
-            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.86f, highlight = true)
+            .pressable(onClick = onClick, enabled = enabled, pressedScale = PressScale.Icon, highlight = true)
             .then(
                 if (contentDescription !=
                     null
@@ -78,6 +83,17 @@ fun ParloIconButton(
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(iconSize.dp))
     }
+}
+
+/** The top-bar back arrow, mirrored for right-to-left layouts, with its TalkBack label. */
+@Composable
+fun ParloBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    ParloIconButton(
+        icon = Icons.AutoMirrored.Filled.ArrowBack,
+        contentDescription = stringResource(R.string.core_designsystem_back),
+        onClick = onBack,
+        modifier = modifier,
+    )
 }
 
 /** How prominent a [ParloButton] is. */
@@ -105,7 +121,7 @@ fun ParloButton(
         ButtonStyle.Text -> Color.Transparent to colors.primary
     }
     val fg by animateColorAsState(
-        contentColor.takeOrElse { foreground }.let { if (enabled) it else it.copy(alpha = 0.38f) },
+        contentColor.takeOrElse { foreground }.let { if (enabled) it else it.copy(alpha = ParloAlpha.disabled) },
         ParloMotion.standard(),
         label = "button text",
     )
@@ -122,7 +138,7 @@ fun ParloButton(
             .pressable(
                 onClick = onClick,
                 enabled = enabled,
-                pressedScale = 0.95f,
+                pressedScale = PressScale.Button,
                 highlight = style == ButtonStyle.Text,
             )
             .padding(contentPadding),

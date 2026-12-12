@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="feature_settings_not_available">Not available on this phone</string>
     <string name="feature_settings_title">Settings</string>
-    <string name="feature_settings_back">Back</string>
 
     <!-- Default app -->
     <string name="feature_settings_default_app">Default phone app</string>
@@ -72,10 +70,6 @@
     <string name="feature_settings_volume_up_answers">Press Volume up to answer calls</string>
     <string name="feature_settings_auto_answer">Answer automatically</string>
     <string name="feature_settings_auto_answer_summary">When a headset or Bluetooth device is connected</string>
-    <plurals name="feature_settings_auto_answer_delay">
-        <item quantity="one">After %d second</item>
-        <item quantity="other">After %d seconds</item>
-    </plurals>
     <string name="feature_settings_auto_answer_delay_title">Delay before answering</string>
     <plurals name="feature_settings_seconds">
         <item quantity="one">%d second</item>
@@ -92,7 +86,6 @@
     <string name="feature_settings_message_hint">Message</string>
     <string name="feature_settings_delete">Delete</string>
     <string name="feature_settings_save">Save</string>
-    <string name="feature_settings_cancel">Cancel</string>
 
     <!-- Contacts -->
     <string name="feature_settings_sort_by">Sort by</string>
@@ -108,9 +101,7 @@
     <!-- Appearance -->
     <string name="feature_settings_theme">Colours</string>
     <string name="feature_settings_theme_classic">Parlo</string>
-    <string name="feature_settings_theme_classic_summary">Black and white with a red accent</string>
     <string name="feature_settings_theme_adaptive">Wallpaper colours</string>
-    <string name="feature_settings_theme_adaptive_summary">Android 12 and newer</string>
     <string name="feature_settings_dark_mode">Dark mode</string>
     <string name="feature_settings_dark_system">Follow system</string>
     <string name="feature_settings_dark_light">Light</string>

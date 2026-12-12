@@ -1,7 +1,5 @@
 package io.github.alokdebnath.parlo.feature.search
 
-import android.text.format.DateFormat
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -30,13 +28,11 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,19 +49,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -74,20 +64,29 @@ import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
-import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
+import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
+import io.github.alokdebnath.parlo.core.designsystem.component.displayName
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.highlightRanges
+import io.github.alokdebnath.parlo.core.designsystem.component.label
+import io.github.alokdebnath.parlo.core.designsystem.format.rememberDayLabel
+import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedContainerAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
-import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.NumberPresentation
 import io.github.alokdebnath.parlo.core.model.isMissedKind
-import java.util.Date
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 @Composable
 fun SearchScreen(
@@ -115,13 +114,7 @@ fun SearchScreen(
         title = stringResource(R.string.feature_search_title),
         modifier = modifier,
         state = listState,
-        navigationIcon = {
-            ParloIconButton(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.feature_search_back),
-                onClick = onBack,
-            )
-        },
+        navigationIcon = { ParloBackButton(onBack) },
     ) {
         stickyHeader(key = "field", contentType = "field") {
             SearchField(field)
@@ -206,12 +199,7 @@ private fun LazyListScope.resultCard(key: String, header: Int, rows: List<Pair<S
         item(key = rowKey, contentType = if (index == rows.size - 1) CARD_END else key) {
             Column(Modifier.animateItem().groupedItem(index, rows.size)) {
                 row()
-                if (index < rows.size - 1) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = ParloSpacing.rowInset),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
-                }
+                if (index < rows.size - 1) RowDivider()
             }
         }
     }
@@ -314,7 +302,7 @@ private fun ContactResultRow(hit: ContactHit, onOpenContact: (Long) -> Unit, onC
     val contact = hit.contact
     val primary = MaterialTheme.colorScheme.primary
     val name = remember(contact.name, hit.highlights, primary) {
-        highlighted(contact.name, hit.highlights, primary)
+        highlightRanges(contact.name, hit.highlights, primary)
     }
     Row(
         Modifier
@@ -328,7 +316,7 @@ private fun ContactResultRow(hit: ContactHit, onOpenContact: (Long) -> Unit, onC
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = name,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
+                style = ParloThemeExtras.typography.listTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -344,7 +332,7 @@ private fun ContactResultRow(hit: ContactHit, onOpenContact: (Long) -> Unit, onC
 
 @Composable
 private fun UnsavedCallRow(call: CallLogEntry, onCall: (String) -> Unit) {
-    val title = call.cachedName ?: call.number.ifEmpty { stringResource(R.string.feature_search_private_number) }
+    val title = call.displayName()
     val canCall = call.number.isNotEmpty() && call.presentation == NumberPresentation.Allowed
     Row(
         Modifier
@@ -358,7 +346,7 @@ private fun UnsavedCallRow(call: CallLogEntry, onCall: (String) -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
+                style = ParloThemeExtras.typography.listTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -378,7 +366,7 @@ private fun CallButton(label: String, number: String, onCall: (String) -> Unit) 
             .size(TOUCH_TARGET)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .pressable(onClick = { onCall(number) }, pressedScale = 0.9f),
+            .pressable(onClick = { onCall(number) }, pressedScale = PressScale.Icon),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -394,7 +382,7 @@ private fun CallButton(label: String, number: String, onCall: (String) -> Unit) 
 private fun CaptionLine(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp),
+        style = ParloThemeExtras.typography.listCaption,
         color = color,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -404,19 +392,11 @@ private fun CaptionLine(text: String, color: Color = MaterialTheme.colorScheme.o
 /** "Outgoing · Today, 14:05", in the error colour for calls that were missed. */
 @Composable
 private fun CallLine(call: CallLogEntry) {
-    val context = LocalContext.current
-    val day = remember(call.dateMillis) {
-        DateUtils.getRelativeTimeSpanString(
-            call.dateMillis,
-            System.currentTimeMillis(),
-            DateUtils.DAY_IN_MILLIS,
-            DateUtils.FORMAT_ABBREV_RELATIVE,
-        ).toString()
-    }
-    val time = remember(call.dateMillis) { DateFormat.getTimeFormat(context).format(Date(call.dateMillis)) }
+    val day = rememberDayLabel(call.dateMillis.toLocalDate())
+    val time = rememberTimeOfDay(call.dateMillis)
     val whenText = stringResource(R.string.feature_search_call_when, day, time)
     CaptionLine(
-        text = stringResource(R.string.feature_search_call_line, stringResource(call.type.labelRes()), whenText),
+        text = stringResource(R.string.feature_search_call_line, call.type.label(), whenText),
         color = if (call.type.isMissedKind) {
             MaterialTheme.colorScheme.error
         } else {
@@ -425,31 +405,8 @@ private fun CallLine(call: CallLogEntry) {
     )
 }
 
-private fun CallType.labelRes(): Int = when (this) {
-    CallType.Incoming -> R.string.feature_search_type_incoming
-    CallType.Outgoing -> R.string.feature_search_type_outgoing
-    CallType.Missed -> R.string.feature_search_type_missed
-    CallType.Rejected -> R.string.feature_search_type_rejected
-    CallType.Blocked -> R.string.feature_search_type_blocked
-    CallType.Voicemail -> R.string.feature_search_type_voicemail
-    CallType.AnsweredElsewhere -> R.string.feature_search_type_elsewhere
-}
-
-private fun highlighted(name: String, ranges: List<IntRange>, accent: Color): AnnotatedString = buildAnnotatedString {
-    var at = 0
-    for (range in ranges.sortedBy { it.first }) {
-        val start = maxOf(range.first, at)
-        val end = minOf(range.last + 1, name.length)
-        if (start >= end) continue
-        append(name.substring(at, start))
-        withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) {
-            append(name.substring(start, end))
-        }
-        at = end
-    }
-    append(name.substring(at))
-}
-
 private val FIELD_HEIGHT = 52.dp
 private val TOUCH_TARGET = 48.dp
 private const val STATE_HEIGHT_FRACTION = 0.6f
+
+private fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()

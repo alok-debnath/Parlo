@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 
 /**
@@ -135,7 +136,7 @@ private fun SearchPill(
         Box(
             Modifier
                 .size(36.dp)
-                .pressable(onClick = onClose, pressedScale = 0.88f)
+                .pressable(onClick = onClose, pressedScale = PressScale.Icon)
                 .semantics { contentDescription = closeLabel },
             contentAlignment = Alignment.Center,
         ) {

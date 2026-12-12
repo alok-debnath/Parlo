@@ -17,6 +17,7 @@ import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.Recording
 import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.model.isLive
+import io.github.alokdebnath.parlo.core.model.samePhoneNumber
 import io.github.alokdebnath.parlo.core.recording.ActiveRecording
 import io.github.alokdebnath.parlo.core.recording.CallRecording
 import io.github.alokdebnath.parlo.core.telecom.CallController
@@ -220,15 +221,3 @@ class CallRecorder @Inject constructor(
         const val HEARTBEAT_MILLIS = 30_000L
     }
 }
-
-/** Compares numbers by their last digits, so "+91 98765 43210" matches "098765 43210". */
-internal fun samePhoneNumber(a: String, b: String): Boolean {
-    val x = a.filter(Char::isDigit)
-    val y = b.filter(Char::isDigit)
-    if (x.isEmpty() || y.isEmpty()) return false
-    val n = minOf(x.length, y.length, MATCH_DIGITS)
-    return n >= MIN_MATCH_DIGITS && x.takeLast(n) == y.takeLast(n)
-}
-
-private const val MATCH_DIGITS = 10
-private const val MIN_MATCH_DIGITS = 6

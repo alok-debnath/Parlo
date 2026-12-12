@@ -32,7 +32,7 @@ internal val RedTextDark = Color(0xFFEB8A84)
 private val Blue = Color(0xFF4A5E96)
 private val BlueDark = Color(0xFFAEBBE6)
 
-internal val ParloLight: ColorScheme = lightColorScheme(
+val ParloLight: ColorScheme = lightColorScheme(
     primary = Blue,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFE3E6F2),
@@ -68,7 +68,7 @@ internal val ParloLight: ColorScheme = lightColorScheme(
     scrim = Color.Black,
 )
 
-internal val ParloDark: ColorScheme = darkColorScheme(
+val ParloDark: ColorScheme = darkColorScheme(
     primary = BlueDark,
     onPrimary = Color(0xFF1A2442),
     primaryContainer = Color(0xFF2E3448),

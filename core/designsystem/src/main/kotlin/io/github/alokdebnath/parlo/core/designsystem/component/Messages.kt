@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import kotlinx.coroutines.delay
 
@@ -163,7 +164,7 @@ fun MessageHost(state: MessageHostState, modifier: Modifier = Modifier) {
                                 .pressable(onClick = {
                                     state.dismiss(current.id)
                                     current.onAction?.invoke()
-                                }, pressedScale = 0.92f)
+                                }, pressedScale = PressScale.Tile)
                                 .padding(horizontal = 14.dp, vertical = 13.dp),
                         )
                     }

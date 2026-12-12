@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_recorder_record_calls">Record calls</string>
-    <string name="feature_recorder_back">Back</string>
     <string name="feature_recorder_record_auto">Record automatically</string>
     <string name="feature_recorder_record_auto_off">Off</string>
     <string name="feature_recorder_record_auto_all">All calls</string>

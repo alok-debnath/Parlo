@@ -58,17 +58,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CheckRow
-import io.github.alokdebnath.parlo.core.designsystem.component.GroupDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
+import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.StructuredName
@@ -174,7 +175,7 @@ fun ContactEditScreen(
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .pressable(onClick = {
                                 photoPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
-                            }, pressedScale = 0.94f),
+                            }, pressedScale = PressScale.Button),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (state.photoPreview != null) {
@@ -418,7 +419,7 @@ private fun MoreFields(state: ContactEditUiState, viewModel: ContactEditViewMode
                             }
                         },
                     )
-                    if (index < state.groups.size - 1) GroupDivider()
+                    if (index < state.groups.size - 1) RowDivider()
                 }
             }
         }

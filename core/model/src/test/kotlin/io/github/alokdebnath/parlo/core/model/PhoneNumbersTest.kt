@@ -19,9 +19,9 @@ class PhoneNumbersTest {
     @Test
     fun `a recording belongs to the call it started in`() {
         val call = entry(dateMillis = 1_000_000, durationSeconds = 60)
-        assertTrue(recording(startMillis = 1_010_000).belongsTo(call))
-        assertFalse(recording(startMillis = 1_000_000 + 60_000 + 130_000).belongsTo(call))
-        assertFalse(recording(startMillis = 1_010_000, number = "999999999").belongsTo(call))
+        assertTrue(assignedTo(call, recording(startMillis = 1_010_000)))
+        assertFalse(assignedTo(call, recording(startMillis = 1_000_000 + 60_000 + 130_000)))
+        assertFalse(assignedTo(call, recording(startMillis = 1_010_000, number = "999999999")))
     }
 
     @Test
@@ -34,6 +34,9 @@ class PhoneNumbersTest {
         assertTrue(assigned[1] == listOf(early))
         assertTrue(assigned[2] == listOf(late))
     }
+
+    private fun assignedTo(call: CallLogEntry, recording: Recording) =
+        assignRecordings(listOf(call), listOf(recording))[call.id] == listOf(recording)
 
     private fun entry(dateMillis: Long, durationSeconds: Long, id: Long = 1) = CallLogEntry(
         id = id,

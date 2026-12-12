@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.SimCard
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,12 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
+import io.github.alokdebnath.parlo.core.designsystem.component.CheckRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
@@ -50,7 +47,6 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloSheet
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
-import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallAudio
 import io.github.alokdebnath.parlo.core.model.CallCapability
@@ -98,7 +94,7 @@ private fun SheetBottomInset() {
 }
 
 @Composable
-internal fun AudioRoute.iconAndLabel(): Pair<ImageVector, String> = when (this) {
+private fun AudioRoute.iconAndLabel(): Pair<ImageVector, String> = when (this) {
     AudioRoute.Earpiece -> Icons.Filled.PhoneAndroid to stringResource(R.string.feature_incall_route_earpiece)
 
     AudioRoute.Speaker -> Icons.AutoMirrored.Filled.VolumeUp to stringResource(R.string.feature_incall_route_speaker)
@@ -157,7 +153,6 @@ internal fun AccountSheet(
     onDismiss: () -> Unit,
 ) {
     var remember by remember { mutableStateOf(false) }
-    val haptics = rememberHaptics()
     // Dismissing without choosing hangs up; choosing a SIM must not, so it only hides the sheet.
     CallSheet(onDismiss, onHidden = {}) { close ->
         SectionHeader(stringResource(R.string.feature_incall_choose_sim))
@@ -175,28 +170,12 @@ internal fun AccountSheet(
                 },
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .toggleable(
-                    value = remember,
-                    interactionSource = null,
-                    indication = null,
-                    role = Role.Checkbox,
-                    onValueChange = {
-                        haptics.toggle(it)
-                        remember = it
-                    },
-                )
-                .padding(horizontal = 16.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Checkbox(checked = remember, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics {})
-            Text(stringResource(R.string.feature_incall_remember_sim))
-        }
+        CheckRow(
+            title = stringResource(R.string.feature_incall_remember_sim),
+            checked = remember,
+            onCheckedChange = { remember = it },
+            modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp),
+        )
     }
 }
 

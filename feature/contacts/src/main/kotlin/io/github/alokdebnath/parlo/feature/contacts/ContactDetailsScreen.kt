@@ -24,14 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -65,15 +63,18 @@ import io.github.alokdebnath.parlo.core.designsystem.component.HeroHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
+import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
@@ -119,11 +120,7 @@ fun ContactDetailsScreen(
         title = contact?.displayName.orEmpty(),
         hero = true,
         navigationIcon = {
-            ParloIconButton(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                stringResource(R.string.feature_contacts_back),
-                onClick = navigator::back,
-            )
+            ParloBackButton(navigator::back)
         },
         actions = {
             if (contact == null) return@LargeHeaderList
@@ -192,7 +189,6 @@ fun ContactDetailsScreen(
         onDismiss = { confirmBlock = false },
         confirmLabel = stringResource(R.string.feature_contacts_block),
         onConfirm = { viewModel.setBlocked(true) },
-        dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = shownContact?.let { stringResource(R.string.feature_contacts_block_title, it.displayName) },
         text = stringResource(R.string.feature_contacts_block_explain),
         destructive = true,
@@ -214,7 +210,6 @@ fun ContactDetailsScreen(
                 onFailed = { messenger.show(deleteFailed) },
             )
         },
-        dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = resources.getQuantityString(R.plurals.feature_contacts_delete_confirm, 1, 1),
         text = stringResource(R.string.feature_contacts_delete_explain),
         destructive = true,
@@ -260,10 +255,7 @@ private fun LazyListScope.detailSections(contact: ContactDetails, groups: List<S
                 Column(Modifier.groupedItem(index, rows.size).animateItem()) {
                     row()
                     if (index < rows.size - 1) {
-                        HorizontalDivider(
-                            Modifier.padding(horizontal = ParloSpacing.rowInset),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        )
+                        RowDivider()
                     }
                 }
             }
@@ -327,11 +319,14 @@ private fun LazyListScope.detailSections(contact: ContactDetails, groups: List<S
             R.string.feature_contacts_organization,
             listOf {
                 val org = contact.organization
+                val details = listOf(org.title, org.department).filter { it.isNotBlank() && it != org.company }
                 DetailRow(
                     org.company.ifBlank { org.title },
-                    listOf(org.title, org.department).filter {
-                        it.isNotBlank() && it != org.company
-                    }.joinToString(" · ").ifBlank { null },
+                    when (details.size) {
+                        0 -> null
+                        1 -> details[0]
+                        else -> stringResource(R.string.feature_contacts_org_details, details[0], details[1])
+                    },
                 )
             },
         )
@@ -403,7 +398,7 @@ private fun DetailRow(
                 if (onClick !=
                     null
                 ) {
-                    Modifier.pressable(onClick = onClick, pressedScale = 0.985f, highlight = true)
+                    Modifier.pressable(onClick = onClick, pressedScale = PressScale.Row, highlight = true)
                 } else {
                     Modifier
                 },
@@ -469,7 +464,7 @@ private fun StarButton(starred: Boolean, onToggle: () -> Unit) {
                     onToggle()
                 },
                 haptic = false,
-                pressedScale = 0.86f,
+                pressedScale = PressScale.Icon,
                 highlight = true,
                 role = null,
             )

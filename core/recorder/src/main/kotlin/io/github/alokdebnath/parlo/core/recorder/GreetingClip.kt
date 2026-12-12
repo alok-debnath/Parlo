@@ -1,0 +1,85 @@
+package io.github.alokdebnath.parlo.core.recorder
+
+import android.content.Context
+import android.media.MediaPlayer
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
+/**
+ * The user's recorded greeting: where it lives, how long it is, and recording and playing it.
+ * All disk and decoder work runs on [Dispatchers.IO].
+ */
+@Singleton
+class GreetingClip @Inject constructor(@ApplicationContext context: Context) {
+    private val directory = File(context.filesDir, "greeting")
+
+    /** The WAV the call assistant plays into calls. */
+    val file = File(directory, "greeting.wav")
+
+    /** The clip's length in milliseconds, or null when there is no recording. */
+    suspend fun lengthMillis(): Long? = withContext(Dispatchers.IO) {
+        if (!file.isFile) return@withContext null
+        // 16-bit mono at the recorder's sample rate, after the WAV header.
+        (file.length() - WavFile.HEADER_BYTES).coerceAtLeast(0) * 1000L / (GreetingRecorder.SAMPLE_RATE * 2)
+    }
+
+    /**
+     * Records a new greeting from the microphone until [stopRequested] returns true, replacing the
+     * old one only once it is complete. Returns the length in milliseconds, or 0 when nothing was
+     * kept. Needs the RECORD_AUDIO permission.
+     */
+    suspend fun record(stopRequested: () -> Boolean, onElapsed: (Long) -> Unit): Long = withContext(Dispatchers.IO) {
+        val tmp = File(directory, "recording.tmp").apply { parentFile?.mkdirs() }
+        try {
+            val millis = GreetingRecorder.record(tmp, stopRequested, onElapsed)
+            if (millis > 0 && tmp.renameTo(file)) millis else 0L
+        } finally {
+            // Also on cancellation: never leave a half-written file behind.
+            withContext(NonCancellable) { tmp.delete() }
+        }
+    }
+
+    suspend fun delete() {
+        withContext(Dispatchers.IO) { file.delete() }
+    }
+
+    /**
+     * Starts playing the greeting. [onEnded] is called on the main thread when it finishes
+     * (`failed` false) or errors (`failed` true). Returns null when it can't be played.
+     */
+    suspend fun play(onEnded: (failed: Boolean) -> Unit): Playback? {
+        // Created here so its callbacks arrive on the caller's thread.
+        val player = MediaPlayer()
+        return try {
+            withContext(Dispatchers.IO) {
+                player.setDataSource(file.path)
+                player.prepare()
+            }
+            player.setOnCompletionListener { onEnded(false) }
+            player.setOnErrorListener { _, _, _ ->
+                onEnded(true)
+                true
+            }
+            player.start()
+            Playback(player)
+        } catch (e: CancellationException) {
+            player.release()
+            throw e
+        } catch (_: Exception) {
+            // Any failure (a missing file, a bad source, a denied read) frees the player.
+            player.release()
+            null
+        }
+    }
+
+    /** A greeting that is playing. */
+    class Playback internal constructor(private val player: MediaPlayer) {
+        fun release() = player.release()
+    }
+}

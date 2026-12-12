@@ -1,13 +1,7 @@
 package io.github.alokdebnath.parlo.feature.recorder
 
 import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.media.MediaPlayer
-import android.net.Uri
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,29 +35,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
-import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SliderRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
+import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
@@ -73,257 +60,10 @@ import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.GreetingChoice
 import io.github.alokdebnath.parlo.core.model.UplinkRoute
 import io.github.alokdebnath.parlo.core.recorder.GreetingRecorder
-import io.github.alokdebnath.parlo.core.recorder.RecorderAvailability
-import io.github.alokdebnath.parlo.core.recorder.RecorderManager
-import java.io.File
-import java.util.Locale
-import javax.inject.Inject
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-
-data class GreetingClipState(
-    val exists: Boolean = false,
-    val recording: Boolean = false,
-    val playing: Boolean = false,
-    val elapsedMillis: Long = 0,
-    val lengthMillis: Long = 0,
-)
-
-data class CallAssistantUiState(
-    val settings: CallAssistantSettings = CallAssistantSettings(),
-    val recorderSetUp: Boolean = true,
-    val clip: GreetingClipState = GreetingClipState(),
-    val previewing: Boolean = false,
-    /** A string resource telling the user why something did not work; null when there is nothing to say. */
-    val message: Int? = null,
-)
-
-@HiltViewModel
-class CallAssistantSettingsViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val settings: SettingsRepository,
-    recorder: RecorderManager,
-) : ViewModel() {
-    private val clip = MutableStateFlow(GreetingClipState())
-    private val previewing = MutableStateFlow(false)
-    private val message = MutableStateFlow<Int?>(null)
-    private val greetingFile = File(File(context.filesDir, "greeting"), "greeting.wav")
-
-    private var recordJob: Job? = null
-
-    @Volatile private var stopRequested = false
-    private var player: MediaPlayer? = null
-    private var tts: TextToSpeech? = null
-
-    @Volatile private var ttsReady = false
-    private var previewTimeout: Job? = null
-
-    val uiState: StateFlow<CallAssistantUiState> = combine(
-        settings.callAssistantSettings,
-        recorder.state,
-        clip,
-        previewing,
-        message,
-    ) { current, recorderState, clipState, preview, notice ->
-        CallAssistantUiState(
-            settings = current,
-            recorderSetUp = recorderState.availability != RecorderAvailability.NotPaired,
-            clip = clipState,
-            previewing = preview,
-            message = notice,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallAssistantUiState())
-
-    init {
-        clip.value = GreetingClipState(exists = greetingFile.isFile, lengthMillis = clipLength())
-    }
-
-    fun dismissMessage() {
-        message.value = null
-    }
-
-    fun update(transform: (CallAssistantSettings) -> CallAssistantSettings) {
-        viewModelScope.launch { settings.updateCallAssistantSettings(transform) }
-    }
-
-    fun hasMicPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED
-
-    fun startRecording() {
-        if (recordJob?.isActive == true || !hasMicPermission()) return
-        stopPlayback()
-        stopRequested = false
-        clip.update { it.copy(recording = true, elapsedMillis = 0) }
-        message.value = null
-        recordJob = viewModelScope.launch {
-            val tmp = File(greetingFile.parentFile, "recording.tmp").apply { parentFile?.mkdirs() }
-            try {
-                val millis = GreetingRecorder.record(tmp, { stopRequested }) { elapsed ->
-                    clip.update { it.copy(elapsedMillis = elapsed) }
-                }
-                if (millis > 0 && tmp.renameTo(greetingFile)) {
-                    update { it.copy(greeting = GreetingChoice.RecordedFile, greetingFilePath = greetingFile.path) }
-                } else if (millis <= 0 && !stopRequested) {
-                    message.value = R.string.feature_recorder_assistant_record_failed
-                }
-            } finally {
-                // Also on cancellation: never leave a half-written file or a stuck "recording" state.
-                tmp.delete()
-                clip.value = GreetingClipState(exists = greetingFile.isFile, lengthMillis = clipLength())
-            }
-        }
-    }
-
-    fun stopRecording() {
-        stopRequested = true
-    }
-
-    fun togglePlayback() {
-        if (clip.value.playing) {
-            stopPlayback()
-            return
-        }
-        if (!greetingFile.isFile) return
-        val next = MediaPlayer()
-        try {
-            next.setDataSource(greetingFile.path)
-            next.setOnCompletionListener { stopPlayback() }
-            next.setOnErrorListener { _, _, _ ->
-                stopPlayback()
-                message.value = R.string.feature_recorder_assistant_play_failed
-                true
-            }
-            next.prepare()
-            next.start()
-            player = next
-            clip.update { it.copy(playing = true) }
-        } catch (_: Exception) {
-            next.release()
-            message.value = R.string.feature_recorder_assistant_play_failed
-        }
-    }
-
-    fun deleteRecording() {
-        stopPlayback()
-        greetingFile.delete()
-        update { it.copy(greetingFilePath = "") }
-        clip.value = GreetingClipState()
-    }
-
-    /** Reads the greeting text aloud on the phone's speaker, or stops if it is already doing so. */
-    fun previewSpoken(text: String) {
-        if (previewing.value) {
-            stopPreview()
-            return
-        }
-        val line = text.ifBlank {
-            context.getString(io.github.alokdebnath.parlo.core.recorder.R.string.core_recorder_default_greeting)
-        }
-        previewing.value = true
-        message.value = null
-        previewTimeout?.cancel()
-        previewTimeout = viewModelScope.launch {
-            delay(PREVIEW_TIMEOUT_MILLIS)
-            stopPreview()
-            message.value = R.string.feature_recorder_assistant_preview_failed
-        }
-        val engine = tts
-        if (engine != null && ttsReady) {
-            speak(engine, line)
-        } else {
-            var created: TextToSpeech? = null
-            created = TextToSpeech(context) { status ->
-                val ready = created
-                if (status == TextToSpeech.SUCCESS && ready != null) {
-                    ttsReady = true
-                    speak(ready, line)
-                } else {
-                    previewFailed()
-                }
-            }
-            tts = created
-        }
-    }
-
-    private fun speak(engine: TextToSpeech, text: String) {
-        val language = engine.setLanguage(Locale.getDefault())
-        if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
-            previewFailed()
-            return
-        }
-        engine.setOnUtteranceProgressListener(
-            object : android.speech.tts.UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
-
-                override fun onDone(utteranceId: String?) = endPreview()
-
-                override fun onStop(utteranceId: String?, interrupted: Boolean) = endPreview()
-
-                override fun onError(utteranceId: String?, errorCode: Int) = previewFailed()
-
-                @Deprecated("Replaced by onError(String, Int)")
-                override fun onError(utteranceId: String?) = previewFailed()
-            },
-        )
-        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "parlo-preview") != TextToSpeech.SUCCESS) {
-            previewFailed()
-        }
-    }
-
-    private fun endPreview() {
-        previewTimeout?.cancel()
-        previewing.value = false
-    }
-
-    private fun previewFailed() {
-        endPreview()
-        message.value = R.string.feature_recorder_assistant_preview_failed
-    }
-
-    private fun stopPreview() {
-        tts?.stop()
-        endPreview()
-    }
-
-    /** The screen is no longer in front: silence the preview and playback, and end a recording. */
-    fun onScreenStopped() {
-        stopPlayback()
-        stopPreview()
-        stopRequested = true
-    }
-
-    private fun stopPlayback() {
-        player?.release()
-        player = null
-        clip.update { it.copy(playing = false) }
-    }
-
-    private fun clipLength(): Long {
-        if (!greetingFile.isFile) return 0
-        // 16-bit mono at the recorder's sample rate, after a 44-byte header.
-        return ((greetingFile.length() - 44).coerceAtLeast(0)) * 1000L / (GreetingRecorder.SAMPLE_RATE * 2)
-    }
-
-    private companion object {
-        const val PREVIEW_TIMEOUT_MILLIS = 30_000L
-    }
-
-    override fun onCleared() {
-        stopRequested = true
-        previewTimeout?.cancel()
-        player?.release()
-        tts?.shutdown()
-    }
-}
 
 @Serializable
 data object CallAssistantSettingsKey : NavKey
@@ -339,6 +79,7 @@ fun CallAssistantSettingsScreen(
     val resources = LocalResources.current
     val settings = state.settings
     val context = LocalContext.current
+    val openSettings = rememberIntentLauncher()
     val activity = LocalActivity.current
     var micDenied by rememberSaveable { mutableStateOf(false) }
     var micBlocked by rememberSaveable { mutableStateOf(false) }
@@ -354,11 +95,7 @@ fun CallAssistantSettingsScreen(
     LargeHeaderList(
         title = stringResource(R.string.feature_recorder_assistant),
         navigationIcon = {
-            ParloIconButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.feature_recorder_back),
-                onClick = onBack,
-            )
+            ParloBackButton(onBack)
         },
     ) {
         state.message?.let { notice ->
@@ -462,13 +199,7 @@ fun CallAssistantSettingsScreen(
                             null
                         },
                         onAction = {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null),
-                                )
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
+                            openSettings(context.appDetailsIntent())
                         },
                     )
                 }

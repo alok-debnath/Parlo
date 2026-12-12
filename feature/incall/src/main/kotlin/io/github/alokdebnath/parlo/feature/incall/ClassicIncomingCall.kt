@@ -74,7 +74,6 @@ import io.github.alokdebnath.parlo.core.model.CallCapability
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -169,15 +168,9 @@ internal fun ClassicIncomingCall(call: OngoingCall, state: InCallUiState, viewMo
 
 private val ButtonSize = 72.dp
 private val Travel = 120.dp
-private const val RETRY_MILLIS = 4_000L
 
 /** How far along the travel counts as a decision; a little short of the end feels natural. */
 private const val ARM_FRACTION = 0.8f
-
-/** Holds the running spring-home animation, so a new drag can stop it. */
-private class Homing {
-    var job: Job? = null
-}
 
 /**
  * One white button between two sets of chevrons: green ones above (swipe up to answer), red ones
@@ -194,7 +187,7 @@ private fun SwipeUpDownButton(onAnswer: () -> Unit, onDecline: () -> Unit, modif
     // Negative is up (answer), positive is down (decline).
     var offset by remember { mutableFloatStateOf(0f) }
     var done by remember { mutableStateOf(false) }
-    val homing = remember { Homing() }
+    val homing = remember { SpringBack() }
     val progress = (offset / reach).coerceIn(-1f, 1f)
     val armed = abs(progress) >= ARM_FRACTION
     LaunchedEffect(armed) { if (armed) haptics.threshold() }
@@ -211,7 +204,7 @@ private fun SwipeUpDownButton(onAnswer: () -> Unit, onDecline: () -> Unit, modif
     // If Telecom doesn't act on the choice, give the button back, back at rest.
     LaunchedEffect(done) {
         if (done) {
-            delay(RETRY_MILLIS)
+            delay(RETRY_AFTER_MILLIS)
             done = false
             home()
         }

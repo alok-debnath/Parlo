@@ -63,6 +63,9 @@ interface ContactsRepository {
 
     /** The vCard text for one contact, for sharing. */
     suspend fun vCardOf(contactId: Long): String?
+
+    /** The phone number a contact picker result ([uri], a phone data row) points at, or null when it can't be read. */
+    suspend fun phoneNumberAt(uri: Uri): String?
 }
 
 /** Contact groups (labels), such as "Family" or "Work". */

@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
@@ -71,7 +72,6 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
 import io.github.alokdebnath.parlo.core.model.CallCapability
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -210,12 +210,6 @@ private fun AnswerSlider(onAnswer: () -> Unit, onDecline: () -> Unit) {
     }
 }
 
-/** Holds the running spring-home animation, so a new drag can stop it. */
-private class SpringBack {
-    var job: Job? = null
-}
-
-private const val RETRY_AFTER_MILLIS = 4_000L
 private val CircleSize = 64.dp
 private val DragDistance = 90.dp
 
@@ -317,7 +311,7 @@ private fun SecondaryAction(icon: ImageVector, label: String, onClick: () -> Uni
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .widthIn(min = 96.dp)
-            .pressable(onClick = onClick, pressedScale = 0.94f)
+            .pressable(onClick = onClick, pressedScale = PressScale.Button)
             .padding(vertical = 8.dp),
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))

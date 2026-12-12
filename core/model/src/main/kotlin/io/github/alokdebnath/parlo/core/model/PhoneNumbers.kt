@@ -13,10 +13,6 @@ fun samePhoneNumber(a: String, b: String): Boolean {
     return x.takeLast(n) == y.takeLast(n)
 }
 
-/** Recordings made during [call]: the same number, starting while the call was on. */
-fun Recording.belongsTo(call: CallLogEntry): Boolean =
-    happenedDuring(call, startedAt.toEpochMilliseconds(), phoneNumber)
-
 /**
  * Gives each recording to the one call it was made in: of the calls it could belong to, the one
  * that started last before it. Back-to-back calls to the same number therefore don't share a

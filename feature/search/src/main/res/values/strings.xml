@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_search_title">Search</string>
-    <string name="feature_search_back">Back</string>
     <string name="feature_search_hint">Name or number</string>
     <string name="feature_search_clear">Clear</string>
     <string name="feature_search_call">Call %1$s</string>
@@ -11,16 +10,8 @@
     <string name="feature_search_initial_message">Find contacts by name or number, and calls from numbers you have not saved.</string>
     <string name="feature_search_empty_title">No results</string>
     <string name="feature_search_empty_message">Nothing matches \"%1$s\". Check the spelling or try fewer letters.</string>
-    <string name="feature_search_type_incoming">Incoming</string>
-    <string name="feature_search_type_outgoing">Outgoing</string>
-    <string name="feature_search_type_missed">Missed</string>
-    <string name="feature_search_type_rejected">Declined</string>
-    <string name="feature_search_type_blocked">Blocked</string>
-    <string name="feature_search_type_voicemail">Voicemail</string>
-    <string name="feature_search_type_elsewhere">Answered elsewhere</string>
     <string name="feature_search_call_line">%1$s · %2$s</string>
     <string name="feature_search_call_when">%1$s, %2$s</string>
-    <string name="feature_search_private_number">Private number</string>
     <string name="feature_search_permission_title">Allow access to search</string>
     <string name="feature_search_permission_message">Parlo needs access to your contacts and call history to search them.</string>
     <string name="feature_search_permission_action">Allow access</string>

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import io.github.alokdebnath.parlo.core.designsystem.component.CARD_RADIUS
 import io.github.alokdebnath.parlo.core.designsystem.component.avatarColors
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
@@ -51,7 +52,7 @@ import io.github.alokdebnath.parlo.core.model.ContactSummary
 
 private val CardWidth = 140.dp
 private val CardHeight = 176.dp
-private val CardShape = RoundedCornerShape(24.dp)
+private val CardShape = RoundedCornerShape(CARD_RADIUS)
 
 /** Favourites as a horizontally scrolling strip of large photo cards. */
 @Composable

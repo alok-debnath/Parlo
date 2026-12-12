@@ -145,6 +145,13 @@ internal class SystemContactsRepository @Inject constructor(
         cards.size
     }
 
+    override suspend fun phoneNumberAt(uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            resolver.query(uri, arrayOf(Phone.NUMBER), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull()
+    }
+
     override suspend fun vCardOf(contactId: Long): String? = withContext(Dispatchers.IO) {
         reader.details(contactId)?.let { vCards.toVCardText(listOf(vCards.toVCard(it, null))) }
     }

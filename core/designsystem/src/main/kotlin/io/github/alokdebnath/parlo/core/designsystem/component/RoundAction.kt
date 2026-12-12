@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 
 /**
@@ -63,7 +64,13 @@ fun RoundAction(
     // The whole button, label included, is one touch target and one TalkBack item.
     Column(
         modifier = modifier
-            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f, role = null, haptic = haptic)
+            .pressable(
+                onClick = onClick,
+                enabled = enabled,
+                pressedScale = PressScale.Tile,
+                role = null,
+                haptic = haptic,
+            )
             .semantics(mergeDescendants = true) {
                 role = if (stateDescription != null) Role.Switch else Role.Button
                 stateDescription?.let { this.stateDescription = it }

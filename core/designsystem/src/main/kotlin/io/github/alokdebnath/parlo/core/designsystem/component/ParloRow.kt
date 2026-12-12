@@ -14,16 +14,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,34 +30,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 
-/** Rounded card holding a group of [Row]s, in the style of One UI settings. */
+/**
+ * A thin divider between rows. It starts and ends at the row inset, so it lines up with row text; a row with a
+ * leading avatar passes a larger [start] to begin under its text.
+ */
 @Composable
-fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = CARD_MARGIN),
-        shape = RoundedCornerShape(CARD_RADIUS),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(content = content)
-    }
-}
-
-/** A thin divider between rows of a [ListGroup]. */
-@Composable
-fun GroupDivider() {
+fun RowDivider(modifier: Modifier = Modifier, start: Dp = ParloSpacing.rowInset, end: Dp = ParloSpacing.rowInset) {
     HorizontalDivider(
-        modifier = Modifier.padding(horizontal = ROW_PADDING),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        modifier = modifier.padding(start = start, end = end),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA),
     )
 }
+
+private const val DIVIDER_ALPHA = 0.5f
 
 /** The corner radius of One UI cards across the app. */
 val CARD_RADIUS = 26.dp
@@ -177,14 +167,10 @@ fun ParloRow(
     }
 }
 
-/** A row's title: One UI's settings size, regular weight. */
+/** A row's title: the shared list title style (One UI's settings size, regular weight). */
 @Composable
-internal fun rowTitleStyle() = MaterialTheme.typography.bodyLarge.copy(
-    fontSize = 17.sp,
-    lineHeight = 23.sp,
-    fontWeight = FontWeight.Normal,
-)
+internal fun rowTitleStyle() = ParloThemeExtras.typography.listTitle
 
 /** The muted line under a row's title. */
 @Composable
-internal fun rowSummaryStyle() = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp)
+internal fun rowSummaryStyle() = ParloThemeExtras.typography.listCaption

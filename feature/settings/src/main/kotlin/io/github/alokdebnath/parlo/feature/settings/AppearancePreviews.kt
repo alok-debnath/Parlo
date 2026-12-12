@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,6 +21,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloDark
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloLight
 import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
 
@@ -32,21 +35,17 @@ private class MockPalette(
     val swatches: List<Color>,
 )
 
-// Parlo's own muted palette, as the app draws it, light and dark.
-private val ParloLight = MockPalette(
-    page = Color(0xFFF4F4F6),
-    card = Color(0xFFFCFCFD),
-    ink = Color(0xFF8E8E99),
-    accent = Color(0xFF4A5E96),
-    swatches = listOf(Color(0xFF4A5E96), Color(0xFF5E6273), Color(0xFF2E9A5A)),
+/** The palette as the app itself draws it, read from the theme so the previews never drift from it. */
+private fun ColorScheme.mock() = MockPalette(
+    page = background,
+    card = surfaceContainer,
+    ink = outline,
+    accent = primary,
+    swatches = listOf(primary, secondary, tertiary),
 )
-private val ParloDark = MockPalette(
-    page = Color(0xFF121214),
-    card = Color(0xFF222226),
-    ink = Color(0xFF8E8E99),
-    accent = Color(0xFFAEBBE6),
-    swatches = listOf(Color(0xFFAEBBE6), Color(0xFFB9BBC8), Color(0xFF6FCB93)),
-)
+
+private val ParloLightMock = ParloLight.mock()
+private val ParloDarkMock = ParloDark.mock()
 
 // Wallpaper colours vary by phone; this is one soft example.
 private val WallpaperLight = MockPalette(
@@ -85,21 +84,21 @@ private fun ScreenMock(palette: MockPalette, modifier: Modifier = Modifier) {
 /** Parlo's own muted palette beside colours taken from the wallpaper. */
 @Composable
 internal fun ThemeStylePreview(style: ThemeStyle) {
-    ScreenMock(if (style == ThemeStyle.Classic) ParloLight else WallpaperLight)
+    ScreenMock(if (style == ThemeStyle.Classic) ParloLightMock else WallpaperLight)
 }
 
 /** A phone in light, in dark, or split down the middle when it follows the system. */
 @Composable
 internal fun DarkModePreview(mode: DarkMode) {
     when (mode) {
-        DarkMode.Light -> ScreenMock(ParloLight)
+        DarkMode.Light -> ScreenMock(ParloLightMock)
 
-        DarkMode.Dark -> ScreenMock(ParloDark)
+        DarkMode.Dark -> ScreenMock(ParloDarkMock)
 
         DarkMode.System -> Box(Modifier.fillMaxSize()) {
-            ScreenMock(ParloLight)
+            ScreenMock(ParloLightMock)
             ScreenMock(
-                ParloDark,
+                ParloDarkMock,
                 Modifier.drawWithContent {
                     clipRect(left = size.width / 2f) { this@drawWithContent.drawContent() }
                 },

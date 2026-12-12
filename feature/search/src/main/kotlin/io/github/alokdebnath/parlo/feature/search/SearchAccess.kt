@@ -1,9 +1,7 @@
 package io.github.alokdebnath.parlo.feature.search
 
 import android.Manifest
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -18,6 +16,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.alokdebnath.parlo.core.designsystem.component.findActivity
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
 
 /** Whether search can read contacts and calls, and the action that fixes it when it cannot. */
 internal class SearchAccess(val granted: Boolean, val needsSettings: Boolean, val request: () -> Unit)
@@ -32,6 +32,7 @@ private val PERMISSIONS = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.pe
 @Composable
 internal fun rememberSearchAccess(): SearchAccess {
     val context = LocalContext.current
+    val openSettings = rememberIntentLauncher()
     var granted by remember { mutableStateOf(context.hasSearchPermissions()) }
     var asked by rememberSaveable { mutableStateOf(false) }
     var blocked by rememberSaveable { mutableStateOf(false) }
@@ -49,7 +50,7 @@ internal fun rememberSearchAccess(): SearchAccess {
     }
     return SearchAccess(granted, needsSettings = asked && blocked) {
         if (asked && blocked) {
-            context.startActivity(
+            openSettings(
                 Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.fromParts("package", context.packageName, null),
@@ -64,10 +65,4 @@ internal fun rememberSearchAccess(): SearchAccess {
 
 private fun Context.hasSearchPermissions() = PERMISSIONS.all {
     checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import kotlin.math.roundToInt
 
 /** A settings row with a switch; the whole row toggles it, as on One UI. */
@@ -72,12 +73,12 @@ fun SwitchRow(
         Column(Modifier.weight(1f).padding(end = 16.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 title,
-                style = rowTitleStyle(),
+                style = ParloThemeExtras.typography.listTitle,
             )
             if (subtitle != null) {
                 Text(
                     subtitle,
-                    style = rowSummaryStyle(),
+                    style = ParloThemeExtras.typography.listCaption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -118,12 +119,12 @@ fun RadioRow(
         Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 title,
-                style = rowTitleStyle(),
+                style = ParloThemeExtras.typography.listTitle,
             )
             if (subtitle != null) {
                 Text(
                     subtitle,
-                    style = rowSummaryStyle(),
+                    style = ParloThemeExtras.typography.listCaption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -167,9 +168,13 @@ fun CheckRow(
             Box(Modifier.padding(start = 8.dp)) { leading() }
         }
         Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = rowTitleStyle())
+            Text(title, style = ParloThemeExtras.typography.listTitle)
             if (subtitle != null) {
-                Text(subtitle, style = rowSummaryStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    subtitle,
+                    style = ParloThemeExtras.typography.listCaption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -201,7 +206,7 @@ fun SliderRow(
     val shown = valueText(dragging.roundToInt())
     Column(modifier.fillMaxWidth().padding(horizontal = ROW_PADDING, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = rowTitleStyle(), modifier = Modifier.weight(1f))
+            Text(title, style = ParloThemeExtras.typography.listTitle, modifier = Modifier.weight(1f))
             AnimatedContent(
                 targetState = shown,
                 transitionSpec = {
@@ -210,7 +215,7 @@ fun SliderRow(
                 },
                 label = "slider value",
             ) { text ->
-                Text(text, style = rowSummaryStyle(), color = MaterialTheme.colorScheme.primary)
+                Text(text, style = ParloThemeExtras.typography.listCaption, color = MaterialTheme.colorScheme.primary)
             }
         }
         Slider(

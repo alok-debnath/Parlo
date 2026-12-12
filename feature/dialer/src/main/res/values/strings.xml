@@ -17,8 +17,6 @@
     <string name="feature_dialer_number">Phone number</string>
     <string name="feature_dialer_save">Save</string>
     <string name="feature_dialer_remove">Remove</string>
-    <string name="feature_dialer_cancel">Cancel</string>
-    <string name="feature_dialer_back">Back</string>
     <string name="feature_dialer_assign">Assign</string>
     <string name="feature_dialer_long_press_plus">Type +</string>
     <string name="feature_dialer_long_press_voicemail">Call voicemail</string>

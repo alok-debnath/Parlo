@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -41,10 +38,16 @@ import io.github.alokdebnath.parlo.core.designsystem.component.HeroHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
-import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
+import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.icon
+import io.github.alokdebnath.parlo.core.designsystem.component.label
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
+import io.github.alokdebnath.parlo.core.designsystem.format.rememberDateAndTime
+import io.github.alokdebnath.parlo.core.designsystem.format.rememberDuration
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
@@ -72,16 +75,19 @@ fun CallDetailsScreen(
     var confirmBlock by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
-    ConfirmDialog(
+    ParloDialog(
         visible = confirmBlock,
+        destructive = true,
         text = stringResource(R.string.feature_recents_block_number_confirm, number),
         confirmLabel = stringResource(R.string.feature_recents_block),
         onConfirm = { viewModel.setBlocked(true) },
         onDismiss = { confirmBlock = false },
     )
-    ConfirmDialog(
+    ParloDialog(
         visible = confirmDelete,
         text = stringResource(R.string.feature_recents_delete_history_confirm),
+        confirmLabel = stringResource(R.string.feature_recents_delete),
+        destructive = true,
         onConfirm = viewModel::deleteHistory,
         onDismiss = { confirmDelete = false },
     )
@@ -95,11 +101,7 @@ fun CallDetailsScreen(
         title = title,
         hero = true,
         navigationIcon = {
-            ParloIconButton(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.feature_recents_close),
-                onClick = onBack,
-            )
+            ParloBackButton(onBack)
         },
         actions = {
             DetailsMenu(
@@ -169,7 +171,7 @@ fun CallDetailsScreen(
                         .groupedItem(roundTop = index == 0, roundBottom = index == last),
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 18.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
+                        modifier = Modifier.padding(start = DETAIL_ROW_START, end = 20.dp, top = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -179,12 +181,12 @@ fun CallDetailsScreen(
                             call.type.icon,
                             contentDescription = null,
                             tint = tint,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(DETAIL_ICON_SIZE),
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
                                 call.type.label(),
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
+                                style = ParloThemeExtras.typography.listTitle,
                                 fontWeight = if (missed) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (missed) {
                                     MaterialTheme.colorScheme.error
@@ -193,14 +195,14 @@ fun CallDetailsScreen(
                                 },
                             )
                             Text(
-                                dateAndTime(call.dateMillis),
+                                rememberDateAndTime(call.dateMillis),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Text(
                             text = if (call.durationSeconds > 0) {
-                                formatDuration(call.durationSeconds)
+                                rememberDuration(call.durationSeconds)
                             } else {
                                 stringResource(R.string.feature_recents_duration_none)
                             },
@@ -214,15 +216,12 @@ fun CallDetailsScreen(
                             durationMillis = recording.duration.inWholeMilliseconds,
                             playLabel = stringResource(R.string.feature_recents_play_recording),
                             pauseLabel = stringResource(R.string.feature_recents_pause_recording),
-                            modifier = Modifier.padding(start = 52.dp, end = 16.dp, bottom = 12.dp),
+                            modifier = Modifier.padding(start = DETAIL_TEXT_START, end = 16.dp, bottom = 12.dp),
                         )
                     }
                     if (index < last) {
-                        HorizontalDivider(
-                            // From the text's start to just short of the card's edge, as in Recents.
-                            Modifier.padding(start = 52.dp, end = 20.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        )
+                        // From the text's start to just short of the card's edge, as in Recents.
+                        RowDivider(start = DETAIL_TEXT_START)
                     }
                 }
             }
@@ -248,3 +247,9 @@ private fun DetailsMenu(blocked: Boolean, onBlock: () -> Unit, onDeleteHistory: 
         ),
     )
 }
+
+private val DETAIL_ROW_START = 18.dp
+private val DETAIL_ICON_SIZE = 18.dp
+
+/** Where a call's text starts in the details list: the divider and recording player begin here. */
+private val DETAIL_TEXT_START = DETAIL_ROW_START + DETAIL_ICON_SIZE + 16.dp

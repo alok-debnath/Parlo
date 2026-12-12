@@ -1,6 +1,5 @@
 package io.github.alokdebnath.parlo.feature.settings
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.icu.text.ListFormatter
 import android.telecom.TelecomManager
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,12 +29,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
-import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
-import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
-import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.CallDisplay
@@ -58,7 +55,7 @@ fun SettingsScreen(navigator: SettingsNavigator, viewModel: SettingsViewModel = 
 
     LargeHeaderList(
         title = stringResource(R.string.feature_settings_title),
-        navigationIcon = { BackButton(navigator::back) },
+        navigationIcon = { ParloBackButton(navigator::back) },
     ) {
         defaultAppCard(
             held = state.isDefaultDialer,
@@ -281,33 +278,5 @@ internal fun LazyListScope.defaultAppCard(held: Boolean, subtitle: Int, onReques
                 },
             )
         },
-    )
-}
-
-/** Opens a system screen, or tells the user this phone has no such screen. */
-@Composable
-internal fun rememberIntentLauncher(): (Intent) -> Unit {
-    val context = LocalContext.current
-    val messenger = rememberMessenger()
-    val unavailable = stringResource(R.string.feature_settings_not_available)
-    return remember(context, messenger, unavailable) {
-        { intent ->
-            try {
-                context.startActivity(intent)
-            } catch (_: ActivityNotFoundException) {
-                messenger.show(unavailable)
-            } catch (_: SecurityException) {
-                messenger.show(unavailable)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun BackButton(onBack: () -> Unit) {
-    ParloIconButton(
-        icon = Icons.AutoMirrored.Filled.ArrowBack,
-        contentDescription = stringResource(R.string.feature_settings_back),
-        onClick = onBack,
     )
 }

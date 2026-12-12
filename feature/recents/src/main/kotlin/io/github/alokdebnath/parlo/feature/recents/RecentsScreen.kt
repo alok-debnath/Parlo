@@ -28,19 +28,14 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -69,6 +64,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
+import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
@@ -77,7 +73,10 @@ import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
+import io.github.alokdebnath.parlo.core.designsystem.format.rememberDayLabel
+import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
@@ -201,14 +200,17 @@ fun RecentsScreen(
         )
     }
 
-    ConfirmDialog(
+    ParloDialog(
         visible = confirmDeleteAll,
         text = stringResource(R.string.feature_recents_delete_all_confirm),
+        confirmLabel = stringResource(R.string.feature_recents_delete),
+        destructive = true,
         onConfirm = viewModel::deleteAll,
         onDismiss = { confirmDeleteAll = false },
     )
-    ConfirmDialog(
+    ParloDialog(
         visible = confirmBlockSelected,
+        destructive = true,
         text = pluralStringResource(R.plurals.feature_recents_block_confirm, blockCount, blockCount),
         confirmLabel = stringResource(R.string.feature_recents_block),
         onConfirm = {
@@ -317,7 +319,7 @@ private fun RecentsList(
             }
         }
         state.sections.forEach { section ->
-            stickySection(key = "day-${section.day}") { dayLabel(section.day) }
+            stickySection(key = "day-${section.day}") { rememberDayLabel(section.day) }
             // The expanded call lifts out of its day's card into a card of its own, as on One UI.
             val open = if (state.selecting) -1 else section.items.indexOfFirst { it.key == state.expandedKey }
             val last = section.items.size - 1
@@ -365,11 +367,8 @@ private fun RecentsList(
                             enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
                             exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
                         ) {
-                            HorizontalDivider(
-                                // From the name's start to just short of the card's edge, as One UI.
-                                modifier = Modifier.padding(start = 58.dp, end = 20.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                            )
+                            // From the name's start to just short of the card's edge, as One UI.
+                            RowDivider(start = RECENT_TEXT_START)
                         }
                     }
                 }
@@ -405,7 +404,7 @@ private fun VoiceMessageRow(message: VoiceMessage, name: String?, onPlay: () -> 
                 )
             }
             Text(
-                timeOfDay(message.receivedAt.toEpochMilliseconds()),
+                rememberTimeOfDay(message.receivedAt.toEpochMilliseconds()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -444,7 +443,7 @@ private fun ActiveFilter(filter: RecentsFilter, onClear: () -> Unit) {
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(MaterialTheme.colorScheme.primaryContainer)
-                .pressable(onClick = onClear, pressedScale = 0.95f)
+                .pressable(onClick = onClear, pressedScale = PressScale.Button)
                 .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -489,25 +488,5 @@ private fun RecentsMenu(
             MenuEntry(stringResource(R.string.feature_recents_delete_all), destructive = true, onClick = onDeleteAll),
             MenuEntry(stringResource(R.string.feature_recents_settings), onClick = onSettings),
         ),
-    )
-}
-
-@Composable
-internal fun ConfirmDialog(
-    visible: Boolean,
-    text: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    confirmLabel: String = stringResource(R.string.feature_recents_delete),
-    destructive: Boolean = true,
-) {
-    ParloDialog(
-        visible = visible,
-        onDismiss = onDismiss,
-        text = text,
-        confirmLabel = confirmLabel,
-        onConfirm = onConfirm,
-        dismissLabel = stringResource(R.string.feature_recents_cancel),
-        destructive = destructive,
     )
 }

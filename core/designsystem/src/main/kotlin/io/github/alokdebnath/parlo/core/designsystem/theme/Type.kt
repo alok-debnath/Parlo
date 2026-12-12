@@ -25,9 +25,6 @@ private fun variableFamily(resId: Int, vararg weights: Int) = FontFamily(
 /** Geist: the text face for everything. */
 val Geist = variableFamily(R.font.geist, 300, 400, 500, 600, 700)
 
-/** Geist Mono: phone numbers, timers and durations, so digits line up. */
-val GeistMono = variableFamily(R.font.geist_mono, 400, 500, 600)
-
 private val base = TextStyle(fontFamily = Geist)
 
 internal val ParloMaterialTypography = Typography(
@@ -89,6 +86,22 @@ data class ParloExtraTypography(
             fontSize = 28.sp,
             lineHeight = 36.sp,
             letterSpacing = (-0.01).em,
+        ),
+    /** A list row's title: One UI's settings size, regular weight. */
+    val listTitle: TextStyle =
+        TextStyle(
+            fontFamily = Geist,
+            fontWeight = FontWeight.Normal,
+            fontSize = 17.sp,
+            lineHeight = 23.sp,
+        ),
+    /** The muted caption under a list row's title. */
+    val listCaption: TextStyle =
+        TextStyle(
+            fontFamily = Geist,
+            fontWeight = FontWeight.Normal,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
         ),
     /** Phone numbers and durations. */
     val number: TextStyle =

@@ -5,6 +5,28 @@
     <string name="core_designsystem_menu">Menu</string>
     <string name="core_designsystem_select_all">All</string>
     <string name="core_designsystem_cancel">Cancel</string>
-    <string name="core_designsystem_undo">Undo</string>
+    <string name="core_designsystem_back">Back</string>
+    <string name="core_designsystem_not_available">Not available on this phone</string>
     <string name="core_designsystem_loading">Loading</string>
+    <string name="core_designsystem_today">Today</string>
+    <string name="core_designsystem_yesterday">Yesterday</string>
+
+    <string name="core_designsystem_type_incoming">Incoming</string>
+    <string name="core_designsystem_type_outgoing">Outgoing</string>
+    <string name="core_designsystem_type_missed">Missed</string>
+    <string name="core_designsystem_type_rejected">Declined</string>
+    <string name="core_designsystem_type_blocked">Blocked</string>
+    <string name="core_designsystem_type_voicemail">Voicemail</string>
+    <string name="core_designsystem_type_elsewhere">Answered on another device</string>
+    <string name="core_designsystem_kind_incoming">Incoming call</string>
+    <string name="core_designsystem_kind_outgoing">Outgoing call</string>
+    <string name="core_designsystem_kind_missed">Missed call</string>
+    <string name="core_designsystem_kind_rejected">Declined call</string>
+    <string name="core_designsystem_kind_blocked">Blocked call</string>
+    <string name="core_designsystem_kind_voicemail">Voicemail</string>
+    <string name="core_designsystem_kind_elsewhere">Answered on another device</string>
+
+    <string name="core_designsystem_unknown_caller">Unknown</string>
+    <string name="core_designsystem_private_number">Private number</string>
+    <string name="core_designsystem_payphone">Payphone</string>
 </resources>

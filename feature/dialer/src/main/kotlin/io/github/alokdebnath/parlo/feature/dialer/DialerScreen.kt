@@ -3,13 +3,7 @@ package io.github.alokdebnath.parlo.feature.dialer
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.ContactsContract
-import android.telephony.PhoneNumberUtils
-import android.telephony.TelephonyManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -40,15 +34,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +48,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -73,9 +62,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -93,17 +79,17 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.KEY_SIZE
-import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
-import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
-import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
+import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.highlightRanges
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
@@ -113,10 +99,7 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
-import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -301,7 +284,6 @@ fun DialerScreen(
         onDismiss = { askSpeedDial = null },
         confirmLabel = stringResource(R.string.feature_dialer_assign),
         onConfirm = onOpenSpeedDial,
-        dismissLabel = stringResource(R.string.feature_dialer_cancel),
         text = askedKey?.let { stringResource(R.string.feature_dialer_speed_dial_ask, it) },
     )
 }
@@ -410,26 +392,33 @@ private fun MatchRow(
     val accent = MaterialTheme.colorScheme.primary
     val nameText = remember(match, typed, accent) {
         if (match.matchedName) {
-            highlightLetters(
+            highlightRanges(
                 match.contact.name,
-                typed,
+                t9MatchedIndices(match.contact.name, typed).map { it..it },
                 accent,
             )
         } else {
             AnnotatedString(match.contact.name)
         }
     }
-    val numberText = remember(match, typed, accent) { highlightDigits(match.number, typed, accent) }
+    val numberText =
+        remember(match, typed, accent) { highlightRanges(match.number, digitRanges(match.number, typed), accent) }
     Column(modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pressable(onClick = onPick, onLongClick = onOpen, pressedScale = 0.985f, role = null, highlight = true)
-                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .pressable(
+                    onClick = onPick,
+                    onLongClick = onOpen,
+                    pressedScale = PressScale.Row,
+                    role = null,
+                    highlight = true,
+                )
+                .padding(start = MATCH_ROW_START, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(MATCH_ROW_GAP),
         ) {
-            Avatar(name = match.contact.name, photoUri = match.contact.photoUri, size = 40.dp)
+            Avatar(name = match.contact.name, photoUri = match.contact.photoUri, size = MATCH_AVATAR_SIZE)
             Column(Modifier.weight(1f)) {
                 Text(
                     nameText,
@@ -451,61 +440,8 @@ private fun MatchRow(
                 tint = ParloGreen,
             )
         }
-        if (showDivider) {
-            HorizontalDivider(
-                Modifier.padding(start = 70.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            )
-        }
+        if (showDivider) RowDivider(start = MATCH_TEXT_START)
     }
-}
-
-/** The name with the letters the typed digits spell (T9) in bold accent. */
-private fun highlightLetters(name: String, typed: String, accent: Color): AnnotatedString = buildAnnotatedString {
-    append(name)
-    t9MatchedIndices(name, typed).forEach { i ->
-        addStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), i, i + 1)
-    }
-}
-
-/** The number with the digits the user typed in bold accent, when they appear in a run. */
-private fun highlightDigits(number: String, typed: String, accent: Color): AnnotatedString {
-    val digits = typed.filter(Char::isDigit)
-    if (digits.isEmpty()) return AnnotatedString(number)
-    val onlyDigits = number.filter(Char::isDigit)
-    val at = onlyDigits.indexOf(digits)
-    if (at < 0) return AnnotatedString(number)
-    // Map the digit-only range back onto the formatted number.
-    var seen = 0
-    var start = -1
-    var end = -1
-    number.forEachIndexed { i, c ->
-        if (c.isDigit()) {
-            if (seen == at) start = i
-            if (seen == at + digits.length - 1) end = i + 1
-            seen++
-        }
-    }
-    if (start < 0 || end < 0) return AnnotatedString(number)
-    return buildAnnotatedString {
-        append(number)
-        addStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), start, end)
-    }
-}
-
-/** Formats as the phone's country writes numbers ("98765 43210", "(555) 123-4567"); raw while partial. */
-private fun formatForDisplay(number: String, country: String): String {
-    if (number.isEmpty() || number.any { it in ",;*#" }) return number
-    return PhoneNumberUtils.formatNumber(number, country) ?: number
-}
-
-/** The country numbers are dialled in: the SIM's, then the network's, then the language setting's. */
-private fun phoneCountry(context: Context): String {
-    val telephony = context.getSystemService(TelephonyManager::class.java)
-    return listOfNotNull(telephony?.simCountryIso, telephony?.networkCountryIso, Locale.getDefault().country)
-        .firstOrNull { it.isNotBlank() }
-        ?.uppercase(Locale.ROOT)
-        ?: "US"
 }
 
 /** Space the keypad needs besides its keys: menu, number display, call row and padding. */
@@ -513,6 +449,13 @@ private val FIXED_HEIGHT = 48.dp + 96.dp + 96.dp + 120.dp
 
 /** Room for the floating tab bar below the call button. */
 private val TAB_BAR_ROOM = 76.dp
+
+private val MATCH_ROW_START = 16.dp
+private val MATCH_AVATAR_SIZE = 40.dp
+private val MATCH_ROW_GAP = 14.dp
+
+/** Where a match's text starts: the divider under a row begins here. */
+private val MATCH_TEXT_START = MATCH_ROW_START + MATCH_AVATAR_SIZE + MATCH_ROW_GAP
 
 @Composable
 private fun CallRow(
@@ -531,14 +474,14 @@ private fun CallRow(
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             if (accounts.size > 1) {
                 accounts.forEach { account ->
-                    CallButton(
+                    PlaceCallButton(
                         onClick = { onCall(account) },
                         label = account.label,
                         modifier = Modifier.height(64.dp).weight(1f),
                     )
                 }
             } else {
-                CallButton(onClick = { onCall(null) }, modifier = Modifier.size(72.dp))
+                PlaceCallButton(onClick = { onCall(null) }, modifier = Modifier.size(72.dp))
             }
         }
         Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
@@ -564,7 +507,7 @@ private fun BackspaceKey(visible: Boolean, onDelete: () -> Unit, onClear: () -> 
                 .pressable(
                     onClick = onDelete,
                     onLongClick = onClear,
-                    pressedScale = 0.88f,
+                    pressedScale = PressScale.Icon,
                     onLongClickLabel = clearLabel,
                 )
                 .semantics { contentDescription = label },
@@ -577,7 +520,7 @@ private fun BackspaceKey(visible: Boolean, onDelete: () -> Unit, onClear: () -> 
 
 /** The green call button: a circle, or a pill with the SIM's name when there is one per SIM. */
 @Composable
-private fun CallButton(onClick: () -> Unit, modifier: Modifier, label: String? = null) {
+private fun PlaceCallButton(onClick: () -> Unit, modifier: Modifier, label: String? = null) {
     val haptics = rememberHaptics()
     val description = label ?: stringResource(R.string.feature_dialer_call)
     Row(
@@ -590,7 +533,7 @@ private fun CallButton(onClick: () -> Unit, modifier: Modifier, label: String? =
                     onClick()
                 },
                 haptic = false,
-                pressedScale = 0.9f,
+                pressedScale = PressScale.Tile,
             )
             .semantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
@@ -632,160 +575,6 @@ private fun KeypadMenu(
             add(MenuEntry(stringResource(R.string.feature_dialer_settings), onClick = onSettings))
         },
     )
-}
-
-@Serializable
-data object SpeedDialKey : NavKey
-
-/** Speed dial numbers 2–9; 1 is always voicemail. */
-@Composable
-fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltViewModel()) {
-    val entries by viewModel.entries.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var editing by rememberSaveable { mutableStateOf<Int?>(null) }
-    var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
-        scope.launch { picked = readNumber(context, uri) }
-    }
-    LargeHeaderList(
-        title = stringResource(R.string.feature_dialer_speed_dial),
-        navigationIcon = {
-            ParloIconButton(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                stringResource(R.string.feature_dialer_back),
-                onClick = onBack,
-            )
-        },
-    ) {
-        val keys = (1..9).toList()
-        keys.forEachIndexed { index, key ->
-            item(key = key, contentType = if (index == keys.size - 1) CARD_END else null) {
-                Column(Modifier.animateItem().groupedItem(index, keys.size)) {
-                    // Blank until the saved numbers are read, so no key flashes as empty.
-                    val entry = entries?.get(key)
-                    val unassigned = key != 1 && entries != null && entry == null
-                    val title = when {
-                        key == 1 -> stringResource(R.string.feature_dialer_speed_dial_voicemail)
-                        unassigned -> stringResource(R.string.feature_dialer_speed_dial_empty)
-                        else -> entry?.let { it.contactName ?: it.number }.orEmpty()
-                    }
-                    val subtitle = entry?.takeIf { it.contactName != null }?.number
-                    // The text cross-fades when a slot is assigned or cleared.
-                    AnimatedContent(
-                        targetState = title to subtitle,
-                        transitionSpec = {
-                            fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard())
-                        },
-                        label = "speed dial $key",
-                    ) { (shownTitle, shownSubtitle) ->
-                        ParloRow(
-                            title = shownTitle,
-                            titleColor = if (unassigned) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                Color.Unspecified
-                            },
-                            subtitle = shownSubtitle,
-                            onClick = if (key == 1 || entries == null) null else ({ editing = key }),
-                            leading = { SlotNumber(key) },
-                        )
-                    }
-                    if (index < keys.size - 1) {
-                        HorizontalDivider(
-                            Modifier.padding(horizontal = ParloSpacing.rowInset),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        )
-                    }
-                }
-            }
-        }
-    }
-    val editedKey = rememberLastNonNull(editing)
-    var number by rememberSaveable { mutableStateOf("") }
-    // The field starts from the saved number each time the dialog opens.
-    // It waits for the saved numbers, so Save can't overwrite one with a blank field.
-    val loaded = entries != null
-    LaunchedEffect(editing, loaded) {
-        val saved = entries
-        if (editing != null && saved != null) number = saved[editing]?.number.orEmpty()
-    }
-    // A number chosen from the contact list lands in the field, to be checked and saved.
-    LaunchedEffect(picked) {
-        picked?.let {
-            number = it
-            picked = null
-        }
-    }
-    val saveNumber = {
-        editing?.let { viewModel.set(it, number) }
-        editing = null
-    }
-    ParloDialog(
-        visible = editing != null,
-        onDismiss = { editing = null },
-        confirmLabel = stringResource(R.string.feature_dialer_save),
-        confirmEnabled = loaded,
-        onConfirm = { editedKey?.let { viewModel.set(it, number) } },
-        dismissLabel = stringResource(R.string.feature_dialer_cancel),
-        title = editedKey?.let { stringResource(R.string.feature_dialer_speed_dial_assign_title, it) },
-        // Nothing to remove from a slot that is empty.
-        neutralLabel = stringResource(R.string.feature_dialer_remove)
-            .takeIf { editedKey?.let { entries?.get(it) } != null },
-        onNeutral = { editedKey?.let { viewModel.set(it, null) } },
-        neutralDestructive = true,
-    ) {
-        Column(
-            Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ParloButton(
-                text = stringResource(R.string.feature_dialer_choose_contact),
-                style = ButtonStyle.Tonal,
-                icon = Icons.Filled.Contacts,
-                onClick = {
-                    contactPicker.launch(
-                        Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI),
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            ParloTextField(
-                value = number,
-                onValueChange = { number = it },
-                hint = stringResource(R.string.feature_dialer_number),
-                clearDescription = stringResource(R.string.feature_dialer_clear),
-                container = MaterialTheme.colorScheme.surfaceContainerHighest,
-                autoFocus = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
-                onKeyboardAction = { saveNumber() },
-            )
-        }
-    }
-}
-
-/** The key's number in a tonal circle, leading its row. */
-@Composable
-private fun SlotNumber(key: Int) {
-    Box(
-        Modifier.size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            key.toString(),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
-    }
-}
-
-/** The phone number a contact picker result points at, or null when it can't be read. */
-private suspend fun readNumber(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
-    runCatching {
-        context.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)
-            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-    }.getOrNull()
 }
 
 /** How far below the line a new digit starts, as a fraction of the text size. */

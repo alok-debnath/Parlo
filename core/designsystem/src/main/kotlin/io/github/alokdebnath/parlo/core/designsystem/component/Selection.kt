@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.R
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 
 /** One action of a [SelectionBars] bottom pill. */
@@ -98,7 +99,7 @@ fun BoxScope.SelectionBars(
             Column(
                 Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .pressable(onClick = onToggleAll, role = Role.Checkbox, pressedScale = 0.92f)
+                    .pressable(onClick = onToggleAll, role = Role.Checkbox, pressedScale = PressScale.Tile)
                     // One TalkBack item: "All, checkbox, checked".
                     .semantics(mergeDescendants = true) {
                         toggleableState = ToggleableState(allSelected)
@@ -176,11 +177,16 @@ fun BoxScope.SelectionBars(
 @Composable
 private fun SelectionActionItem(action: SelectionAction) {
     val color = action.color.takeOrElse { MaterialTheme.colorScheme.onSurface }
-        .let { if (action.enabled) it else it.copy(alpha = 0.38f) }
+        .let { if (action.enabled) it else it.copy(alpha = ParloAlpha.disabled) }
     Column(
         Modifier
             .clip(RoundedCornerShape(16.dp))
-            .pressable(onClick = action.onClick, enabled = action.enabled, pressedScale = 0.9f, highlight = true)
+            .pressable(
+                onClick = action.onClick,
+                enabled = action.enabled,
+                pressedScale = PressScale.Icon,
+                highlight = true,
+            )
             .padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),

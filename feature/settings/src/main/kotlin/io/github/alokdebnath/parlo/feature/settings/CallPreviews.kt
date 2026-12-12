@@ -27,11 +27,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.ActionGreen
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallStyle
-
-private val AnswerGreen = Color(0xFF3DBE6B)
-private val EndRed = Color(0xFFE5484D)
 
 @Composable
 private fun Line(width: Dp, color: Color, height: Dp = 4.dp) {
@@ -58,8 +57,8 @@ internal fun CallDisplayPreview(display: CallDisplay) {
             Box(Modifier.size(32.dp).clip(CircleShape).background(faint))
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Dot(AnswerGreen, 14.dp)
-                Dot(EndRed, 14.dp)
+                Dot(ActionGreen, 14.dp)
+                Dot(ParloRed, 14.dp)
             }
         }
 
@@ -79,8 +78,8 @@ internal fun CallDisplayPreview(display: CallDisplay) {
                     Line(12.dp, Color.White.copy(alpha = 0.4f), height = 3.dp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Dot(AnswerGreen, 7.dp)
-                    Dot(EndRed, 7.dp)
+                    Dot(ActionGreen, 7.dp)
+                    Dot(ParloRed, 7.dp)
                 }
             }
         }
@@ -108,8 +107,8 @@ internal fun CallStylePreview(style: CallStyle) {
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Dot(AnswerGreen, 14.dp)
-                    Dot(EndRed, 14.dp)
+                    Dot(ActionGreen, 14.dp)
+                    Dot(ParloRed, 14.dp)
                 }
             }
 
@@ -124,14 +123,14 @@ internal fun CallStylePreview(style: CallStyle) {
                     Icon(
                         Icons.Filled.KeyboardArrowUp,
                         contentDescription = null,
-                        tint = AnswerGreen,
+                        tint = ActionGreen,
                         modifier = Modifier.size(14.dp),
                     )
                     Dot(white, 16.dp)
                     Icon(
                         Icons.Filled.KeyboardArrowDown,
                         contentDescription = null,
-                        tint = EndRed,
+                        tint = ParloRed,
                         modifier = Modifier.size(14.dp),
                     )
                 }

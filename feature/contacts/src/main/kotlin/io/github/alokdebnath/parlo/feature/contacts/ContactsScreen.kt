@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -64,6 +63,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloSheet
+import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionAction
@@ -74,6 +74,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -227,7 +228,6 @@ fun ContactsScreen(
                     onFailed = { messenger.show(deleteFailed) },
                 )
             },
-            dismissLabel = stringResource(R.string.feature_contacts_cancel),
             title = pluralStringResource(R.plurals.feature_contacts_delete_confirm, count, count),
             text = stringResource(R.string.feature_contacts_delete_explain),
             destructive = true,
@@ -345,21 +345,20 @@ private fun ContactsList(
         }
         itemKeys += "profile-header"
         stickySection(key = "profile-header") { stringResource(R.string.feature_contacts_my_profile) }
-        keyedItem(itemKeys, "profile", contentType = "profile") {
+        itemKeys += "profile"
+        singleCard(key = "profile") {
             val profile = state.profile
-            Box(Modifier.groupedItem(0, 1).animateItem()) {
-                ParloRow(
-                    title = profile?.name ?: stringResource(R.string.feature_contacts_set_up_profile),
-                    onClick = {
-                        if (profile != null) {
-                            navigator.openContact(profile.id)
-                        } else {
-                            navigator.editContact(ContactEditKey(profile = true))
-                        }
-                    },
-                    leading = { Avatar(name = profile?.name, photoUri = profile?.photoUri, size = 48.dp) },
-                )
-            }
+            ParloRow(
+                title = profile?.name ?: stringResource(R.string.feature_contacts_set_up_profile),
+                onClick = {
+                    if (profile != null) {
+                        navigator.openContact(profile.id)
+                    } else {
+                        navigator.editContact(ContactEditKey(profile = true))
+                    }
+                },
+                leading = { Avatar(name = profile?.name, photoUri = profile?.photoUri, size = 48.dp) },
+            )
         }
         if (state.frequent.isNotEmpty()) {
             itemKeys += "frequent-header"
@@ -388,10 +387,7 @@ private fun ContactsList(
                             sharedAvatar = false,
                         )
                         if (index < last) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = ContactNameStart, end = ParloSpacing.rowInset),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                            )
+                            RowDivider(start = ContactNameStart)
                         }
                     }
                 }
@@ -448,10 +444,7 @@ private fun ContactsList(
                                 onLongClick = { onLongClick(contact.id) },
                             )
                             if (index < section.contacts.size - 1) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = ContactNameStart, end = ParloSpacing.rowInset),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                )
+                                RowDivider(start = ContactNameStart)
                             }
                         }
                     }

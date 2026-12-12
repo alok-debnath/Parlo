@@ -246,7 +246,6 @@ private fun LabelPicker(kind: FieldKind, value: LabeledValue, onPick: (Int, Stri
         confirmLabel = stringResource(R.string.feature_contacts_ok),
         onConfirm = { onPick(kind.customType, text.trim()) },
         confirmEnabled = text.isNotBlank(),
-        dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = stringResource(R.string.feature_contacts_custom_label),
     ) {
         ParloTextField(

@@ -1,15 +1,18 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -110,16 +113,52 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Com
                     .groupedItem(roundTop = index == 0, roundBottom = index == rows.size - 1),
             ) {
                 row()
-                if (index < rows.size - 1) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = ROW_PADDING),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
-                }
+                if (index < rows.size - 1) RowDivider()
             }
         }
     }
     item(key = "$key-gap") { Spacer(Modifier.animateItem().height(CARD_GAP)) }
+}
+
+/**
+ * A card group for rows that come and go. Each row is paired with a key that stays the same for the same thing as
+ * the list changes, so a removed row animates away, its neighbours' corners morph and a divider fades out
+ * when its row becomes the last.
+ */
+@JvmName("keyedCardGroup")
+fun LazyListScope.cardGroup(key: String, header: String? = null, keyedRows: List<Pair<Any, @Composable () -> Unit>>) {
+    if (keyedRows.isEmpty()) return
+    if (header != null) stickySection(key = "$key-header") { header }
+    keyedRows.forEachIndexed { index, (rowKey, row) ->
+        val last = index == keyedRows.lastIndex
+        item(key = rowKey, contentType = if (last) CARD_END else null) {
+            Column(Modifier.animateItem().groupedItem(roundTop = index == 0, roundBottom = last)) {
+                row()
+                AnimatedVisibility(
+                    visible = !last,
+                    enter = fadeIn(ParloMotion.standard()),
+                    exit = fadeOut(ParloMotion.standard()),
+                ) { RowDivider() }
+            }
+        }
+    }
+    item(key = "$key-gap") { Spacer(Modifier.animateItem().height(CARD_GAP)) }
+}
+
+/**
+ * A one-item card in the same shape, margins and gap as a [cardGroup], for content that is not
+ * a list of rows (a notice, a slider group, a text box). It eases in, out and aside like rows do.
+ */
+fun LazyListScope.singleCard(key: String, content: @Composable ColumnScope.() -> Unit) {
+    item(key = key, contentType = CARD_END) {
+        Column(
+            Modifier
+                .animateItem()
+                .padding(bottom = CARD_GAP)
+                .groupedItem(roundTop = true, roundBottom = true),
+            content = content,
+        )
+    }
 }
 
 private val CARD_GAP = 16.dp

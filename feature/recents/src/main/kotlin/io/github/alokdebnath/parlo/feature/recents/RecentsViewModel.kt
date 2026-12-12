@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.archive.CallHistoryCsv
 import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -94,11 +96,10 @@ data class RecentsUiState(
     val voicemailSupported: Boolean = false,
     /** Missed calls not yet seen, for the summary under the title. */
     val newMissed: Int = 0,
+    /** Every group shown, across sections, in order; worked out once with the sections. */
+    val allGroups: List<CallLogGroup> = emptyList(),
 ) {
     val selecting: Boolean get() = selected.isNotEmpty()
-
-    /** Voice messages of a group's calls, newest first; the shared empty list when there are none. */
-    val allGroups: List<CallLogGroup> get() = sections.flatMap { section -> section.items.map { it.group } }
 }
 
 @HiltViewModel
@@ -208,6 +209,7 @@ class RecentsViewModel @Inject constructor(
             loading = false,
             hasPermission = granted,
             sections = listed.sections,
+            allGroups = listed.sections.flatMap { section -> section.items.map { it.group } },
             isEmpty = listed.calls.isEmpty(),
             newMissed = listed.newMissed,
             filter = options.filter,
@@ -339,25 +341,12 @@ class RecentsViewModel @Inject constructor(
         if (number.isNotEmpty()) callPlacer.placeCall(number)
     }
 
-    /** Writes the whole call history to [uri] as CSV. Returns false on failure. */
+    /** Writes the whole call log to [uri] as CSV, whatever the filter or search shows. Returns false on failure. */
     suspend fun export(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val calls = uiState.value.allGroups.flatMap { it.entries }
+            val all = callLog.observeCalls().first()
             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { out ->
-                out.appendLine("date,number,name,type,duration_seconds,sim")
-                calls.forEach { call ->
-                    val name = names.value[call.number] ?: call.cachedName
-                    out.appendLine(
-                        listOf(
-                            java.time.Instant.ofEpochMilli(call.dateMillis).toString(),
-                            call.number,
-                            name.orEmpty(),
-                            call.type.name,
-                            call.durationSeconds.toString(),
-                            call.account?.label.orEmpty(),
-                        ).joinToString(",") { it.csv() },
-                    )
-                }
+                CallHistoryCsv.write(out, all) { names.value[it.number] }
             } ?: error("No output stream")
         }.isSuccess
     }
@@ -403,15 +392,6 @@ private fun CallLogEntry.matches(query: String, names: Map<String, String?>): Bo
     val digits = query.filter(Char::isDigit)
     return name?.contains(query, ignoreCase = true) == true ||
         (digits.isNotEmpty() && number.filter(Char::isDigit).contains(digits))
-}
-
-private fun String.csv(): String = if (any {
-        it == ',' || it == '"' || it == '\n'
-    }
-) {
-    "\"" + replace("\"", "\"\"") + "\""
-} else {
-    this
 }
 
 /** How long a delete can be undone: a little longer than its message can stay on screen. */

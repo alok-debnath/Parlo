@@ -27,6 +27,7 @@
     <string name="feature_contacts_export">Export contacts</string>
     <string name="feature_contacts_settings">Settings</string>
     <string name="feature_contacts_close">Close</string>
+    <string name="feature_contacts_org_details">%1$s · %2$s</string>
     <string name="feature_contacts_cancel">Cancel</string>
     <string name="feature_contacts_clear">Clear</string>
     <string name="feature_contacts_delete">Delete</string>
@@ -79,7 +80,6 @@
     <string name="feature_contacts_relations">Relationships</string>
     <string name="feature_contacts_notes">Notes</string>
     <string name="feature_contacts_saved_in">Saved in</string>
-    <string name="feature_contacts_back">Back</string>
 
     <!-- Edit -->
     <string name="feature_contacts_new_contact">New contact</string>
@@ -115,7 +115,6 @@
     <string name="feature_contacts_more_name_fields">More name fields</string>
     <string name="feature_contacts_fewer_name_fields">Fewer name fields</string>
     <string name="feature_contacts_remove">Remove</string>
-    <string name="feature_contacts_label">Label</string>
     <string name="feature_contacts_custom_label">Custom label</string>
     <string name="feature_contacts_ok">OK</string>
     <string name="feature_contacts_event_date_hint">YYYY-MM-DD</string>

@@ -1,9 +1,7 @@
 package io.github.alokdebnath.parlo.feature.recorder
 
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -14,7 +12,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -36,10 +33,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,169 +44,50 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
+import io.github.alokdebnath.parlo.core.designsystem.component.dimmed
+import io.github.alokdebnath.parlo.core.designsystem.component.findActivity
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
+import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.RecorderMode
-import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.recorder.PairingService
 import io.github.alokdebnath.parlo.core.recorder.RecorderAvailability
-import io.github.alokdebnath.parlo.core.recorder.RecorderManager
 import io.github.alokdebnath.parlo.core.recorder.RecorderProblem
-import io.github.alokdebnath.parlo.core.recorder.RecorderState
 import io.github.alokdebnath.parlo.core.recorder.RestoreRecordings
-import io.github.alokdebnath.parlo.core.recorder.RestoreResult
 import io.github.alokdebnath.parlo.core.recorder.message
-import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-
-data class RecordingSettingsUiState(
-    val recorder: RecorderState = RecorderState(),
-    val settings: RecordingSettings = RecordingSettings(),
-    val developerOptionsOn: Boolean = false,
-    val assistantEnabled: Boolean = false,
-    val assistantRingSeconds: Int = 0,
-    val restore: RestoreStatus = RestoreStatus.Idle,
-)
-
-sealed interface RestoreStatus {
-    data object Idle : RestoreStatus
-
-    data object Running : RestoreStatus
-
-    /** [permanent]: the system will not ask again, only the app's settings page can grant it. */
-    data class Denied(val permanent: Boolean) : RestoreStatus
-
-    data object Failed : RestoreStatus
-
-    data class Done(val result: RestoreResult) : RestoreStatus
-}
-
-@HiltViewModel
-class RecordingSettingsViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val recorder: RecorderManager,
-    private val settings: SettingsRepository,
-    private val restoreRecordings: RestoreRecordings,
-) : ViewModel() {
-    private val developerOptions = MutableStateFlow(developerOptionsOn())
-    private val restore = MutableStateFlow<RestoreStatus>(RestoreStatus.Idle)
-
-    val uiState: StateFlow<RecordingSettingsUiState> =
-        combine(
-            recorder.state,
-            settings.recordingSettings,
-            developerOptions,
-            settings.callAssistantSettings,
-            restore,
-        ) { recorderState, recording, developer, assistant, restoreStatus ->
-            RecordingSettingsUiState(
-                recorderState,
-                recording,
-                developer,
-                assistant.enabled,
-                assistant.ringSeconds,
-                restoreStatus,
-            )
-        }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordingSettingsUiState())
-
-    /** Re-reads what may have changed while the user was in system Settings. */
-    fun refresh() {
-        developerOptions.value = developerOptionsOn()
-        viewModelScope.launch { recorder.refresh() }
-    }
-
-    fun startRecorder() {
-        viewModelScope.launch {
-            recorder.ensureRunning(settings.recordingSettings.first().mode == RecorderMode.KeepRunning)
-        }
-    }
-
-    fun stopRecorder() {
-        viewModelScope.launch { recorder.shutDown() }
-    }
-
-    fun unpair() {
-        viewModelScope.launch { recorder.unpair() }
-    }
-
-    /** The audio permission was refused; [permanent] when the system will not ask again. */
-    fun restoreDenied(permanent: Boolean) {
-        restore.value = RestoreStatus.Denied(permanent)
-    }
-
-    /** Hides the result of the last restore. */
-    fun clearRestore() {
-        if (restore.value !is RestoreStatus.Running) restore.value = RestoreStatus.Idle
-    }
-
-    /** Adds back recordings and voice messages found in shared storage; needs the audio permission. */
-    fun restore() {
-        if (restore.value == RestoreStatus.Running) return
-        restore.value = RestoreStatus.Running
-        viewModelScope.launch {
-            restore.value = try {
-                RestoreStatus.Done(restoreRecordings())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                RestoreStatus.Failed
-            }
-        }
-    }
-
-    fun update(transform: (RecordingSettings) -> RecordingSettings) {
-        viewModelScope.launch { settings.updateRecordingSettings(transform) }
-    }
-
-    private fun developerOptionsOn() =
-        Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
-}
 
 @Serializable
 data object RecorderSettingsKey : NavKey
@@ -227,6 +103,7 @@ fun RecorderSettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
+    val openSettings = rememberIntentLauncher()
     val askToRestore = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             viewModel.restore()
@@ -249,11 +126,7 @@ fun RecorderSettingsScreen(
     LargeHeaderList(
         title = stringResource(R.string.feature_recorder_record_calls),
         navigationIcon = {
-            ParloIconButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.feature_recorder_back),
-                onClick = onBack,
-            )
+            ParloBackButton(onBack)
         },
     ) {
         singleCard("status") { RecorderStatusCard(state, viewModel, context) }
@@ -319,7 +192,7 @@ fun RecorderSettingsScreen(
                         subtitleContent = { RestoreSubtitle(state.restore) },
                         onClick = when {
                             running -> null
-                            blocked -> ({ context.openAppSettings() })
+                            blocked -> ({ openSettings(context.appDetailsIntent()) })
                             else -> ({ askToRestore.launch(RestoreRecordings.permission) })
                         },
                     )
@@ -528,7 +401,7 @@ private fun RestoreSubtitle(status: RestoreStatus) {
             val idle = shown == RestoreStatus.Idle
             Text(
                 text = if (idle) stringResource(R.string.feature_recorder_restore_summary) else restoreMessage(shown),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                style = ParloThemeExtras.typography.listCaption,
                 color = if (idle) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
@@ -580,29 +453,11 @@ private fun restoreMessage(status: RestoreStatus): String = when (status) {
         }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
-private fun Context.openAppSettings() {
-    startActivity(
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
-}
+internal fun Context.appDetailsIntent(): Intent =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
 
 private const val RESTORE_STATUS_MILLIS = 6_000L
 private const val FADE_MILLIS = 150
-private const val DISABLED_ALPHA = 0.38f
-
-/** Fades to the disabled look and tells TalkBack the row is disabled. */
-@Composable
-private fun Modifier.dimmed(disabled: Boolean): Modifier {
-    val alpha by animateFloatAsState(if (disabled) DISABLED_ALPHA else 1f, ParloMotion.standard(), label = "dim")
-    return graphicsLayer { this.alpha = alpha }.then(if (disabled) Modifier.semantics { disabled() } else Modifier)
-}
 
 private fun Context.openDeveloperOptions() {
     try {

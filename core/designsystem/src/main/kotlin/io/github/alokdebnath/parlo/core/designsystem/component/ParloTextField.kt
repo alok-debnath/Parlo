@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 
 /**
@@ -156,7 +157,7 @@ fun ParloTextField(
                                     .clip(CircleShape)
                                     .pressable(
                                         onClick = { state.clearText() },
-                                        pressedScale = 0.86f,
+                                        pressedScale = PressScale.Icon,
                                         highlight = true,
                                     ),
                                 contentAlignment = Alignment.Center,

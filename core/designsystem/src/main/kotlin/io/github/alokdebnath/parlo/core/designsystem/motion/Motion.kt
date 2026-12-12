@@ -43,6 +43,25 @@ object ParloMotion {
     val screen: FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 1f, stiffness = 380f)
 }
 
+/** How far each kind of control shrinks while pressed, so like controls feel alike. */
+@Suppress("ktlint:standard:property-naming")
+object PressScale {
+    /** Round icon buttons and other small hit targets. */
+    const val Icon = 0.88f
+
+    /** Pill buttons and tab items. */
+    const val Button = 0.94f
+
+    /** Tiles and square keys. */
+    const val Tile = 0.92f
+
+    /** Rows and anything that fills the width: barely moves. */
+    const val Row = 0.985f
+
+    /** Everything else. */
+    const val Default = 0.97f
+}
+
 /** Haptic feedback with names for what happened, mapped to the best constant per Android version. */
 @Immutable
 class Haptics internal constructor(private val view: View) {
@@ -128,7 +147,7 @@ fun Modifier.pressable(
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     role: Role? = Role.Button,
-    pressedScale: Float = 0.97f,
+    pressedScale: Float = PressScale.Default,
     haptic: Boolean = true,
     onClickLabel: String? = null,
     onLongClickLabel: String? = null,

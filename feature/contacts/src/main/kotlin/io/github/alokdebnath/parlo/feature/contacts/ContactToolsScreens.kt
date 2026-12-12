@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -42,6 +41,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.CheckRow
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
@@ -57,21 +57,12 @@ import io.github.alokdebnath.parlo.core.model.DuplicateReason
 import java.util.concurrent.TimeUnit
 
 @Composable
-private fun BackButton(onBack: () -> Unit) {
-    ParloIconButton(
-        Icons.AutoMirrored.Filled.ArrowBack,
-        stringResource(R.string.feature_contacts_back),
-        onClick = onBack,
-    )
-}
-
-@Composable
 fun ContactGroupsScreen(navigator: ContactsNavigator, viewModel: ContactGroupsViewModel = hiltViewModel()) {
     val groups by viewModel.groupList.collectAsStateWithLifecycle()
     var creating by rememberSaveable { mutableStateOf(false) }
     LargeHeaderList(
         title = stringResource(R.string.feature_contacts_groups),
-        navigationIcon = { BackButton(navigator::back) },
+        navigationIcon = { ParloBackButton(navigator::back) },
         actions = {
             ParloIconButton(
                 Icons.Filled.Add,
@@ -141,7 +132,7 @@ fun ContactGroupScreen(
     LargeHeaderList(
         title = shownTitle,
         subtitle = members?.let { pluralStringResource(R.plurals.feature_contacts_members, it.size, it.size) },
-        navigationIcon = { BackButton(navigator::back) },
+        navigationIcon = { ParloBackButton(navigator::back) },
         actions = {
             ParloIconButton(
                 Icons.Filled.PersonAdd,
@@ -206,7 +197,6 @@ fun ContactGroupScreen(
         onDismiss = { confirmDelete = false },
         confirmLabel = stringResource(R.string.feature_contacts_delete),
         onConfirm = { viewModel.delete(navigator::back) },
-        dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = stringResource(R.string.feature_contacts_delete_group),
         destructive = true,
     )
@@ -235,7 +225,6 @@ private fun MemberPicker(
         onDismiss = onDismiss,
         confirmLabel = stringResource(R.string.feature_contacts_done),
         onConfirm = { onDone(chosen) },
-        dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = stringResource(R.string.feature_contacts_add_members),
     ) {
         LazyColumn(Modifier.heightIn(max = 420.dp).padding(vertical = 8.dp)) {
@@ -268,7 +257,7 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
         subtitle = items?.takeIf { it.isNotEmpty() }?.let {
             pluralStringResource(R.plurals.feature_contacts_count, it.size, it.size)
         },
-        navigationIcon = { BackButton(navigator::back) },
+        navigationIcon = { ParloBackButton(navigator::back) },
         actions = {
             if (!items.isNullOrEmpty()) {
                 ParloIconButton(
@@ -342,7 +331,6 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
         onDismiss = { confirmEmpty = false },
         confirmLabel = stringResource(R.string.feature_contacts_empty_trash),
         onConfirm = viewModel::emptyTrash,
-        dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = stringResource(R.string.feature_contacts_empty_trash_title),
         text = stringResource(R.string.feature_contacts_delete_forever_explain),
         destructive = true,
@@ -353,7 +341,6 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
         onDismiss = { confirmForever = null },
         confirmLabel = stringResource(R.string.feature_contacts_delete_forever),
         onConfirm = { forever?.let(viewModel::deleteForever) },
-        dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = stringResource(R.string.feature_contacts_delete_forever_title),
         text = stringResource(R.string.feature_contacts_delete_forever_explain),
         destructive = true,
@@ -368,7 +355,7 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
     val sameNumber = stringResource(R.string.feature_contacts_same_number)
     LargeHeaderList(
         title = stringResource(R.string.feature_contacts_duplicates),
-        navigationIcon = { BackButton(navigator::back) },
+        navigationIcon = { ParloBackButton(navigator::back) },
         actions = {
             if (!sets.isNullOrEmpty()) {
                 ParloButton(
@@ -420,7 +407,6 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
         onDismiss = { confirmMergeAll = false },
         confirmLabel = stringResource(R.string.feature_contacts_merge_all),
         onConfirm = viewModel::mergeAll,
-        dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = stringResource(R.string.feature_contacts_merge_all_title),
         text = stringResource(R.string.feature_contacts_merge_all_explain),
     )
@@ -449,7 +435,6 @@ private fun TextPrompt(
         confirmLabel = confirm,
         onConfirm = { onConfirm(text.trim()) },
         confirmEnabled = text.isNotBlank(),
-        dismissLabel = stringResource(R.string.feature_contacts_cancel),
         title = title,
     ) {
         ParloTextField(

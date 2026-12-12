@@ -11,8 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -59,15 +57,24 @@ import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ClipPlayButton
+import io.github.alokdebnath.parlo.core.designsystem.component.SelectableLeading
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
+import io.github.alokdebnath.parlo.core.designsystem.component.callKind
+import io.github.alokdebnath.parlo.core.designsystem.component.displayName
+import io.github.alokdebnath.parlo.core.designsystem.component.icon
+import io.github.alokdebnath.parlo.core.designsystem.component.label
+import io.github.alokdebnath.parlo.core.designsystem.format.rememberDuration
+import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionBlue
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
@@ -79,6 +86,13 @@ import io.github.alokdebnath.parlo.core.model.isMissedKind
  * One line of Recents: tap to expand with Call, Message and Details; swipe right to call and
  * left to message; long-press to start selecting.
  */
+private val RECENT_ROW_START = 18.dp
+private val RECENT_LEADING_SIZE = 22.dp
+private val RECENT_ROW_GAP = 16.dp
+
+/** Where a row's text starts: the divider under a row begins here. */
+internal val RECENT_TEXT_START = RECENT_ROW_START + RECENT_LEADING_SIZE + RECENT_ROW_GAP
+
 @Composable
 internal fun RecentRow(
     group: CallLogGroup,
@@ -120,7 +134,7 @@ internal fun RecentRow(
                     onClick = onClick,
                     onLongClick = onLongClick,
                     role = if (selecting) Role.Checkbox else Role.Button,
-                    pressedScale = 0.985f,
+                    pressedScale = PressScale.Row,
                     highlight = true,
                 ),
         ) {
@@ -146,39 +160,24 @@ internal fun RecentRow(
                         )
                     } else {
                         Row(
-                            modifier = Modifier.padding(start = 18.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
+                            modifier = Modifier.padding(
+                                start = RECENT_ROW_START,
+                                end = 20.dp,
+                                top = 16.dp,
+                                bottom = 16.dp,
+                            ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(RECENT_ROW_GAP),
                         ) {
                             // One UI leads with the call's direction, not a picture: quicker to scan.
                             // Entering selection, the call's icon turns into its checkbox and back.
-                            AnimatedContent(
-                                targetState = selecting,
-                                transitionSpec = {
-                                    (
-                                        fadeIn(
-                                            ParloMotion.standard(),
-                                        ) + scaleIn(ParloMotion.bouncy(), initialScale = 0.6f)
-                                        )
-                                        .togetherWith(
-                                            fadeOut(ParloMotion.standard()) +
-                                                scaleOut(ParloMotion.standard(), targetScale = 0.6f),
-                                        )
-                                },
-                                modifier = Modifier.size(22.dp),
-                                contentAlignment = Alignment.Center,
-                                label = "leading",
-                            ) { choosing ->
-                                if (choosing) {
-                                    Checkbox(checked = selected, onCheckedChange = null)
-                                } else {
-                                    Icon(
-                                        call.type.icon,
-                                        contentDescription = call.type.label(),
-                                        modifier = Modifier.morph(morph, MorphKey.Icon).size(18.dp),
-                                        tint = call.type.tint(),
-                                    )
-                                }
+                            SelectableLeading(selecting = selecting, selected = selected, size = RECENT_LEADING_SIZE) {
+                                Icon(
+                                    call.type.icon,
+                                    contentDescription = call.type.label(),
+                                    modifier = Modifier.morph(morph, MorphKey.Icon).size(18.dp),
+                                    tint = call.type.tint(),
+                                )
                             }
                             Column(Modifier.weight(1f)) {
                                 // The name alone is the shared piece, so it grows into the expanded title
@@ -187,10 +186,7 @@ internal fun RecentRow(
                                 Row(Modifier.semantics(mergeDescendants = true) {}) {
                                     Text(
                                         text = title,
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontSize = 17.sp,
-                                            lineHeight = 23.sp,
-                                        ),
+                                        style = ParloThemeExtras.typography.listTitle,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false).morph(morph, MorphKey.Title),
@@ -198,10 +194,7 @@ internal fun RecentRow(
                                     if (group.count > 1) {
                                         Text(
                                             text = " (${group.count})",
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontSize = 17.sp,
-                                                lineHeight = 23.sp,
-                                            ),
+                                            style = ParloThemeExtras.typography.listTitle,
                                             maxLines = 1,
                                         )
                                     }
@@ -230,8 +223,8 @@ internal fun RecentRow(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = timeOfDay(call.dateMillis),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                    text = rememberTimeOfDay(call.dateMillis),
+                                    style = ParloThemeExtras.typography.listCaption,
                                     modifier = Modifier.morph(morph, MorphKey.Time),
                                     fontWeight = if (missed) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (missed) {
@@ -385,8 +378,9 @@ private fun ExpandedHeader(
                     modifier = Modifier.morph(morph, MorphKey.Icon).size(16.dp),
                 )
                 val kind = call.type.callKind()
+                val duration = rememberDuration(call.durationSeconds)
                 Text(
-                    if (call.durationSeconds > 0) "$kind, ${formatDuration(call.durationSeconds)}" else kind,
+                    if (call.durationSeconds > 0) "$kind, $duration" else kind,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
                     color = typeColor,
                     maxLines = 1,
@@ -395,8 +389,8 @@ private fun ExpandedHeader(
                 )
             }
             Text(
-                timeOfDay(call.dateMillis),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                rememberTimeOfDay(call.dateMillis),
+                style = ParloThemeExtras.typography.listCaption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.morph(morph, MorphKey.Time),
             )
@@ -441,7 +435,7 @@ private fun ExpandedAction(icon: ImageVector, label: String, onClick: () -> Unit
             .size(56.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .pressable(onClick = onClick, pressedScale = 0.9f)
+            .pressable(onClick = onClick, pressedScale = PressScale.Tile)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

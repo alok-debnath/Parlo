@@ -2,8 +2,6 @@
 <resources>
     <!-- Caller -->
     <string name="feature_incall_unknown_number">Unknown number</string>
-    <string name="feature_incall_private_number">Private number</string>
-    <string name="feature_incall_payphone">Payphone</string>
     <string name="feature_incall_conference">Conference call</string>
     <plurals name="feature_incall_conference_count">
         <item quantity="one">%1$d person</item>
@@ -77,7 +75,6 @@
     <string name="feature_incall_post_dial_no">Don\'t send</string>
     <string name="feature_incall_record">Record</string>
     <string name="feature_incall_recording">Recording</string>
-    <string name="feature_incall_audio">Audio</string>
     <string name="feature_incall_details_pair">%1$s  ·  %2$s</string>
     <string name="feature_incall_swipe_hint">Incoming call</string>
     <string name="feature_incall_more">More options</string>

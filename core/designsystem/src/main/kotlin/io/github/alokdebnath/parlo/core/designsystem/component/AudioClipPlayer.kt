@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import java.util.Locale
@@ -145,7 +146,7 @@ fun AudioClipPlayer(
                             if (playing) onPlay()
                         }
                     }
-                }, pressedScale = 0.88f)
+                }, pressedScale = PressScale.Icon)
                 .padding(7.dp)
                 .clip(CircleShape)
                 .background(
@@ -279,7 +280,7 @@ fun ClipPlayButton(
                         }
                     }
                 },
-                pressedScale = 0.88f,
+                pressedScale = PressScale.Icon,
             )
             .semantics {
                 contentDescription = if (playing) pauseLabel else playLabel

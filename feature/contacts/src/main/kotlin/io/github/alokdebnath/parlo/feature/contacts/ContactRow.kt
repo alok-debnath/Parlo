@@ -1,14 +1,6 @@
 package io.github.alokdebnath.parlo.feature.contacts
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,17 +19,21 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
-import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.component.SelectableLeading
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 
 /** Space from the card edge to the name: inset, 40dp avatar, gap. Dividers start here. */
-internal val ContactNameStart = ParloSpacing.rowInset + 40.dp + 16.dp
+private val CONTACT_AVATAR_SIZE = 40.dp
+private val CONTACT_ROW_GAP = 16.dp
+
+/** Where a contact's name starts: the divider under a row begins here. */
+internal val ContactNameStart = ParloSpacing.rowInset + CONTACT_AVATAR_SIZE + CONTACT_ROW_GAP
 
 @Composable
 internal fun ContactRow(
@@ -66,51 +62,32 @@ internal fun ContactRow(
             .heightIn(min = 64.dp)
             .padding(horizontal = ParloSpacing.rowInset, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(CONTACT_ROW_GAP),
     ) {
-        AnimatedContent(
-            targetState = selecting,
-            transitionSpec = {
-                (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.6f))
-                    .togetherWith(
-                        fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 0.6f),
-                    )
-                    .using(SizeTransform(clip = false))
-            },
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(40.dp),
-            label = "avatar or checkbox",
-        ) { picking ->
-            if (picking) {
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Checkbox(checked = selected, onCheckedChange = null)
-                }
-            } else {
-                Avatar(
-                    name = displayName,
-                    photoUri = contact.photoUri,
-                    size = 40.dp,
-                    // Grows into the details' large picture when the contact opens.
-                    modifier = if (sharedAvatar) {
-                        Modifier.sharedTextAcrossScreens(SharedKeys.avatar("contact-${contact.id}"))
-                    } else {
-                        Modifier
-                    },
-                )
-            }
+        SelectableLeading(selecting = selecting, selected = selected, size = CONTACT_AVATAR_SIZE) {
+            Avatar(
+                name = displayName,
+                photoUri = contact.photoUri,
+                size = CONTACT_AVATAR_SIZE,
+                // Grows into the details' large picture when the contact opens.
+                modifier = if (sharedAvatar) {
+                    Modifier.sharedTextAcrossScreens(SharedKeys.avatar("contact-${contact.id}"))
+                } else {
+                    Modifier
+                },
+            )
         }
         Column(Modifier.weight(1f)) {
             Text(
                 displayName,
-                style = MaterialTheme.typography.bodyLarge,
-                fontSize = 17.sp,
+                style = ParloThemeExtras.typography.listTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = ParloThemeExtras.typography.listCaption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )

@@ -90,6 +90,7 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import io.github.alokdebnath.parlo.core.designsystem.R
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import kotlin.math.roundToInt
@@ -141,7 +142,7 @@ fun ParloMenu(
 
 /** Room around the card inside the popup window, so its shadow isn't cut off. */
 private val ShadowMargin = 28.dp
-private val CardShape = RoundedCornerShape(24.dp)
+private val CardShape = RoundedCornerShape(CARD_RADIUS)
 private val PillInset = 6.dp
 private val PillShape = 18.dp
 private val BlurRadius = 28.dp
@@ -384,7 +385,7 @@ private fun MenuRow(entry: MenuEntry, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val textColor by animateColorAsState(
         when {
-            !entry.enabled -> colors.onSurface.copy(alpha = 0.38f)
+            !entry.enabled -> colors.onSurface.copy(alpha = ParloAlpha.disabled)
             entry.destructive -> colors.error
             entry.selected == true -> colors.primary
             else -> colors.onSurface
@@ -400,7 +401,7 @@ private fun MenuRow(entry: MenuEntry, modifier: Modifier, onClick: () -> Unit) {
                 onClick = onClick,
                 enabled = entry.enabled,
                 role = if (entry.selected != null) Role.RadioButton else Role.Button,
-                pressedScale = 0.98f,
+                pressedScale = PressScale.Row,
             )
             .then(if (entry.selected != null) Modifier.semantics { selected = entry.selected } else Modifier)
             .padding(horizontal = 20.dp, vertical = 12.dp),
