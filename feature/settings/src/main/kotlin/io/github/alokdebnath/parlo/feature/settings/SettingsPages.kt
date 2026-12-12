@@ -19,16 +19,16 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,6 +51,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
@@ -464,45 +465,38 @@ private fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsVi
             )
         }
     }
-    editing?.let { index ->
-        val text = rememberTextFieldState(messages.getOrNull(index).orEmpty())
-        val save = {
-            val trimmed = text.text.toString().trim()
-            if (trimmed.isNotEmpty()) {
-                viewModel.updateCall { settings ->
-                    val list = settings.quickDeclineMessages.toMutableList()
-                    if (index < list.size) list[index] = trimmed else list += trimmed
-                    settings.copy(quickDeclineMessages = list)
-                }
-                editing = null
+    val text = rememberTextFieldState()
+    // Each opening starts from the message being edited (or empty for a new one).
+    LaunchedEffect(editing) { editing?.let { text.setTextAndPlaceCursorAtEnd(messages.getOrNull(it).orEmpty()) } }
+    val save = {
+        val trimmed = text.text.toString().trim()
+        val index = editing
+        if (index != null && trimmed.isNotEmpty()) {
+            viewModel.updateCall { settings ->
+                val list = settings.quickDeclineMessages.toMutableList()
+                if (index < list.size) list[index] = trimmed else list += trimmed
+                settings.copy(quickDeclineMessages = list)
             }
+            editing = null
         }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            text = {
-                ParloTextField(
-                    state = text,
-                    hint = stringResource(R.string.feature_settings_message_hint),
-                    clearDescription = stringResource(R.string.feature_settings_clear),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    onKeyboardAction = { save() },
-                )
-            },
-            confirmButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_settings_save),
-                    onClick = save,
-                    style = ButtonStyle.Text,
-                    enabled = text.text.isNotBlank(),
-                )
-            },
-            dismissButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_settings_cancel),
-                    onClick = { editing = null },
-                    style = ButtonStyle.Text,
-                )
-            },
+    }
+    ParloDialog(
+        visible = editing != null,
+        onDismiss = { editing = null },
+        confirmLabel = stringResource(R.string.feature_settings_save),
+        onConfirm = { save() },
+        confirmEnabled = text.text.isNotBlank(),
+        dismissLabel = stringResource(R.string.feature_settings_cancel),
+    ) {
+        ParloTextField(
+            state = text,
+            hint = stringResource(R.string.feature_settings_message_hint),
+            clearDescription = stringResource(R.string.feature_settings_clear),
+            modifier = Modifier.padding(horizontal = 24.dp),
+            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+            autoFocus = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            onKeyboardAction = { save() },
         )
     }
 }

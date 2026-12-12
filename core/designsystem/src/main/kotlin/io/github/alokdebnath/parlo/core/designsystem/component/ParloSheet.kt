@@ -1,0 +1,59 @@
+package io.github.alokdebnath.parlo.core.designsystem.component
+
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+/**
+ * A One UI bottom sheet: 28dp top corners on an opaque surface and a drag handle. [content]
+ * gets a `close` that slides the sheet away first, then runs [onHidden] and the chosen action, so
+ * picking an option never snaps the sheet off. Pass [containerColor] where the surroundings are
+ * see-through (the call screen).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ParloSheet(
+    onDismiss: () -> Unit,
+    onHidden: () -> Unit = onDismiss,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    content: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
+) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    val close: (() -> Unit) -> Unit = { action ->
+        if (!closing) {
+            closing = true
+            scope.launch { sheet.hide() }.invokeOnCompletion { cause ->
+                // Cancelled (the sheet left the screen first): nothing was chosen.
+                if (cause == null) {
+                    onHidden()
+                    action()
+                }
+            }
+        }
+    }
+    ModalBottomSheet(
+        // A scrim tap while a choice is sliding away must not count as a dismissal.
+        onDismissRequest = { if (!closing) onDismiss() },
+        sheetState = sheet,
+        shape = SheetShape,
+        containerColor = containerColor,
+    ) {
+        content(close)
+    }
+}

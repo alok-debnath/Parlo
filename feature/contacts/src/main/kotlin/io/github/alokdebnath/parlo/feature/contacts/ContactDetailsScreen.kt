@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -60,16 +59,16 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
-import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
-import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -182,66 +181,40 @@ fun ContactDetailsScreen(
         }
     }
 
-    if (contact != null && confirmBlock) {
-        AlertDialog(
-            onDismissRequest = { confirmBlock = false },
-            title = { Text(stringResource(R.string.feature_contacts_block_title, contact.displayName)) },
-            text = { Text(stringResource(R.string.feature_contacts_block_explain)) },
-            confirmButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_block),
-                    style = ButtonStyle.Text,
-                    contentColor = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        confirmBlock = false
-                        viewModel.setBlocked(true)
-                    },
-                )
-            },
-            dismissButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_cancel),
-                    style = ButtonStyle.Text,
-                    onClick = { confirmBlock = false },
-                )
-            },
-        )
-    }
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(resources.getQuantityString(R.plurals.feature_contacts_delete_confirm, 1, 1)) },
-            text = { Text(stringResource(R.string.feature_contacts_delete_explain)) },
-            confirmButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_delete),
-                    style = ButtonStyle.Text,
-                    contentColor = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        confirmDelete = false
-                        viewModel.delete(
-                            onDeleted = { undo ->
-                                navigator.back()
-                                messenger.show(
-                                    resources.getQuantityString(R.plurals.feature_contacts_deleted, 1, 1),
-                                    undoLabel,
-                                    undo,
-                                )
-                            },
-                            onFailed = { messenger.show(deleteFailed) },
-                        )
-                    },
-                )
-            },
-            dismissButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_cancel),
-                    style = ButtonStyle.Text,
-                    onClick = { confirmDelete = false },
-                )
-            },
-        )
-    }
+    // The contact may drop out of state (deleted) while the dialog slides away; keep what it showed.
+    val shownContact = rememberLastNonNull(contact)
+    ParloDialog(
+        visible = contact != null && confirmBlock,
+        onDismiss = { confirmBlock = false },
+        confirmLabel = stringResource(R.string.feature_contacts_block),
+        onConfirm = { viewModel.setBlocked(true) },
+        dismissLabel = stringResource(R.string.feature_contacts_cancel),
+        title = shownContact?.let { stringResource(R.string.feature_contacts_block_title, it.displayName) },
+        text = stringResource(R.string.feature_contacts_block_explain),
+        destructive = true,
+    )
+    ParloDialog(
+        visible = confirmDelete,
+        onDismiss = { confirmDelete = false },
+        confirmLabel = stringResource(R.string.feature_contacts_delete),
+        onConfirm = {
+            viewModel.delete(
+                onDeleted = { undo ->
+                    navigator.back()
+                    messenger.show(
+                        resources.getQuantityString(R.plurals.feature_contacts_deleted, 1, 1),
+                        undoLabel,
+                        undo,
+                    )
+                },
+                onFailed = { messenger.show(deleteFailed) },
+            )
+        },
+        dismissLabel = stringResource(R.string.feature_contacts_cancel),
+        title = resources.getQuantityString(R.plurals.feature_contacts_delete_confirm, 1, 1),
+        text = stringResource(R.string.feature_contacts_delete_explain),
+        destructive = true,
+    )
 }
 
 @Composable

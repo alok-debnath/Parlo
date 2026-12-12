@@ -28,6 +28,7 @@
     <string name="feature_contacts_settings">Settings</string>
     <string name="feature_contacts_close">Close</string>
     <string name="feature_contacts_cancel">Cancel</string>
+    <string name="feature_contacts_clear">Clear</string>
     <string name="feature_contacts_delete">Delete</string>
     <string name="feature_contacts_share">Share</string>
     <plurals name="feature_contacts_selected">

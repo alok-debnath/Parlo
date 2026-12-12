@@ -528,7 +528,7 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
             onDismiss = { viewModel.hangUp(call) },
         )
     }
-    call.postDialWait?.let { digits -> PostDialDialog(digits) { viewModel.continuePostDial(call, it) } }
+    PostDialDialog(call.postDialWait) { viewModel.continuePostDial(call, it) }
 }
 
 /** Why recording failed, shown for a few seconds above the buttons. */

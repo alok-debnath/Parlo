@@ -8,30 +8,43 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +56,12 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 /**
  * One UI's text field: a 52dp pill on a soft grey fill. The hint fades out as you type and a
  * clear button scales in. [clearDescription] is the clear button's TalkBack label.
+ *
+ * [label] shows a small caption above the field (for forms where the hint is not enough).
+ * With [singleLine] off the field grows from [minLines] and takes 20dp corners instead of a
+ * pill, with no clear button. [container] is the fill: pass a lighter or darker surface where
+ * the field sits on one of the same colour (inside a dialog). [autoFocus] focuses the field
+ * and shows the keyboard when it enters the composition.
  */
 @Composable
 fun ParloTextField(
@@ -50,65 +69,155 @@ fun ParloTextField(
     hint: String,
     clearDescription: String,
     modifier: Modifier = Modifier,
+    label: String? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = Int.MAX_VALUE,
+    container: Color = Color.Unspecified,
+    autoFocus: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    BasicTextField(
-        state = state,
-        modifier = modifier.fillMaxWidth().semantics { contentDescription = hint },
-        lineLimits = TextFieldLineLimits.SingleLine,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, color = colors.onSurface),
-        cursorBrush = SolidColor(colors.primary),
-        keyboardOptions = keyboardOptions,
-        onKeyboardAction = onKeyboardAction,
-        decorator = { inner ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHigh)
-                    .padding(start = 20.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    val hintAlpha by animateFloatAsState(
-                        if (state.text.isEmpty()) 1f else 0f,
-                        ParloMotion.standard(),
-                        label = "hint",
-                    )
-                    Text(
-                        hint,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        // The field carries the label, so TalkBack skips the placeholder.
-                        modifier = Modifier.graphicsLayer { alpha = hintAlpha }.clearAndSetSemantics {},
-                    )
-                    inner()
-                }
-                AnimatedVisibility(
-                    visible = state.text.isNotEmpty(),
-                    enter = fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.bouncy(), initialScale = 0.6f),
-                    exit = fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 0.6f),
+    val fill = container.takeOrElse { colors.surfaceContainerHigh }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    if (autoFocus) {
+        LaunchedEffect(Unit) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+        if (label != null) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, bottom = 6.dp).clearAndSetSemantics {},
+            )
+        }
+        BasicTextField(
+            state = state,
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester)
+                .semantics { contentDescription = if (label != null) "$label, $hint" else hint },
+            lineLimits = if (singleLine) {
+                TextFieldLineLimits.SingleLine
+            } else {
+                TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines)
+            },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, color = colors.onSurface),
+            cursorBrush = SolidColor(colors.primary),
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            decorator = { inner ->
+                val shape = if (singleLine) CircleShape else RoundedCornerShape(20.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clip(shape)
+                        .background(fill)
+                        .padding(start = 20.dp, end = if (singleLine) 4.dp else 20.dp),
+                    verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
                 ) {
                     Box(
-                        Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .pressable(onClick = { state.clearText() }, pressedScale = 0.86f, highlight = true),
-                        contentAlignment = Alignment.Center,
+                        Modifier.weight(1f).padding(vertical = if (singleLine) 0.dp else 14.dp),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = clearDescription,
-                            modifier = Modifier.size(20.dp),
-                            tint = colors.onSurfaceVariant,
+                        val hintAlpha by animateFloatAsState(
+                            if (state.text.isEmpty()) 1f else 0f,
+                            ParloMotion.standard(),
+                            label = "hint",
                         )
+                        Text(
+                            hint,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            // The field carries the label, so TalkBack skips the placeholder.
+                            modifier = Modifier.graphicsLayer { alpha = hintAlpha }.clearAndSetSemantics {},
+                        )
+                        inner()
+                    }
+                    if (singleLine) {
+                        AnimatedVisibility(
+                            visible = state.text.isNotEmpty(),
+                            enter = fadeIn(ParloMotion.standard()) +
+                                scaleIn(ParloMotion.bouncy(), initialScale = 0.6f),
+                            exit = fadeOut(ParloMotion.standard()) +
+                                scaleOut(ParloMotion.standard(), targetScale = 0.6f),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .pressable(
+                                        onClick = { state.clearText() },
+                                        pressedScale = 0.86f,
+                                        highlight = true,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = clearDescription,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
-            }
-        },
+            },
+        )
+    }
+}
+
+/**
+ * [ParloTextField] over a plain string: [value] is the source of truth, [onValueChange] reports
+ * every edit. For forms that keep their fields in a model rather than in a `TextFieldState`.
+ */
+@Composable
+fun ParloTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    clearDescription: String,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = Int.MAX_VALUE,
+    container: Color = Color.Unspecified,
+    autoFocus: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+) {
+    val state = rememberTextFieldState(value)
+    val latest by rememberUpdatedState(onValueChange)
+    val current by rememberUpdatedState(value)
+    // The model changed from outside (a row removed, a contact picked): show it.
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { if (it != current) latest(it) }
+    }
+    ParloTextField(
+        state = state,
+        hint = hint,
+        clearDescription = clearDescription,
+        modifier = modifier,
+        label = label,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        container = container,
+        autoFocus = autoFocus,
+        keyboardOptions = keyboardOptions,
+        onKeyboardAction = onKeyboardAction,
     )
 }

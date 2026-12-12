@@ -242,7 +242,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                                 }
                                 entry<ContactTrashKey> { ContactTrashScreen(navigator = contactsNavigator) }
                                 entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
-                                entry<RecordingsKey> { RecordingsScreen() }
+                                entry<RecordingsKey> { RecordingsScreen(onBack = goBack) }
                                 entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }
                                 entry<SettingsPageKey> { key ->
                                     SettingsPageScreen(page = key.page, navigator = settingsNavigator)

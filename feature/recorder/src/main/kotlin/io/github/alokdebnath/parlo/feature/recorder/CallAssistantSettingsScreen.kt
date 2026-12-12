@@ -21,14 +21,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +61,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.ListGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
@@ -582,16 +580,17 @@ private fun SpokenGreeting(text: String, previewing: Boolean, viewModel: CallAss
     }
     ListGroup(Modifier.padding(bottom = 12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ParloTextField(
                 value = input,
                 onValueChange = {
                     edited = true
                     input = it
                 },
-                label = { Text(stringResource(R.string.feature_recorder_assistant_greeting_text)) },
-                placeholder = { Text(stringResource(R.string.feature_recorder_assistant_greeting_default)) },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.feature_recorder_assistant_greeting_text),
+                hint = stringResource(R.string.feature_recorder_assistant_greeting_default),
+                clearDescription = stringResource(R.string.feature_recorder_clear),
+                singleLine = false,
+                minLines = 3,
             )
             ParloButton(
                 text = stringResource(

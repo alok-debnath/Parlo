@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -31,14 +30,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,15 +53,16 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
-import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloSheet
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionAction
@@ -75,6 +70,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
@@ -207,48 +203,31 @@ fun ContactsScreen(
         )
     }
 
-    if (confirmDelete) {
+    run {
         val undoLabel = stringResource(R.string.feature_contacts_undo)
         val deleteFailed = stringResource(R.string.feature_contacts_delete_failed)
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = {
-                Text(
-                    pluralStringResource(
-                        R.plurals.feature_contacts_delete_confirm,
-                        state.selected.size,
-                        state.selected.size,
-                    ),
-                )
-            },
-            text = { Text(stringResource(R.string.feature_contacts_delete_explain)) },
-            confirmButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_delete),
-                    style = ButtonStyle.Text,
-                    contentColor = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        confirmDelete = false
-                        viewModel.deleteSelected(
-                            onDeleted = { deleted, undo ->
-                                messenger.show(
-                                    resources.getQuantityString(R.plurals.feature_contacts_deleted, deleted, deleted),
-                                    undoLabel,
-                                    undo,
-                                )
-                            },
-                            onFailed = { messenger.show(deleteFailed) },
+        // Confirming clears the selection; keep the count the dialog opened with.
+        val count = rememberLastNonNull(state.selected.size.takeIf { it > 0 }) ?: 1
+        ParloDialog(
+            visible = confirmDelete,
+            onDismiss = { confirmDelete = false },
+            confirmLabel = stringResource(R.string.feature_contacts_delete),
+            onConfirm = {
+                viewModel.deleteSelected(
+                    onDeleted = { deleted, undo ->
+                        messenger.show(
+                            resources.getQuantityString(R.plurals.feature_contacts_deleted, deleted, deleted),
+                            undoLabel,
+                            undo,
                         )
                     },
+                    onFailed = { messenger.show(deleteFailed) },
                 )
             },
-            dismissButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_cancel),
-                    style = ButtonStyle.Text,
-                    onClick = { confirmDelete = false },
-                )
-            },
+            dismissLabel = stringResource(R.string.feature_contacts_cancel),
+            title = pluralStringResource(R.plurals.feature_contacts_delete_confirm, count, count),
+            text = stringResource(R.string.feature_contacts_delete_explain),
+            destructive = true,
         )
     }
     pendingImport?.let { uri ->
@@ -477,29 +456,20 @@ private fun ContactsMenu(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AccountPickerSheet(
     accounts: List<ContactAccount>,
     onPick: (ContactAccount) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    var closing by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = { if (!closing) onDismiss() }, sheetState = sheet) {
+    ParloSheet(onDismiss) { close ->
         SectionHeader(stringResource(R.string.feature_contacts_save_to))
         accounts.forEach { account ->
             ParloRow(
                 title = if (account.isDevice) stringResource(R.string.feature_contacts_device) else account.label,
                 subtitle = account.type,
-                // Slide the sheet away first, then hand the pick over, unless the screen left meanwhile.
-                onClick = {
-                    if (!closing) {
-                        closing = true
-                        scope.launch { sheet.hide() }.invokeOnCompletion { cause -> if (cause == null) onPick(account) }
-                    }
-                },
+                // Slide the sheet away first, then hand the pick over.
+                onClick = { close { onPick(account) } },
             )
         }
         Box(Modifier.navigationBarsPadding().padding(bottom = 16.dp))

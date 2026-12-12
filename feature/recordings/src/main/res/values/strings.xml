@@ -1,5 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="feature_recordings_title">Call recordings</string>
     <string name="feature_recordings_empty_title">No recordings yet</string>
     <string name="feature_recordings_empty_message">Recorded calls will show up here.</string>
+    <string name="feature_recordings_no_matches">No matching recordings</string>
+    <string name="feature_recordings_back">Back</string>
+    <string name="feature_recordings_search">Search recordings</string>
+    <string name="feature_recordings_search_hint">Name or number</string>
+    <string name="feature_recordings_close">Close search</string>
+    <string name="feature_recordings_play">Play recording</string>
+    <string name="feature_recordings_pause">Pause recording</string>
+    <string name="feature_recordings_unavailable">This recording can\'t be played</string>
+    <string name="feature_recordings_position">Playback position</string>
+    <string name="feature_recordings_call">Call</string>
+    <string name="feature_recordings_share">Share</string>
+    <string name="feature_recordings_delete">Delete</string>
+    <string name="feature_recordings_cancel">Cancel</string>
+    <string name="feature_recordings_incoming">Incoming call</string>
+    <string name="feature_recordings_outgoing">Outgoing call</string>
+    <string name="feature_recordings_today">Today</string>
+    <string name="feature_recordings_yesterday">Yesterday</string>
+    <string name="feature_recordings_delete_failed">Some recordings couldn\'t be deleted</string>
+    <plurals name="feature_recordings_summary">
+        <item quantity="one">%d recording</item>
+        <item quantity="other">%d recordings</item>
+    </plurals>
+    <plurals name="feature_recordings_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="feature_recordings_deleted">
+        <item quantity="one">%d recording deleted</item>
+        <item quantity="other">%d recordings deleted</item>
+    </plurals>
+    <plurals name="feature_recordings_delete_confirm">
+        <item quantity="one">Delete this recording? It can\'t be undone.</item>
+        <item quantity="other">Delete %d recordings? They can\'t be undone.</item>
+    </plurals>
+    <string name="feature_recordings_kept">Recording kept</string>
+    <string name="feature_recordings_cant_share">This recording can\'t be shared</string>
 </resources>

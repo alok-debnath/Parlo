@@ -47,11 +47,9 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +72,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -94,9 +93,12 @@ import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
@@ -285,29 +287,15 @@ fun DialerScreen(
         }
     }
 
-    askSpeedDial?.let { key ->
-        AlertDialog(
-            onDismissRequest = { askSpeedDial = null },
-            text = { Text(stringResource(R.string.feature_dialer_speed_dial_ask, key)) },
-            confirmButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_dialer_assign),
-                    style = ButtonStyle.Text,
-                    onClick = {
-                        askSpeedDial = null
-                        onOpenSpeedDial()
-                    },
-                )
-            },
-            dismissButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_dialer_cancel),
-                    style = ButtonStyle.Text,
-                    onClick = { askSpeedDial = null },
-                )
-            },
-        )
-    }
+    val askedKey = rememberLastNonNull(askSpeedDial)
+    ParloDialog(
+        visible = askSpeedDial != null,
+        onDismiss = { askSpeedDial = null },
+        confirmLabel = stringResource(R.string.feature_dialer_assign),
+        onConfirm = onOpenSpeedDial,
+        dismissLabel = stringResource(R.string.feature_dialer_cancel),
+        text = askedKey?.let { stringResource(R.string.feature_dialer_speed_dial_ask, it) },
+    )
 }
 
 /** What sits under the typed number: who it belongs to, an offer to save it, or nothing. */
@@ -658,62 +646,58 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: DialerViewModel = hiltViewMod
             }
         }
     }
-    editing?.let { key ->
-        var number by rememberSaveable(key) { mutableStateOf(state.speedDial[key].orEmpty()) }
-        // A number chosen from the contact list lands in the field, to be checked and saved.
-        LaunchedEffect(picked) {
-            picked?.let {
-                number = it
-                picked = null
-            }
+    val editedKey = rememberLastNonNull(editing)
+    var number by rememberSaveable { mutableStateOf("") }
+    // The field starts from the saved number each time the dialog opens.
+    LaunchedEffect(editing) { editing?.let { number = state.speedDial[it].orEmpty() } }
+    // A number chosen from the contact list lands in the field, to be checked and saved.
+    LaunchedEffect(picked) {
+        picked?.let {
+            number = it
+            picked = null
         }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(stringResource(R.string.feature_dialer_speed_dial_assign_title, key)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ParloButton(
-                        text = stringResource(R.string.feature_dialer_choose_contact),
-                        style = ButtonStyle.Tonal,
-                        icon = Icons.Filled.Contacts,
-                        onClick = {
-                            contactPicker.launch(
-                                Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI),
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
+    }
+    val saveNumber = {
+        editing?.let { viewModel.setSpeedDial(it, number) }
+        editing = null
+    }
+    ParloDialog(
+        visible = editing != null,
+        onDismiss = { editing = null },
+        confirmLabel = stringResource(R.string.feature_dialer_save),
+        onConfirm = { editedKey?.let { viewModel.setSpeedDial(it, number) } },
+        dismissLabel = stringResource(R.string.feature_dialer_cancel),
+        title = editedKey?.let { stringResource(R.string.feature_dialer_speed_dial_assign_title, it) },
+        neutralLabel = stringResource(R.string.feature_dialer_remove),
+        onNeutral = { editedKey?.let { viewModel.setSpeedDial(it, null) } },
+        neutralDestructive = true,
+    ) {
+        Column(
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ParloButton(
+                text = stringResource(R.string.feature_dialer_choose_contact),
+                style = ButtonStyle.Tonal,
+                icon = Icons.Filled.Contacts,
+                onClick = {
+                    contactPicker.launch(
+                        Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI),
                     )
-                    OutlinedTextField(
-                        value = number,
-                        onValueChange = { number = it },
-                        label = { Text(stringResource(R.string.feature_dialer_number)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    )
-                }
-            },
-            confirmButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_dialer_save),
-                    style = ButtonStyle.Text,
-                    onClick = {
-                        viewModel.setSpeedDial(key, number)
-                        editing = null
-                    },
-                )
-            },
-            dismissButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_dialer_remove),
-                    style = ButtonStyle.Text,
-                    contentColor = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        viewModel.setSpeedDial(key, null)
-                        editing = null
-                    },
-                )
-            },
-        )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ParloTextField(
+                value = number,
+                onValueChange = { number = it },
+                hint = stringResource(R.string.feature_dialer_number),
+                clearDescription = stringResource(R.string.feature_dialer_clear),
+                container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                autoFocus = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                onKeyboardAction = { saveNumber() },
+            )
+        }
     }
 }
 

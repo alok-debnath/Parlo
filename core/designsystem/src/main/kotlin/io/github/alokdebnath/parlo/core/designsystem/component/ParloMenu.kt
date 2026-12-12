@@ -35,7 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -444,14 +443,15 @@ fun MoreMenuButton(
         label = "menu button tint",
     )
     Box {
-        IconButton(
+        ParloIconButton(
+            icon = icon,
+            contentDescription = contentDescription,
             onClick = {
                 haptics.tap()
                 open = true
             },
-        ) {
-            Icon(icon, contentDescription = contentDescription, tint = iconTint)
-        }
+            tint = iconTint,
+        )
         ParloMenu(expanded = open, onDismiss = { open = false }, entries = entries, containerColor = menuColor)
     }
 }

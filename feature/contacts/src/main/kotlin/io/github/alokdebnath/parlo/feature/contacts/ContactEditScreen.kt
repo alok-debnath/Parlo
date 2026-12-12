@@ -32,12 +32,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,7 +56,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
@@ -231,30 +231,15 @@ fun ContactEditScreen(
             viewModel.setAccount(it)
         }, onDismiss = { showAccounts = false })
     }
-    if (confirmDiscard) {
-        AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
-            title = { Text(stringResource(R.string.feature_contacts_discard_title)) },
-            confirmButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_discard),
-                    style = ButtonStyle.Text,
-                    contentColor = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        confirmDiscard = false
-                        navigator.back()
-                    },
-                )
-            },
-            dismissButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_keep_editing),
-                    style = ButtonStyle.Text,
-                    onClick = { confirmDiscard = false },
-                )
-            },
-        )
-    }
+    ParloDialog(
+        visible = confirmDiscard,
+        onDismiss = { confirmDiscard = false },
+        confirmLabel = stringResource(R.string.feature_contacts_discard),
+        onConfirm = navigator::back,
+        dismissLabel = stringResource(R.string.feature_contacts_keep_editing),
+        title = stringResource(R.string.feature_contacts_discard_title),
+        destructive = true,
+    )
 }
 
 @Composable
@@ -264,7 +249,7 @@ private fun NameFields(
     onToggle: () -> Unit,
     onChange: (StructuredName) -> Unit,
 ) {
-    Column {
+    EditorCard(spacing = 0.dp) {
         Reveal(expanded) {
             Field(name.prefix, R.string.feature_contacts_name_prefix) { onChange(name.copy(prefix = it)) }
         }
@@ -313,18 +298,22 @@ private fun Reveal(visible: Boolean, modifier: Modifier = Modifier, content: @Co
 private fun MoreFields(state: ContactEditUiState, viewModel: ContactEditViewModel) {
     val draft = state.draft
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Field(draft.nickname, R.string.feature_contacts_nickname) { value ->
-            viewModel.update { it.copy(nickname = value) }
+        EditorCard {
+            Field(draft.nickname, R.string.feature_contacts_nickname) { value ->
+                viewModel.update { it.copy(nickname = value) }
+            }
         }
         SectionHeader(stringResource(R.string.feature_contacts_organization))
-        Field(draft.organization.company, R.string.feature_contacts_company) { value ->
-            viewModel.update { it.copy(organization = it.organization.copy(company = value)) }
-        }
-        Field(draft.organization.title, R.string.feature_contacts_job_title) { value ->
-            viewModel.update { it.copy(organization = it.organization.copy(title = value)) }
-        }
-        Field(draft.organization.department, R.string.feature_contacts_department) { value ->
-            viewModel.update { it.copy(organization = it.organization.copy(department = value)) }
+        EditorCard {
+            Field(draft.organization.company, R.string.feature_contacts_company) { value ->
+                viewModel.update { it.copy(organization = it.organization.copy(company = value)) }
+            }
+            Field(draft.organization.title, R.string.feature_contacts_job_title) { value ->
+                viewModel.update { it.copy(organization = it.organization.copy(title = value)) }
+            }
+            Field(draft.organization.department, R.string.feature_contacts_department) { value ->
+                viewModel.update { it.copy(organization = it.organization.copy(department = value)) }
+            }
         }
         SectionHeader(stringResource(R.string.feature_contacts_addresses))
         LabeledFieldList(
@@ -360,14 +349,16 @@ private fun MoreFields(state: ContactEditUiState, viewModel: ContactEditViewMode
             addLabel = stringResource(R.string.feature_contacts_add_relation),
         )
         SectionHeader(stringResource(R.string.feature_contacts_notes))
-        OutlinedTextField(
-            value = draft.note,
-            onValueChange = { value -> viewModel.update { it.copy(note = value) } },
-            placeholder = { Text(stringResource(R.string.feature_contacts_note)) },
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-        )
+        EditorCard {
+            ParloTextField(
+                value = draft.note,
+                onValueChange = { value -> viewModel.update { it.copy(note = value) } },
+                hint = stringResource(R.string.feature_contacts_note),
+                clearDescription = stringResource(R.string.feature_contacts_clear),
+                singleLine = false,
+                minLines = 3,
+            )
+        }
         if (state.groups.isNotEmpty() && !draft.isProfile) {
             SectionHeader(stringResource(R.string.feature_contacts_groups))
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -390,12 +381,10 @@ private fun MoreFields(state: ContactEditUiState, viewModel: ContactEditViewMode
 
 @Composable
 private fun Field(value: String, label: Int, onChange: (String) -> Unit) {
-    OutlinedTextField(
+    ParloTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(stringResource(label)) },
-        singleLine = true,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
+        hint = stringResource(label),
+        clearDescription = stringResource(R.string.feature_contacts_clear),
     )
 }

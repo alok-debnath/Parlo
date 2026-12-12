@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -19,14 +20,13 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,8 +46,10 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.model.DuplicateReason
@@ -104,15 +107,14 @@ fun ContactGroupsScreen(navigator: ContactsNavigator, viewModel: ContactGroupsVi
             }
         }
     }
-    if (creating) {
-        TextPrompt(
-            title = stringResource(R.string.feature_contacts_new_group),
-            initial = "",
-            confirm = stringResource(R.string.feature_contacts_create),
-            onConfirm = viewModel::create,
-            onDismiss = { creating = false },
-        )
-    }
+    TextPrompt(
+        visible = creating,
+        title = stringResource(R.string.feature_contacts_new_group),
+        initial = "",
+        confirm = stringResource(R.string.feature_contacts_create),
+        onConfirm = viewModel::create,
+        onDismiss = { creating = false },
+    )
 }
 
 @Composable
@@ -174,87 +176,55 @@ fun ContactGroupScreen(
         }
     }
 
-    if (renaming) {
-        TextPrompt(
-            stringResource(
-                R.string.feature_contacts_rename_group,
-            ),
-            shownTitle,
-            stringResource(R.string.feature_contacts_ok),
-            onConfirm = {
-                shownTitle = it
-                viewModel.rename(it)
-            },
-            onDismiss = { renaming = false },
-        )
-    }
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.feature_contacts_delete_group)) },
-            confirmButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_delete),
-                    style = ButtonStyle.Text,
-                    contentColor = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        confirmDelete = false
-                        viewModel.delete(navigator::back)
-                    },
-                )
-            },
-            dismissButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_cancel),
-                    style = ButtonStyle.Text,
-                    onClick = { confirmDelete = false },
-                )
-            },
-        )
-    }
-    if (picking) {
-        var chosen by remember { mutableStateOf(state.members.map { it.id }.toSet()) }
-        AlertDialog(
-            onDismissRequest = { picking = false },
-            title = { Text(stringResource(R.string.feature_contacts_add_members)) },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(state.everyone, key = { it.id }) { contact ->
-                        val checked = contact.id in chosen
-                        Row(
-                            modifier = Modifier.fillMaxWidth().toggleable(
-                                value = checked,
-                                role = Role.Checkbox,
-                                interactionSource = null,
-                                indication = null,
-                                onValueChange = { on -> chosen = if (on) chosen + contact.id else chosen - contact.id },
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = checked, onCheckedChange = null)
-                            Text(contact.name)
-                        }
-                    }
+    TextPrompt(
+        visible = renaming,
+        title = stringResource(R.string.feature_contacts_rename_group),
+        initial = shownTitle,
+        confirm = stringResource(R.string.feature_contacts_ok),
+        onConfirm = {
+            shownTitle = it
+            viewModel.rename(it)
+        },
+        onDismiss = { renaming = false },
+    )
+    ParloDialog(
+        visible = confirmDelete,
+        onDismiss = { confirmDelete = false },
+        confirmLabel = stringResource(R.string.feature_contacts_delete),
+        onConfirm = { viewModel.delete(navigator::back) },
+        dismissLabel = stringResource(R.string.feature_contacts_cancel),
+        title = stringResource(R.string.feature_contacts_delete_group),
+        destructive = true,
+    )
+    var chosen by remember { mutableStateOf(emptySet<Long>()) }
+    // Each opening starts from the current members.
+    LaunchedEffect(picking) { if (picking) chosen = state.members.map { it.id }.toSet() }
+    ParloDialog(
+        visible = picking,
+        onDismiss = { picking = false },
+        confirmLabel = stringResource(R.string.feature_contacts_done),
+        onConfirm = { viewModel.setMembers(chosen) },
+        dismissLabel = stringResource(R.string.feature_contacts_cancel),
+        title = stringResource(R.string.feature_contacts_add_members),
+    ) {
+        LazyColumn(Modifier.heightIn(max = 420.dp).padding(horizontal = 24.dp, vertical = 8.dp)) {
+            items(state.everyone, key = { it.id }) { contact ->
+                val checked = contact.id in chosen
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = checked,
+                        role = Role.Checkbox,
+                        interactionSource = null,
+                        indication = null,
+                        onValueChange = { on -> chosen = if (on) chosen + contact.id else chosen - contact.id },
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = checked, onCheckedChange = null)
+                    Text(contact.name)
                 }
-            },
-            confirmButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_done),
-                    style = ButtonStyle.Text,
-                    onClick = {
-                        picking = false
-                        viewModel.setMembers(chosen)
-                    },
-                )
-            },
-            dismissButton = {
-                ParloButton(
-                    text = stringResource(R.string.feature_contacts_cancel),
-                    style = ButtonStyle.Text,
-                    onClick = { picking = false },
-                )
-            },
-        )
+            }
+        }
     }
 }
 
@@ -386,6 +356,7 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
 
 @Composable
 private fun TextPrompt(
+    visible: Boolean,
     title: String,
     initial: String,
     confirm: String,
@@ -393,31 +364,32 @@ private fun TextPrompt(
     onDismiss: () -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(value = text, onValueChange = {
-                text = it
-            }, singleLine = true, placeholder = { Text(stringResource(R.string.feature_contacts_group_name)) })
-        },
-        confirmButton = {
-            ParloButton(
-                text = confirm,
-                style = ButtonStyle.Text,
-                enabled = text.isNotBlank(),
-                onClick = {
-                    onConfirm(text.trim())
-                    onDismiss()
-                },
-            )
-        },
-        dismissButton = {
-            ParloButton(
-                text = stringResource(R.string.feature_contacts_cancel),
-                style = ButtonStyle.Text,
-                onClick = onDismiss,
-            )
-        },
-    )
+    LaunchedEffect(visible) { if (visible) text = initial }
+    val submit = {
+        if (text.isNotBlank()) {
+            onConfirm(text.trim())
+            onDismiss()
+        }
+    }
+    ParloDialog(
+        visible = visible,
+        onDismiss = onDismiss,
+        confirmLabel = confirm,
+        onConfirm = { onConfirm(text.trim()) },
+        confirmEnabled = text.isNotBlank(),
+        dismissLabel = stringResource(R.string.feature_contacts_cancel),
+        title = title,
+    ) {
+        ParloTextField(
+            value = text,
+            onValueChange = { text = it },
+            hint = stringResource(R.string.feature_contacts_group_name),
+            clearDescription = stringResource(R.string.feature_contacts_clear),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
+            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+            autoFocus = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            onKeyboardAction = { submit() },
+        )
+    }
 }

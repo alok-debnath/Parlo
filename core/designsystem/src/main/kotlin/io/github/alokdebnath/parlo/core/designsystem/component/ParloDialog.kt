@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -47,8 +48,11 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
  * thumb reach, with its buttons side by side. It rises in and sinks away; keep it composed and
  * flip [visible] so the exit can play.
  *
- * [onConfirm] runs once the card starts closing; [onDismiss] runs for Cancel, Back or a tap
- * outside.
+ * Every way out runs [onDismiss], which should just hide the dialog. [onConfirm] runs after it
+ * for Confirm; [onCancel] runs before it for Cancel, Back or a tap outside, for callers whose
+ * "no" is an answer of its own. An optional third button, [neutralLabel], sits between the two (a "Remove" next to
+ * "Cancel" and "Save"); like Confirm it closes the card, then runs [onNeutral]. [confirmEnabled]
+ * greys Confirm out until the input is valid.
  */
 @Composable
 fun ParloDialog(
@@ -61,6 +65,11 @@ fun ParloDialog(
     title: String? = null,
     text: String? = null,
     destructive: Boolean = false,
+    confirmEnabled: Boolean = true,
+    neutralLabel: String? = null,
+    onNeutral: () -> Unit = {},
+    neutralDestructive: Boolean = false,
+    onCancel: () -> Unit = {},
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val state = remember { MutableTransitionState(false) }
@@ -73,12 +82,13 @@ fun ParloDialog(
         onDismissRequest = {
             if (!decided) {
                 decided = true
+                onCancel()
                 onDismiss()
             }
         },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentAlignment = Alignment.BottomCenter) {
             AnimatedVisibility(
                 visibleState = state,
                 enter = slideInVertically(ParloMotion.standard()) { it / 3 } +
@@ -129,18 +139,34 @@ fun ParloDialog(
                             onClick = {
                                 if (!decided) {
                                     decided = true
+                                    onCancel()
                                     onDismiss()
                                 }
                             },
                             style = ButtonStyle.Text,
                             modifier = Modifier.weight(1f),
                         )
-                        Box(
-                            Modifier
-                                .width(1.dp)
-                                .height(20.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant),
-                        )
+                        DialogDivider()
+                        if (neutralLabel != null) {
+                            ParloButton(
+                                text = neutralLabel,
+                                onClick = {
+                                    if (!decided) {
+                                        decided = true
+                                        onDismiss()
+                                        onNeutral()
+                                    }
+                                },
+                                style = ButtonStyle.Text,
+                                contentColor = if (neutralDestructive) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            DialogDivider()
+                        }
                         ParloButton(
                             text = confirmLabel,
                             onClick = {
@@ -151,6 +177,7 @@ fun ParloDialog(
                                 }
                             },
                             style = ButtonStyle.Text,
+                            enabled = confirmEnabled,
                             contentColor = if (destructive) {
                                 MaterialTheme.colorScheme.error
                             } else {
@@ -163,4 +190,26 @@ fun ParloDialog(
             }
         }
     }
+}
+
+@Composable
+private fun DialogDivider() {
+    Box(
+        Modifier
+            .width(1.dp)
+            .height(20.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant),
+    )
+}
+
+/**
+ * The latest non-null [value], kept after it turns null. A dialog opened from nullable state
+ * ("which row is being edited") reads this, so its content stays put while the exit plays.
+ */
+@Composable
+fun <T : Any> rememberLastNonNull(value: T?): T? {
+    val holder = remember { arrayOfNulls<Any>(1) }
+    if (value != null) holder[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return holder[0] as T?
 }

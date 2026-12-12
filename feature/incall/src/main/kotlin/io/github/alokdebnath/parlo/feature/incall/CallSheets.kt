@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -22,20 +21,15 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.SimCard
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,10 +43,13 @@ import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloSheet
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallAudio
@@ -60,51 +57,25 @@ import io.github.alokdebnath.parlo.core.model.CallCapability
 import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
-import kotlinx.coroutines.launch
 
-private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-
-/**
- * A One UI bottom sheet: 28dp top corners on an opaque surface (the call screen's own container
- * colours are see-through). [content] gets a `close` that slides the sheet away first, then
- * runs [onHidden] and the chosen action, so picking an option never snaps the sheet off.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The call screen's sheet: the shared [ParloSheet] on an opaque container (the screen's own are see-through). */
 @Composable
-private fun ParloSheet(
+private fun CallSheet(
     onDismiss: () -> Unit,
     onHidden: () -> Unit = onDismiss,
     content: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
 ) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    var closing by remember { mutableStateOf(false) }
-    val close: (() -> Unit) -> Unit = { action ->
-        if (!closing) {
-            closing = true
-            scope.launch { sheet.hide() }.invokeOnCompletion { cause ->
-                // Cancelled (the sheet left the screen first): nothing was chosen.
-                if (cause == null) {
-                    onHidden()
-                    action()
-                }
-            }
-        }
-    }
-    ModalBottomSheet(
-        // A scrim tap while a choice is sliding away must not count as a dismissal.
-        onDismissRequest = { if (!closing) onDismiss() },
-        sheetState = sheet,
-        shape = SheetShape,
+    ParloSheet(
+        onDismiss = onDismiss,
+        onHidden = onHidden,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-    ) {
-        content(close)
-    }
+        content = content,
+    )
 }
 
 @Composable
 internal fun AudioRouteSheet(audio: CallAudio, onSelect: (AudioRoute) -> Unit, onDismiss: () -> Unit) {
-    ParloSheet(onDismiss) { close ->
+    CallSheet(onDismiss) { close ->
         SectionHeader(stringResource(R.string.feature_incall_audio_title))
         audio.available.forEach { route ->
             val (icon, label) = route.iconAndLabel()
@@ -144,7 +115,7 @@ internal fun AudioRoute.iconAndLabel(): Pair<ImageVector, String> = when (this) 
 @Composable
 internal fun QuickDeclineSheet(messages: List<String>, onSend: (String) -> Unit, onDismiss: () -> Unit) {
     val custom = rememberTextFieldState()
-    ParloSheet(onDismiss) { close ->
+    CallSheet(onDismiss) { close ->
         SectionHeader(stringResource(R.string.feature_incall_decline_with_message))
         messages.forEach { message ->
             ParloRow(title = message, onClick = { close { onSend(message) } })
@@ -188,7 +159,7 @@ internal fun AccountSheet(
     var remember by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
     // Dismissing without choosing hangs up; choosing a SIM must not, so it only hides the sheet.
-    ParloSheet(onDismiss, onHidden = {}) { close ->
+    CallSheet(onDismiss, onHidden = {}) { close ->
         SectionHeader(stringResource(R.string.feature_incall_choose_sim))
         accounts.forEach { account ->
             ParloRow(
@@ -242,7 +213,7 @@ internal fun ConferenceSheet(
     onRemove: (OngoingCall) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ParloSheet(onDismiss) { close ->
+    CallSheet(onDismiss) { close ->
         LaunchedEffect(conferenceActive) { if (!conferenceActive) close {} }
         SectionHeader(stringResource(R.string.feature_incall_conference_title))
         children.forEach { child ->
@@ -280,24 +251,23 @@ internal fun ConferenceSheet(
 private val ChipPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
 @Composable
-internal fun PostDialDialog(digits: String, onAnswer: (Boolean) -> Unit) {
-    AlertDialog(
-        onDismissRequest = { onAnswer(false) },
-        title = { Text(stringResource(R.string.feature_incall_post_dial_title)) },
-        text = { Text(digits, style = MaterialTheme.typography.headlineSmall) },
-        confirmButton = {
-            ParloButton(
-                text = stringResource(R.string.feature_incall_post_dial_yes),
-                onClick = { onAnswer(true) },
-                style = ButtonStyle.Text,
-            )
-        },
-        dismissButton = {
-            ParloButton(
-                text = stringResource(R.string.feature_incall_post_dial_no),
-                onClick = { onAnswer(false) },
-                style = ButtonStyle.Text,
-            )
-        },
-    )
+internal fun PostDialDialog(digits: String?, onAnswer: (Boolean) -> Unit) {
+    // The digits stay on show while the dialog slides away after an answer.
+    val shown = rememberLastNonNull(digits)
+    ParloDialog(
+        visible = digits != null,
+        // Visibility follows the call's wait state, so hiding needs nothing; No is an answer.
+        onDismiss = {},
+        onCancel = { onAnswer(false) },
+        confirmLabel = stringResource(R.string.feature_incall_post_dial_yes),
+        onConfirm = { onAnswer(true) },
+        dismissLabel = stringResource(R.string.feature_incall_post_dial_no),
+        title = stringResource(R.string.feature_incall_post_dial_title),
+    ) {
+        Text(
+            shown.orEmpty(),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+        )
+    }
 }
