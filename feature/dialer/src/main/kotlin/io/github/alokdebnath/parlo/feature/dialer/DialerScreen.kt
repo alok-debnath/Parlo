@@ -104,8 +104,10 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
+import io.github.alokdebnath.parlo.core.designsystem.motion.sharedContainerAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
@@ -227,6 +229,8 @@ fun DialerScreen(
                     Icons.Filled.Search,
                     stringResource(R.string.feature_dialer_search),
                     onClick = onOpenSearch,
+                    // Grows into the search screen's field as that screen opens.
+                    modifier = Modifier.sharedContainerAcrossScreens(SharedKeys.SEARCH, CircleShape),
                 )
                 KeypadMenu(
                     hasNumber = state.number.isNotEmpty(),

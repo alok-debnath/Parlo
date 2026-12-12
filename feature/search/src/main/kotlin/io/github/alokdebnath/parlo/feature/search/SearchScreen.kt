@@ -79,7 +79,9 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.motion.sharedContainerAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallType
@@ -247,6 +249,7 @@ private fun SearchField(field: TextFieldState, modifier: Modifier = Modifier) {
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .sharedContainerAcrossScreens(SharedKeys.SEARCH, CircleShape)
                         .height(FIELD_HEIGHT)
                         .clip(RoundedCornerShape(FIELD_HEIGHT / 2))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
