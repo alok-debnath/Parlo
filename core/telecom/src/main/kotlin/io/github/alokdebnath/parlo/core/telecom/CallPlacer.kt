@@ -30,6 +30,13 @@ class CallPlacer @Inject constructor(
         telecom.placeCall(Uri.fromParts("tel", number, null), extras)
     }
 
+    /** Calls the voicemail number of the default SIM. */
+    @RequiresPermission(Manifest.permission.CALL_PHONE)
+    fun placeVoicemailCall() {
+        val telecom = context.getSystemService<TelecomManager>() ?: return
+        telecom.placeCall(Uri.fromParts("voicemail", "", null), Bundle())
+    }
+
     /**
      * Handles a code such as `*#*#4636#*#*` the moment it is typed, as phone apps do.
      * Returns true when the code was handled and the keypad should clear.

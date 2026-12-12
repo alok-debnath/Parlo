@@ -43,6 +43,8 @@ import io.github.alokdebnath.parlo.feature.contacts.ContactsNavigator
 import io.github.alokdebnath.parlo.feature.contacts.ContactsScreen
 import io.github.alokdebnath.parlo.feature.dialer.DialerKey
 import io.github.alokdebnath.parlo.feature.dialer.DialerScreen
+import io.github.alokdebnath.parlo.feature.dialer.SpeedDialKey
+import io.github.alokdebnath.parlo.feature.dialer.SpeedDialScreen
 import io.github.alokdebnath.parlo.feature.recents.CallDetailsKey
 import io.github.alokdebnath.parlo.feature.recents.CallDetailsScreen
 import io.github.alokdebnath.parlo.feature.recents.RecentsKey
@@ -124,8 +126,15 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                 ),
                 entryProvider = entryProvider {
                     entry<DialerKey> { key ->
-                        DialerScreen(initialNumber = key.initialNumber, onOpenSettings = openSettings)
+                        DialerScreen(
+                            initialNumber = key.initialNumber,
+                            onOpenSettings = openSettings,
+                            onOpenSpeedDial = { backStack.add(SpeedDialKey) },
+                            onAddContact = { number -> contactsNavigator.editContact(ContactEditKey(phone = number)) },
+                            onOpenContact = contactsNavigator::openContact,
+                        )
                     }
+                    entry<SpeedDialKey> { SpeedDialScreen(onBack = goBack) }
                     entry<RecentsKey> {
                         RecentsScreen(
                             onOpenDetails = { number ->

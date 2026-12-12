@@ -1,5 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_dialer_call">Call</string>
+    <string name="feature_dialer_call_with">Call with %1$s</string>
     <string name="feature_dialer_delete">Delete</string>
+    <string name="feature_dialer_more">More options</string>
+    <string name="feature_dialer_add_to_contacts">Add to contacts</string>
+    <string name="feature_dialer_message">Send message</string>
+    <string name="feature_dialer_pause">Add 2-sec pause</string>
+    <string name="feature_dialer_wait">Add wait</string>
+    <string name="feature_dialer_paste">Paste</string>
+    <string name="feature_dialer_speed_dial">Speed dial numbers</string>
+    <string name="feature_dialer_settings">Settings</string>
+    <string name="feature_dialer_speed_dial_empty">Not assigned</string>
+    <string name="feature_dialer_speed_dial_voicemail">Voicemail</string>
+    <string name="feature_dialer_speed_dial_assign_title">Speed dial %1$d</string>
+    <string name="feature_dialer_speed_dial_ask">Assign a number to speed dial %1$d?</string>
+    <string name="feature_dialer_number">Phone number</string>
+    <string name="feature_dialer_save">Save</string>
+    <string name="feature_dialer_remove">Remove</string>
+    <string name="feature_dialer_cancel">Cancel</string>
+    <string name="feature_dialer_back">Back</string>
+    <string name="feature_dialer_assign">Assign</string>
 </resources>

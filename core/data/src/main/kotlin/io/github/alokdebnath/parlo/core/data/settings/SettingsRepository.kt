@@ -26,9 +26,13 @@ interface SettingsRepository {
     val appearance: Flow<AppearanceSettings>
     val contactSettings: Flow<ContactSettings>
 
+    /** Speed dial: key 2–9 to the number it calls. */
+    val speedDial: Flow<Map<Int, String>>
+
     suspend fun updateCallSettings(transform: (CallSettings) -> CallSettings)
     suspend fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings)
     suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings)
+    suspend fun setSpeedDial(key: Int, number: String?)
 }
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -43,6 +47,24 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
     override val appearance: Flow<AppearanceSettings> = store.data.map { it.toAppearance() }
 
     override val contactSettings: Flow<ContactSettings> = store.data.map { it.toContactSettings() }
+
+    override val speedDial: Flow<Map<Int, String>> = store.data.map { prefs ->
+        (2..9).mapNotNull { key -> prefs[speedDialKey(key)]?.let { key to it } }.toMap()
+    }
+
+    override suspend fun setSpeedDial(key: Int, number: String?) {
+        require(key in 2..9) { "Speed dial keys are 2 to 9" }
+        store.edit { prefs ->
+            if (number.isNullOrBlank()) {
+                prefs.remove(speedDialKey(key))
+            } else {
+                prefs[speedDialKey(key)] =
+                    number
+            }
+        }
+    }
+
+    private fun speedDialKey(key: Int) = stringPreferencesKey("speed_dial_$key")
 
     override suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings) {
         store.edit { prefs ->

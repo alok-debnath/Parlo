@@ -71,7 +71,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | ✅ Call history from the system call log, live-updating, grouped by day | Fossify Phone `RecentsHelper`, Koler `RecentRepository` |
 | ✅ Tap a call to expand it with call, message and details; swipe right to call, left to message | One UI |
 | ✅ Select several calls with a long press, then delete or block | One UI |
-| ⬜ Group calls in a row from the same number; call details per group | Fossify Phone `ShowGroupedCallsDialog` |
+| ✅ Group calls in a row from the same number; call details per group | Fossify Phone `ShowGroupedCallsDialog` |
 | ✅ Filter by missed, incoming, outgoing or SIM; search | Fossify Phone |
 | ✅ Delete single calls or all; export call history | Fossify Phone `ExportCallHistoryDialog` |
 | ✅ Caller name and photo from contacts | Fossify Phone `CallContactHelper` |
@@ -95,14 +95,14 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | ⬜ Sort by first or last name; name format | One UI |
 | ⬜ Default storage location for new contacts (phone, SIM or an account) | One UI |
 
-### Phase 4: Keypad and speed dial
+### Phase 4: Keypad and speed dial ✅
 
 | Feature | Reference |
 |---|---|
-| ⬜ T9 search of contacts while dialling | Fossify Phone `DialpadActivity` |
-| ⬜ Key tones and vibration, each switchable | Fossify Phone `ToneGeneratorHelper` |
-| ⬜ Speed dial on keys 2–9; long-press 1 for voicemail | Fossify Phone `ManageSpeedDialActivity` |
-| ⬜ Paste a number; add the typed number to a contact | Fossify Phone |
+| ✅ T9 search of contacts while dialling | Fossify Phone `DialpadActivity` |
+| ✅ Key tones and vibration, each switchable | Fossify Phone `ToneGeneratorHelper` |
+| ✅ Speed dial on keys 2–9; long-press 1 for voicemail | Fossify Phone `ManageSpeedDialActivity` |
+| ✅ Paste a number; add the typed number to a contact | Fossify Phone |
 
 ### Phase 5: Blocking and screening
 
