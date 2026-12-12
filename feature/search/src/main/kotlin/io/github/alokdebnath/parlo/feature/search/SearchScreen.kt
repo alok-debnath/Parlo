@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -74,6 +75,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.highlightRanges
 import io.github.alokdebnath.parlo.core.designsystem.component.label
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDayLabel
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
+import io.github.alokdebnath.parlo.core.designsystem.motion.LocalScreenVisibility
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
@@ -87,6 +89,7 @@ import io.github.alokdebnath.parlo.core.model.isMissedKind
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun SearchScreen(
@@ -211,7 +214,15 @@ private fun SearchField(field: TextFieldState, modifier: Modifier = Modifier) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val hint = stringResource(R.string.feature_search_hint)
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    // Focus once the screen has finished arriving: a request made mid-transition is lost and the
+    // keyboard never opens.
+    val arriving = LocalScreenVisibility.current?.transition
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        if (arriving != null) snapshotFlow { arriving.isRunning }.first { running -> !running }
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
     // Opaque, so results scroll cleanly under it.
     Box(
         modifier
