@@ -20,8 +20,11 @@ Parlo is a GPL-3.0 Android phone app: dialer, contacts and two-way call recordin
 Before calling work done, run the same checks CI runs:
 
 ```bash
-./gradlew spotlessCheck testDebugUnitTest :app:lintFullDebug :app:lintPlayDebug :app:assembleFullRelease :app:assemblePlayRelease
+./gradlew spotlessCheck testDebugUnitTest :app:lintFullDebug :app:lintPlayDebug
+./gradlew :app:assembleFullRelease :app:assemblePlayRelease
 ```
+
+Run lint and the release builds as two commands, as CI does. In one run, lint can read the release KSP output while the release build regenerates it, and fails with "Unexpected failure during lint analysis".
 
 The release build runs R8, so it catches missing keep rules that the debug build does not.
 

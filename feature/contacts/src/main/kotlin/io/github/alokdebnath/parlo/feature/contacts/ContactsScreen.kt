@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
+import io.github.alokdebnath.parlo.core.designsystem.component.EmptyPage
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
@@ -137,9 +138,10 @@ fun ContactsScreen(
             label = "permission or list",
         ) { granted ->
             if (!granted) {
-                EmptyState(
+                EmptyPage(
+                    title = stringResource(R.string.feature_contacts_title),
                     icon = Icons.Filled.Contacts,
-                    title = stringResource(R.string.feature_contacts_permission_title),
+                    heading = stringResource(R.string.feature_contacts_permission_title),
                     message = stringResource(R.string.feature_contacts_permission_message),
                     action = {
                         ParloButton(

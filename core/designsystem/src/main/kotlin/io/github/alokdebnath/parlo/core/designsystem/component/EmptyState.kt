@@ -64,3 +64,31 @@ fun EmptyState(
         action?.invoke()
     }
 }
+
+/**
+ * A whole page that is just an [EmptyState] (asking for a permission, say) under the page's normal
+ * large title, so it reads as the same screen it will become once allowed.
+ */
+@Composable
+fun EmptyPage(
+    title: String,
+    icon: ImageVector,
+    heading: String,
+    message: String?,
+    modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
+) {
+    LargeHeaderList(title = title, modifier = modifier) {
+        item(key = "empty-page", contentType = "empty") {
+            EmptyState(
+                icon = icon,
+                title = heading,
+                message = message,
+                action = action,
+                modifier = Modifier.fillParentMaxHeight(EMPTY_PAGE_HEIGHT),
+            )
+        }
+    }
+}
+
+private const val EMPTY_PAGE_HEIGHT = 0.7f

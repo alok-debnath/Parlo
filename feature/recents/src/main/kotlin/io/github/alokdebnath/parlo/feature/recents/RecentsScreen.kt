@@ -61,6 +61,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
+import io.github.alokdebnath.parlo.core.designsystem.component.EmptyPage
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
@@ -131,9 +132,10 @@ fun RecentsScreen(
             label = "permission",
         ) { granted ->
             when {
-                !granted -> EmptyState(
+                !granted -> EmptyPage(
+                    title = stringResource(R.string.feature_recents_title),
                     icon = Icons.Filled.History,
-                    title = stringResource(R.string.feature_recents_permission_title),
+                    heading = stringResource(R.string.feature_recents_permission_title),
                     message = stringResource(R.string.feature_recents_permission_message),
                     action = {
                         ParloButton(
