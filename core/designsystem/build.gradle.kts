@@ -4,6 +4,7 @@ plugins {
 }
 
 dependencies {
+    implementation(libs.androidx.core.ktx)
     api(projects.core.model)
     api(libs.androidx.compose.material.icons.extended)
     api(libs.haze)

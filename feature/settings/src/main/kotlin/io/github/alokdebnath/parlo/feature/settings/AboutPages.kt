@@ -73,9 +73,7 @@ internal fun LegalTextPage(title: Int, asset: String, navigator: SettingsNavigat
         value = withContext(Dispatchers.IO) {
             runCatching {
                 context.assets.open(asset).bufferedReader().use { it.readText() }
-                    .split(Regex("\\n\\s*\\n"))
-                    .map { paragraph -> paragraph.lines().joinToString(" ") { it.trim() }.trim() }
-                    .filter { it.isNotEmpty() }
+                    .let(::plainParagraphs)
             }.getOrElse { listOf(unreadable) }
         }
     }
@@ -97,3 +95,29 @@ internal fun LegalTextPage(title: Int, asset: String, navigator: SettingsNavigat
         }
     }
 }
+
+/**
+ * Turns a plain-text or Markdown document into paragraphs for reading on a phone: headings lose
+ * their #s, links keep their text, code marks go, and each table row becomes one line of its cells
+ * joined with dashes (the header row and the |---| rule are dropped).
+ */
+internal fun plainParagraphs(text: String): List<String> = text
+    .split(Regex("\\n\\s*\\n"))
+    .flatMap { block ->
+        val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isNotEmpty() && lines.all { it.startsWith("|") }) {
+            lines.drop(1).filterNot { it.matches(TABLE_RULE) }.map { row ->
+                row.trim('|').split("|").map { cleanInline(it.trim()) }.filter { it.isNotEmpty() }.joinToString(" — ")
+            }
+        } else {
+            listOf(lines.joinToString(" ") { cleanInline(it.trimStart('#').trim()) })
+        }
+    }
+    .filter { it.isNotEmpty() }
+
+private fun cleanInline(text: String): String = text
+    .replace(MARKDOWN_LINK) { it.groupValues[1] }
+    .replace("`", "")
+
+private val TABLE_RULE = Regex("\\|?\\s*:?-{3,}.*")
+private val MARKDOWN_LINK = Regex("\\[([^]]*)]\\([^)]*\\)")
