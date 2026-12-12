@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.core.designsystem.component
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -9,6 +10,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 
 /**
@@ -78,23 +85,43 @@ fun ParloDialog(
     var decided by remember { mutableStateOf(false) }
     LaunchedEffect(visible) { if (visible) decided = false }
     if (!state.currentState && !state.targetState) return
+    val cancel = {
+        if (!decided) {
+            decided = true
+            onCancel()
+            onDismiss()
+        }
+    }
     Dialog(
-        onDismissRequest = {
-            if (!decided) {
-                decided = true
-                onCancel()
-                onDismiss()
-            }
-        },
+        onDismissRequest = cancel,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        // The window's own dim would linger after the card has gone; this scrim fades with it.
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { window?.setDimAmount(0f) }
+        Box(Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visibleState = state,
+                enter = fadeIn(ParloMotion.standard()),
+                exit = fadeOut(ParloMotion.standard()),
+            ) {
+                // The card fills the window, so a tap beside it lands here, not "outside".
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = SCRIM_ALPHA))
+                        .pointerInput(Unit) { detectTapGestures { cancel() } },
+                )
+            }
+        }
         Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentAlignment = Alignment.BottomCenter) {
             AnimatedVisibility(
                 visibleState = state,
+                // The card turns opaque quickly, so nothing behind it shows through as it rises.
                 enter = slideInVertically(ParloMotion.standard()) { it / 3 } +
-                    scaleIn(ParloMotion.standard(), initialScale = 0.94f) + fadeIn(ParloMotion.standard()),
+                    scaleIn(ParloMotion.standard(), initialScale = 0.94f) + fadeIn(tween(CARD_FADE_MILLIS)),
                 exit = slideOutVertically(ParloMotion.standard()) { it / 3 } +
-                    scaleOut(ParloMotion.standard(), targetScale = 0.94f) + fadeOut(ParloMotion.standard()),
+                    scaleOut(ParloMotion.standard(), targetScale = 0.94f) + fadeOut(tween(CARD_FADE_MILLIS)),
             ) {
                 val shape = RoundedCornerShape(28.dp)
                 Column(
@@ -105,6 +132,8 @@ fun ParloDialog(
                         .softShadow(shape, Lift.Low)
                         .clip(shape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        // Taps on the card itself must not reach the scrim and close it.
+                        .pointerInput(Unit) { detectTapGestures { } }
                         .semantics { if (title != null) paneTitle = title }
                         .padding(top = 24.dp, bottom = 8.dp),
                 ) {
@@ -213,3 +242,6 @@ fun <T : Any> rememberLastNonNull(value: T?): T? {
     @Suppress("UNCHECKED_CAST")
     return holder[0] as T?
 }
+
+private const val SCRIM_ALPHA = 0.4f
+private const val CARD_FADE_MILLIS = 90

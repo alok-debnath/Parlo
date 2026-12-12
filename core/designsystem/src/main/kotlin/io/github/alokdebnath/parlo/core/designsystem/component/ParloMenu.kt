@@ -174,15 +174,16 @@ private fun MenuPopup(
     val transition = rememberTransition(visible, label = "menu")
     // The stretch: the height leads the width, so the card squishes into place.
     val scaleY by transition.animateFloat(
-        transitionSpec = { ParloMotion.press() },
+        // A little overshoot on the way open is the stretch; closing just settles.
+        transitionSpec = { if (targetState) ParloMotion.bouncy() else ParloMotion.press() },
         label = "menu scale y",
     ) {
         if (it) {
             1f
         } else if (visible.currentState) {
-            0.9f
+            0.85f
         } else {
-            0.45f
+            0.4f
         }
     }
     val scaleX by transition.animateFloat(
@@ -192,13 +193,13 @@ private fun MenuPopup(
         if (it) {
             1f
         } else if (visible.currentState) {
-            0.9f
+            0.85f
         } else {
-            0.75f
+            0.6f
         }
     }
     val alpha by transition.animateFloat(
-        transitionSpec = { tween(if (targetState) 90 else 110) },
+        transitionSpec = { tween(if (targetState) 120 else 140) },
         label = "menu alpha",
     ) { if (it) 1f else 0f }
 

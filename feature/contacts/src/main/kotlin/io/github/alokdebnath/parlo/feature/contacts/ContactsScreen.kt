@@ -73,6 +73,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
@@ -289,7 +290,16 @@ private fun ContactsList(
     val numbers = state.numbers
     LargeHeaderList(
         title = stringResource(R.string.feature_contacts_title),
-        subtitle = pluralStringResource(R.plurals.feature_contacts_count, state.total, state.total),
+        // No count until the contacts are read, so it never flashes "0 contacts".
+        subtitle = if (state.loading) {
+            null
+        } else {
+            pluralStringResource(
+                R.plurals.feature_contacts_count,
+                state.total,
+                state.total,
+            )
+        },
         state = listState,
         actions = {
             SearchableActions(
@@ -385,6 +395,7 @@ private fun ContactsList(
                 }
             }
         }
+        if (state.loading) skeletonCard(key = "loading")
         if (state.sections.isEmpty() && !state.loading) {
             val noContacts = state.total == 0
             keyedItem(itemKeys, "empty") {

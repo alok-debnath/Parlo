@@ -8,6 +8,7 @@
             android:exported="false"
             android:launchMode="singleInstance"
             android:showWhenLocked="true"
+            android:theme="@style/Theme.Parlo.Call"
             android:turnScreenOn="true" />
     </application>
 

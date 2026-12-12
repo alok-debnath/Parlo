@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.core.designsystem.theme
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -12,7 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
 
@@ -69,8 +69,10 @@ fun ParloTheme(
  */
 @Composable
 private fun animated(target: ColorScheme): ColorScheme {
+    // Short on purpose: light and dark colours cross a low-contrast middle on the way, so the
+    // switch should pass through it quickly rather than linger.
     @Composable
-    fun Color.glide(label: String): Color = animateColorAsState(this, ParloMotion.gentle(), label = label).value
+    fun Color.glide(label: String): Color = animateColorAsState(this, tween(THEME_FADE_MILLIS), label = label).value
     return target.copy(
         primary = target.primary.glide("primary"),
         onPrimary = target.onPrimary.glide("onPrimary"),
@@ -110,6 +112,8 @@ private fun animated(target: ColorScheme): ColorScheme {
         scrim = target.scrim.glide("scrim"),
     )
 }
+
+private const val THEME_FADE_MILLIS = 220
 
 /** Parlo's own additions to the theme, next to `MaterialTheme`. */
 object ParloThemeExtras {

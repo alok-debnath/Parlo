@@ -11,6 +11,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -149,8 +151,25 @@ internal fun RecentRow(
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             // One UI leads with the call's direction, not a picture: quicker to scan.
-                            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                                if (selecting) {
+                            // Entering selection, the call's icon turns into its checkbox and back.
+                            AnimatedContent(
+                                targetState = selecting,
+                                transitionSpec = {
+                                    (
+                                        fadeIn(
+                                            ParloMotion.standard(),
+                                        ) + scaleIn(ParloMotion.bouncy(), initialScale = 0.6f)
+                                        )
+                                        .togetherWith(
+                                            fadeOut(ParloMotion.standard()) +
+                                                scaleOut(ParloMotion.standard(), targetScale = 0.6f),
+                                        )
+                                },
+                                modifier = Modifier.size(22.dp),
+                                contentAlignment = Alignment.Center,
+                                label = "leading",
+                            ) { choosing ->
+                                if (choosing) {
                                     Checkbox(checked = selected, onCheckedChange = null)
                                 } else {
                                     Icon(

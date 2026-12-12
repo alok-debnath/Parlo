@@ -211,8 +211,14 @@ private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFini
         },
         contentKey = { it::class },
         transitionSpec = {
-            (fadeIn(ParloMotion.gentle()) + scaleIn(ParloMotion.gentle(), initialScale = 0.96f)) togetherWith
-                (fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 1.02f))
+            if (initialState is CallScreen.Active && targetState is CallScreen.Ended) {
+                // The ended screen shares the call's layout: a plain cross-fade keeps the caller's
+                // name and picture still instead of doubling them at two scales.
+                fadeIn(ParloMotion.gentle()) togetherWith fadeOut(ParloMotion.standard())
+            } else {
+                (fadeIn(ParloMotion.gentle()) + scaleIn(ParloMotion.gentle(), initialScale = 0.96f)) togetherWith
+                    (fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 1.02f))
+            }
         },
         label = "call screen",
     ) { screen ->

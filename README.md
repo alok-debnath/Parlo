@@ -12,21 +12,25 @@ The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 | Feature | Status |
 |---|---|
 | Default phone app (dialer role) | Works |
-| Keypad, `tel:` links | Works |
-| Incoming and outgoing calls: answer, decline, hang up | Works |
+| Keypad with T9 contact search, speed dial, `tel:` links | Works |
+| Incoming and outgoing calls, hold, mute, speaker, Bluetooth, conference | Works |
+| Call screen designs: One UI or Classic, full screen or pop-up | Works |
 | Ringtone and vibration | Works. Android plays them, so silent mode, Do Not Disturb and contact ringtones apply |
-| Call notifications, full screen over the lock screen | Works |
-| Call history | Planned |
-| Contacts | Planned |
-| Two-way call recording, without root | Planned |
-| Automatic recording rules | Planned |
-| Recordings library and player | Started: list only |
+| Recents: grouped history, filters, search, expandable rows, undoable deletes | Works |
+| Contacts: favourites, frequently contacted, groups, editor, trash, duplicates, import and export | Works |
+| Search across contacts and call history, typo tolerant | Works |
+| Block numbers and quick decline messages | Works |
+| Two-way call recording, without root | Works on phones whose audio supports it |
+| Automatic recording rules | Works |
+| Call recordings library with waveform player | Works |
+| Call assistant: answers and takes a voice message | Works; needs testing on more phones |
+| One UI design: fluid motion, haptics, Material You accents, light and dark | Works |
 
 ## How call recording works
 
 Android keeps call audio (`MediaRecorder.AudioSource.VOICE_CALL`) behind the `CAPTURE_AUDIO_OUTPUT` permission, which normal apps cannot get. The shell user (UID 2000), which runs adb commands, does hold it.
 
-Parlo will use that:
+Parlo uses that:
 
 1. Parlo pairs with the phone's own **wireless debugging**, once.
 2. Over that connection it starts a small recorder process as the shell user, through `app_process`, then switches wireless debugging off again.

@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +74,10 @@ fun BoxScope.SelectionBars(
     actions: List<SelectionAction>,
 ) {
     HideTabBar(visible)
+    // The count as it was while selecting, so the bar doesn't flash "0 selected" as it leaves.
+    val lastTitle = remember { arrayOf(title) }
+    if (visible) lastTitle[0] = title
+    val shownTitle = if (visible) title else lastTitle[0]
     // Back leaves selection first, never the screen.
     BackHandler(enabled = visible, onBack = onCancel)
     AnimatedVisibility(
@@ -113,7 +118,7 @@ fun BoxScope.SelectionBars(
                 )
             }
             AnimatedContent(
-                targetState = title,
+                targetState = shownTitle,
                 transitionSpec = {
                     (slideInVertically(ParloMotion.standard()) { it / 2 } + fadeIn(ParloMotion.standard()))
                         .togetherWith(slideOutVertically(ParloMotion.standard()) { -it / 2 } + fadeOut())

@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Parlo" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The window starts in the page colour, so opening the app never flashes white in dark mode
+         or grey in light mode before the first frame draws. -->
+    <style name="Theme.Parlo" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/parlo_window</item>
+    </style>
+
+    <color name="parlo_window">#FFEFEFF2</color>
 </resources>

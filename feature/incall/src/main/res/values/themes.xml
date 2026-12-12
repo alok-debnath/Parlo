@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The call screen is always dark: its window starts the colour of the call backdrop, so
+         answering never flashes a light window before the screen draws. -->
+    <style name="Theme.Parlo.Call" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/feature_incall_backdrop</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <color name="feature_incall_backdrop">#FF070A14</color>
+</resources>

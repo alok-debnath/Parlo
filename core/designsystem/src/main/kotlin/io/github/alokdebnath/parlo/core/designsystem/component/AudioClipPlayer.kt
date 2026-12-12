@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import java.util.Locale
@@ -352,6 +353,8 @@ private fun WaveformBar(
     // Quiet by default: bars in the text colour; only what has played picks up the accent.
     val played = MaterialTheme.colorScheme.primary
     val rest = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
+    // The bars rise out of the flat placeholder once the clip's levels are read.
+    val reveal = animateFloatAsState(if (bars != null) 1f else 0f, ParloMotion.gentle(), label = "waveform")
     Canvas(
         modifier = modifier
             .height(48.dp)
@@ -385,7 +388,7 @@ private fun WaveformBar(
         val minHeight = barWidth
         val cut = size.width * fraction().coerceIn(0f, 1f)
         for (i in 0 until count) {
-            val level = bars?.getOrNull(i) ?: 0f
+            val level = (bars?.getOrNull(i) ?: 0f) * reveal.value
             val h = (minHeight + (maxHeight - minHeight) * level)
             val x = step * i + step / 2
             drawLine(
