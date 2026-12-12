@@ -13,12 +13,14 @@ import android.provider.ContactsContract.AggregationExceptions
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Profile
+import android.provider.ContactsContract.RawContacts
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.util.observe
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactDetails
 import io.github.alokdebnath.parlo.core.model.ContactPhone
+import io.github.alokdebnath.parlo.core.model.ContactSource
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.DuplicateSet
 import javax.inject.Inject
@@ -27,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -44,6 +47,18 @@ internal class SystemContactsRepository @Inject constructor(
 
     override fun observePhones(): Flow<List<ContactPhone>> =
         if (canRead()) resolver.observe(Phone.CONTENT_URI) { reader.phones() } else flowOf(emptyList())
+
+    override fun observeAccountsByContact(): Flow<Map<Long, Set<ContactAccount>>> = if (canRead()) {
+        resolver.observe(RawContacts.CONTENT_URI) { reader.accountsByContact() }
+    } else {
+        flowOf(emptyMap())
+    }
+
+    override fun observeSources(): Flow<List<ContactSource>> = observeAccountsByContact().map { byContact ->
+        byContact.values.flatten().groupingBy { it }.eachCount()
+            .map { (account, count) -> ContactSource(account, count) }
+            .sortedWith(compareBy({ !it.account.isDevice }, { it.account.label.lowercase() }))
+    }
 
     override fun observeContact(id: Long): Flow<ContactDetails?> =
         if (canRead()) resolver.observe(Contacts.CONTENT_URI) { reader.details(id) } else flowOf(null)

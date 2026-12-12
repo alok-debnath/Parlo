@@ -45,6 +45,16 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
         sort = "${Contacts.SORT_KEY_PRIMARY} COLLATE LOCALIZED ASC",
     ) { it.toSummary() }
 
+    /** Every contact's accounts, from its raw contacts. */
+    fun accountsByContact(): Map<Long, Set<ContactAccount>> = query(
+        RawContacts.CONTENT_URI,
+        arrayOf(RawContacts.CONTACT_ID, RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE),
+        selection = "${RawContacts.DELETED} = 0 AND ${RawContacts.CONTACT_ID} IS NOT NULL",
+    ) { cursor ->
+        val name = cursor.getString(1)
+        cursor.getLong(0) to ContactAccount(name, cursor.getString(2), name.orEmpty())
+    }.groupBy({ it.first }, { it.second }).mapValues { (_, accounts) -> accounts.toSet() }
+
     fun phones(): List<ContactPhone> = query(
         Phone.CONTENT_URI,
         arrayOf(Phone.CONTACT_ID, Phone.NUMBER, Phone.NORMALIZED_NUMBER),

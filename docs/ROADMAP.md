@@ -85,15 +85,15 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | ✅ Create and edit contacts with every field: names, numbers, emails, addresses, events, organisation, websites, notes, photo, ringtone | Fossify Contacts `EditContactActivity` |
 | ✅ Favourites | Fossify Contacts `FavoritesFragment` |
 | ✅ Groups: create, rename, add and remove members | Fossify Contacts `GroupsFragment` |
-| ⬜ Choose which accounts' contacts to show | Fossify Contacts `FilterContactSourcesDialog` |
+| ✅ Choose which accounts' contacts to show | Fossify Contacts `FilterContactSourcesDialog` |
 | ✅ Import and export vCard (`.vcf`); scheduled automatic backups | Fossify Contacts `VcfImporter`, `VcfExporter`, `AutomaticBackupReceiver` |
 | ✅ Find and merge duplicates | Fossify Commons |
 | ✅ Handle "insert or edit contact" requests from other apps | Fossify Contacts `InsertOrEditContactActivity` |
 | ✅ My profile card at the top of contacts | One UI |
 | ✅ Trash: deleted contacts kept for 30 days and can be restored | One UI |
 | ✅ A–Z index scroller along the edge of the list | One UI |
-| ⬜ Sort by first or last name; name format | One UI |
-| ⬜ Default storage location for new contacts (phone, SIM or an account) | One UI |
+| ✅ Sort by first or last name; name format | One UI |
+| ✅ Default storage location for new contacts (phone, SIM or an account) | One UI |
 
 ### Phase 4: Keypad and speed dial ✅
 

@@ -22,4 +22,6 @@ data class ContactSettings(
     val familyNameFirst: Boolean = false,
     /** Where new contacts are saved; null means ask, or the device when there is only one place. */
     val defaultAccount: ContactAccount? = null,
+    /** [ContactAccount.key]s whose contacts the contact list hides. */
+    val hiddenAccounts: Set<String> = emptySet(),
 )

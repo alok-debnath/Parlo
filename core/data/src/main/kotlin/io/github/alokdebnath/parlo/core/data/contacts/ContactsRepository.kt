@@ -5,6 +5,7 @@ import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactDetails
 import io.github.alokdebnath.parlo.core.model.ContactGroup
 import io.github.alokdebnath.parlo.core.model.ContactPhone
+import io.github.alokdebnath.parlo.core.model.ContactSource
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.DuplicateSet
 import io.github.alokdebnath.parlo.core.model.TrashedContact
@@ -17,6 +18,12 @@ interface ContactsRepository {
 
     /** Every phone number with its contact, for search and keypad matching. */
     fun observePhones(): Flow<List<ContactPhone>>
+
+    /** Each contact's accounts, for hiding accounts from the list. */
+    fun observeAccountsByContact(): Flow<Map<Long, Set<ContactAccount>>>
+
+    /** The accounts that hold contacts, with how many each holds. */
+    fun observeSources(): Flow<List<ContactSource>>
 
     fun observeContact(id: Long): Flow<ContactDetails?>
 

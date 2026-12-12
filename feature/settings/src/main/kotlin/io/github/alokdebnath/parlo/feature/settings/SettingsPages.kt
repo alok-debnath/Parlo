@@ -453,6 +453,42 @@ private fun ContactSettingsPage(navigator: SettingsNavigator, viewModel: Setting
     val context = LocalContext.current
     val resources = LocalResources.current
     Page(R.string.feature_settings_contacts, navigator) {
+        if (state.sources.size > 1) {
+            cardGroup(
+                "sources",
+                header = resources.getString(R.string.feature_settings_contacts_to_display),
+                rows = state.sources.map { source ->
+                    {
+                        val key = source.account.key
+                        SwitchRow(
+                            title = if (source.account.isDevice) {
+                                stringResource(R.string.feature_settings_storage_phone)
+                            } else {
+                                source.account.label
+                            },
+                            subtitle = pluralStringResource(
+                                R.plurals.feature_settings_contact_count,
+                                source.contactCount,
+                                source.contactCount,
+                            ),
+                            checked = key !in state.contacts.hiddenAccounts,
+                            onCheckedChange = { show ->
+                                viewModel.updateContacts {
+                                    it.copy(
+                                        hiddenAccounts = if (show) {
+                                            it.hiddenAccounts - key
+                                        } else {
+                                            it.hiddenAccounts +
+                                                key
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    }
+                },
+            )
+        }
         cardGroup(
             "sort",
             header = resources.getString(R.string.feature_settings_sort_by),

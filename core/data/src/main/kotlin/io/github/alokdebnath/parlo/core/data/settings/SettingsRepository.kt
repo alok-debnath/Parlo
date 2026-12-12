@@ -112,6 +112,12 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
                         account.label,
                     ).joinToString(MESSAGE_SEPARATOR)
             }
+            // One string rather than a string set, so the JSON backup round-trips it.
+            if (next.hiddenAccounts.isEmpty()) {
+                prefs.remove(Keys.hiddenAccounts)
+            } else {
+                prefs[Keys.hiddenAccounts] = next.hiddenAccounts.sorted().joinToString(MESSAGE_SEPARATOR)
+            }
         }
     }
 
@@ -123,6 +129,8 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         }?.let { (name, type, label) ->
             ContactAccount(name.ifEmpty { null }, type.ifEmpty { null }, label)
         },
+        hiddenAccounts = this[Keys.hiddenAccounts]?.split(MESSAGE_SEPARATOR)?.filter { it.isNotEmpty() }?.toSet()
+            ?: emptySet(),
     )
 
     override suspend fun updateCallSettings(transform: (CallSettings) -> CallSettings) {
@@ -197,6 +205,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val sortByFamily = booleanPreferencesKey("contacts_sort_by_family")
         val familyFirst = booleanPreferencesKey("contacts_family_first")
         val defaultAccount = stringPreferencesKey("contacts_default_account")
+        val hiddenAccounts = stringPreferencesKey("contacts_hidden_accounts")
     }
 
     private companion object {

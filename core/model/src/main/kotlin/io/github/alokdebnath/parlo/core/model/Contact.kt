@@ -74,7 +74,13 @@ data class RawContactRef(val id: Long, val account: ContactAccount)
 /** Where contacts are stored: the phone itself, a SIM, or an account such as Google. */
 data class ContactAccount(val name: String?, val type: String?, val label: String) {
     val isDevice: Boolean get() = name == null && type == null
+
+    /** Identifies the account regardless of its label, for settings. */
+    val key: String get() = "${type.orEmpty()}/${name.orEmpty()}"
 }
+
+/** Where some contacts come from, and how many. */
+data class ContactSource(val account: ContactAccount, val contactCount: Int)
 
 data class ContactGroup(val id: Long, val title: String, val account: ContactAccount, val memberCount: Int)
 

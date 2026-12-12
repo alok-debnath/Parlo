@@ -117,4 +117,9 @@
     <string name="feature_settings_source">Source code</string>
     <string name="feature_settings_notices">Open-source notices</string>
     <string name="feature_settings_notices_summary">Geist fonts (SIL OFL), ez-vcard (BSD), Haze, AndroidX and Kotlin libraries (Apache 2.0)</string>
+    <string name="feature_settings_contacts_to_display">Contacts to display</string>
+    <plurals name="feature_settings_contact_count">
+        <item quantity="one">%d contact</item>
+        <item quantity="other">%d contacts</item>
+    </plurals>
 </resources>

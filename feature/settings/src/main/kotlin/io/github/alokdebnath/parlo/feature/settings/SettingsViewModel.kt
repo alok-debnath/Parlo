@@ -14,6 +14,7 @@ import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
+import io.github.alokdebnath.parlo.core.model.ContactSource
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,7 @@ data class SettingsUiState(
     val blocked: List<BlockedNumber> = emptyList(),
     val isDefaultDialer: Boolean = false,
     val accounts: List<ContactAccount> = emptyList(),
+    val sources: List<ContactSource> = emptyList(),
 )
 
 @HiltViewModel
@@ -49,9 +51,9 @@ class SettingsViewModel @Inject constructor(
         settings.contactSettings,
         settings.appearance,
         combine(blocked.observeBlocked(), isDefault, ::Pair),
-        accounts,
-    ) { call, contactSettings, appearance, (blockedList, default), accounts ->
-        SettingsUiState(call, contactSettings, appearance, blockedList, default, accounts)
+        combine(accounts, contacts.observeSources(), ::Pair),
+    ) { call, contactSettings, appearance, (blockedList, default), (accounts, sources) ->
+        SettingsUiState(call, contactSettings, appearance, blockedList, default, accounts, sources)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     init {

@@ -21,8 +21,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -76,23 +78,39 @@ class ContactsViewModel @Inject constructor(
         val profile: ContactSummary? = null,
     )
 
+    /** Contact ids hidden because all their accounts are hidden in Settings. */
+    private val hiddenContacts = settings.contactSettings
+        .map { it.hiddenAccounts }
+        .distinctUntilChanged()
+        .flatMapLatest { hidden ->
+            if (hidden.isEmpty()) {
+                flowOf(emptySet())
+            } else {
+                contacts.observeAccountsByContact().map { byContact ->
+                    byContact.filterValues { accounts -> accounts.all { it.key in hidden } }.keys
+                }
+            }
+        }
+
     val uiState: StateFlow<ContactsUiState> = combine(
         data,
         combine(query, searching, selected, ::Triple),
         settings.contactSettings,
         permission,
-    ) { data, (query, searching, selected), settings, granted ->
-        val visible = data.contacts.filter { it.matches(query, data.phones) }
+        hiddenContacts,
+    ) { data, (query, searching, selected), settings, granted, hidden ->
+        val shown = if (hidden.isEmpty()) data.contacts else data.contacts.filterNot { it.id in hidden }
+        val visible = shown.filter { it.matches(query, data.phones) }
         val name: (ContactSummary) -> String = { if (settings.sortByFamilyName) it.nameAlternative else it.name }
         ContactsUiState(
             loading = false,
             hasPermission = granted,
             profile = data.profile,
-            favourites = if (query.isBlank()) data.contacts.filter { it.starred } else emptyList(),
+            favourites = if (query.isBlank()) shown.filter { it.starred } else emptyList(),
             sections = visible.sortedBy {
                 name(it).lowercase()
             }.groupBy { indexLetter(name(it)) }.map { (letter, list) -> ContactSection(letter, list) },
-            total = data.contacts.size,
+            total = shown.size,
             query = query,
             searching = searching,
             selected = selected,
