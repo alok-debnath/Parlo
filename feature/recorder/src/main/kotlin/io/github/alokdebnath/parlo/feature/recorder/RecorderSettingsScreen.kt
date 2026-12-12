@@ -71,6 +71,7 @@ data class RecordingSettingsUiState(
     val recorder: RecorderState = RecorderState(),
     val settings: RecordingSettings = RecordingSettings(),
     val developerOptionsOn: Boolean = false,
+    val assistantEnabled: Boolean = false,
 )
 
 @HiltViewModel
@@ -82,7 +83,14 @@ class RecordingSettingsViewModel @Inject constructor(
     private val developerOptions = MutableStateFlow(developerOptionsOn())
 
     val uiState: StateFlow<RecordingSettingsUiState> =
-        combine(recorder.state, settings.recordingSettings, developerOptions, ::RecordingSettingsUiState)
+        combine(
+            recorder.state,
+            settings.recordingSettings,
+            developerOptions,
+            settings.callAssistantSettings,
+        ) { recorderState, recording, developer, assistant ->
+            RecordingSettingsUiState(recorderState, recording, developer, assistant.enabled)
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordingSettingsUiState())
 
     /** Re-reads what may have changed while the user was in system Settings. */
@@ -121,6 +129,7 @@ data object RecorderSettingsKey : NavKey
 fun RecorderSettingsScreen(
     onBack: () -> Unit,
     onOpenRecordings: () -> Unit,
+    onOpenCallAssistant: () -> Unit,
     viewModel: RecordingSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -170,6 +179,25 @@ fun RecorderSettingsScreen(
                         onSelect = { viewModel.update { it.copy(mode = mode) } },
                     )
                 }
+            },
+        )
+        cardGroup(
+            "assistant",
+            rows = listOf {
+                ParloRow(
+                    title = stringResource(R.string.feature_recorder_assistant),
+                    subtitle = stringResource(
+                        R.string.feature_recorder_assistant_row_summary,
+                        stringResource(
+                            if (state.assistantEnabled) {
+                                R.string.feature_recorder_assistant_on
+                            } else {
+                                R.string.feature_recorder_assistant_off
+                            },
+                        ),
+                    ),
+                    onClick = onOpenCallAssistant,
+                )
             },
         )
         cardGroup(

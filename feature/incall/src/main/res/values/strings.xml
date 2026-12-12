@@ -74,4 +74,12 @@
     <string name="feature_incall_record">Record</string>
     <string name="feature_incall_recording">Recording</string>
     <string name="feature_incall_audio">Audio</string>
+    <string name="feature_incall_send_to_assistant">Take a message</string>
+    <string name="feature_incall_assistant_answering">Assistant is answering</string>
+    <string name="feature_incall_assistant_greeting">Playing your greeting</string>
+    <string name="feature_incall_assistant_recording">Recording a message</string>
+    <string name="feature_incall_assistant_saving">Saving the message</string>
+    <string name="feature_incall_assistant_hint">The caller can\'t hear you. Take the call to talk.</string>
+    <string name="feature_incall_take_call">Take call</string>
+    <string name="feature_incall_end">End</string>
 </resources>

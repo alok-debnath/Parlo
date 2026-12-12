@@ -3,7 +3,6 @@ package io.github.alokdebnath.parlo.core.designsystem.component
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,8 +57,8 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                 .shadow(16.dp, shape, ambientColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.18f))
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                // The shadow vanishes on a black background; a hairline keeps the edge.
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                // A lit rim keeps the edge visible on any background, as on One UI 8.5.
+                .shineRim(shape)
                 .height(64.dp)
                 .padding(6.dp),
         ) {
@@ -71,7 +70,8 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                     .width(tabWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(26.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .shineRim(RoundedCornerShape(26.dp), strength = 0.7f),
             )
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 items.forEachIndexed { index, item ->

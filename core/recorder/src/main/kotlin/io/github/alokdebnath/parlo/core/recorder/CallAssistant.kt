@@ -23,7 +23,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * The call assistant: answers a call the user let ring (or sent to it), has the recorder daemon
@@ -45,6 +47,7 @@ class CallAssistant @Inject constructor(
     callerInfo: CallerInfoRepository,
     messages: VoiceMessagesRepository,
     greetings: GreetingSource,
+    notifier: VoiceMessageNotifier,
 ) : CallAssistance {
     private val sessionScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default +
@@ -90,6 +93,18 @@ class CallAssistant @Inject constructor(
         sessionScope = sessionScope,
         log = { message, error -> Log.w(TAG, message, error) },
     )
+
+    init {
+        sessionScope.launch {
+            engine.lastResult.filterNotNull().collect { result ->
+                try {
+                    notifier.notify(result)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not post the voice message notification", e)
+                }
+            }
+        }
+    }
 
     override val isSupported = true
     override val active: StateFlow<ActiveAssistance?> get() = engine.active

@@ -85,6 +85,8 @@ fun AudioClipPlayer(
     modifier: Modifier = Modifier,
     unavailableLabel: String = "",
     positionLabel: String = "",
+    /** Called each time playback starts. */
+    onPlay: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -112,15 +114,16 @@ fun AudioClipPlayer(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(44.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .shineRim(RoundedCornerShape(16.dp), strength = 0.6f)
             .padding(start = 2.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(44.dp)
                 .pressable(onClick = {
                     if (playing) {
                         player.pause()
@@ -130,12 +133,15 @@ fun AudioClipPlayer(
                             val result = player.play()
                             failed = result == PlayResult.Failed
                             playing = result == PlayResult.Started
+                            if (playing) onPlay()
                         }
                     }
                 }, pressedScale = 0.88f)
-                .padding(6.dp)
+                .padding(7.dp)
                 .clip(CircleShape)
-                .background(if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primary)
+                .background(
+                    if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primary,
+                )
                 .semantics {
                     contentDescription = if (playing) pauseLabel else playLabel
                     if (failed) stateDescription = unavailableLabel
@@ -165,7 +171,7 @@ fun AudioClipPlayer(
                     } else {
                         MaterialTheme.colorScheme.onPrimary
                     },
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -216,8 +222,9 @@ private fun WaveformBar(
     var width by remember { mutableFloatStateOf(1f) }
     val scrub by rememberUpdatedState(onScrub)
     val end by rememberUpdatedState(onScrubEnd)
+    // Quiet by default: bars in the text colour; only what has played picks up the accent.
     val played = MaterialTheme.colorScheme.primary
-    val rest = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+    val rest = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
     Canvas(
         modifier = modifier
             .height(48.dp)

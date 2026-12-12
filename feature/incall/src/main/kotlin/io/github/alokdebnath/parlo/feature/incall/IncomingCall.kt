@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -102,12 +103,24 @@ internal fun IncomingCall(call: OngoingCall, state: InCallUiState, viewModel: In
                 translationY = (1f - entrance.value) * 80.dp.toPx()
             },
         ) {
-            if (CallCapability.RespondViaText in call.capabilities) {
-                SecondaryAction(
-                    icon = Icons.AutoMirrored.Filled.Message,
-                    label = stringResource(R.string.feature_incall_decline_with_message),
-                    onClick = { showMessages = true },
-                )
+            val canMessage = CallCapability.RespondViaText in call.capabilities
+            if (canMessage || state.canAssist) {
+                Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                    if (canMessage) {
+                        SecondaryAction(
+                            icon = Icons.AutoMirrored.Filled.Message,
+                            label = stringResource(R.string.feature_incall_decline_with_message),
+                            onClick = { showMessages = true },
+                        )
+                    }
+                    if (state.canAssist) {
+                        SecondaryAction(
+                            icon = Icons.Filled.Voicemail,
+                            label = stringResource(R.string.feature_incall_send_to_assistant),
+                            onClick = { viewModel.sendToAssistant(call) },
+                        )
+                    }
+                }
                 Spacer(Modifier.height(24.dp))
             }
             AnswerSlider(onAnswer = { viewModel.answer(call) }, onDecline = { viewModel.decline(call) })

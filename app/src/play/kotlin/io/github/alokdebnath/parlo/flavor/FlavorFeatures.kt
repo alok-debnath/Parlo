@@ -14,5 +14,9 @@ internal object FlavorFeatures {
     val recorderSettingsKey: NavKey? = null
 
     @Suppress("UnusedReceiverParameter", "unused")
-    fun EntryProviderScope<NavKey>.flavorEntries(onBack: () -> Unit, onOpenRecordings: () -> Unit) = Unit
+    fun EntryProviderScope<NavKey>.flavorEntries(
+        onBack: () -> Unit,
+        onOpenRecordings: () -> Unit,
+        navigate: (NavKey) -> Unit,
+    ) = Unit
 }

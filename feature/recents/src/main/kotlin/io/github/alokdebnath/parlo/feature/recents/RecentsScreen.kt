@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +60,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
+import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
@@ -65,6 +69,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.PillTabs
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -214,9 +219,24 @@ private fun RecentsList(
         },
     ) {
         item(key = "filters", contentType = "filters") {
-            FilterRow(selected = state.filter, onSelect = viewModel::setFilter)
+            FilterRow(selected = state.filter, voicemail = state.voicemailSupported, onSelect = viewModel::setFilter)
         }
-        if (state.sections.isEmpty() && !state.loading) {
+        if (state.unmatchedVoiceMessages.isNotEmpty()) {
+            item(key = "vm-header", contentType = "day") {
+                SectionHeader(stringResource(R.string.feature_recents_voice_messages))
+            }
+            state.unmatchedVoiceMessages.forEachIndexed { index, message ->
+                item(key = "vm-${message.id}", contentType = "voice-message") {
+                    VoiceMessageRow(
+                        message = message,
+                        name = state.names[message.phoneNumber] ?: message.contactName,
+                        onPlay = { viewModel.markHeard(message) },
+                        modifier = Modifier.groupedItem(index, state.unmatchedVoiceMessages.size).animateItem(),
+                    )
+                }
+            }
+        }
+        if (state.sections.isEmpty() && state.unmatchedVoiceMessages.isEmpty() && !state.loading) {
             item(key = "empty", contentType = "empty") {
                 EmptyState(
                     icon = Icons.Filled.History,
@@ -242,6 +262,8 @@ private fun RecentsList(
                             group = group,
                             name = state.names[number],
                             recordings = state.recordingsOf(group),
+                            voiceMessages = state.voiceMessagesOf(group),
+                            onPlayVoiceMessage = viewModel::markHeard,
                             expanded = state.expandedKey == group.key,
                             selecting = state.selecting,
                             selected = group.key in state.selected,
@@ -272,13 +294,60 @@ private fun RecentsList(
     }
 }
 
+/** A voice message shown on its own: who left it, when, and a player. */
 @Composable
-private fun FilterRow(selected: RecentsFilter, onSelect: (RecentsFilter) -> Unit) {
-    val labels = RecentsFilter.entries.map { filter ->
+private fun VoiceMessageRow(message: VoiceMessage, name: String?, onPlay: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Avatar(name = name, size = 44.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text =
+                        name ?: message.phoneNumber.ifEmpty { stringResource(R.string.feature_recents_unknown_caller) },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (message.isNew) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = stringResource(
+                        if (message.isNew) {
+                            R.string.feature_recents_new_voice_message
+                        } else {
+                            R.string.feature_recents_voice_message
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                timeOfDay(message.receivedAt.toEpochMilliseconds()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AudioClipPlayer(
+            path = message.filePath,
+            durationMillis = message.duration.inWholeMilliseconds,
+            playLabel = stringResource(R.string.feature_recents_play_voice_message),
+            pauseLabel = stringResource(R.string.feature_recents_pause_voice_message),
+            unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
+            positionLabel = stringResource(R.string.feature_recents_recording_position),
+            onPlay = onPlay,
+            modifier = Modifier.padding(start = 58.dp),
+        )
+    }
+}
+
+@Composable
+private fun FilterRow(selected: RecentsFilter, voicemail: Boolean, onSelect: (RecentsFilter) -> Unit) {
+    val filters = RecentsFilter.entries.filter { voicemail || it != RecentsFilter.Voicemail }
+    val labels = filters.map { filter ->
         stringResource(
             when (filter) {
                 RecentsFilter.All -> R.string.feature_recents_filter_all
                 RecentsFilter.Missed -> R.string.feature_recents_filter_missed
+                RecentsFilter.Voicemail -> R.string.feature_recents_filter_voicemail
                 RecentsFilter.Incoming -> R.string.feature_recents_filter_incoming
                 RecentsFilter.Outgoing -> R.string.feature_recents_filter_outgoing
             },
@@ -286,9 +355,10 @@ private fun FilterRow(selected: RecentsFilter, onSelect: (RecentsFilter) -> Unit
     }
     PillTabs(
         options = labels,
-        selected = selected.ordinal,
-        onSelect = { onSelect(RecentsFilter.entries[it]) },
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        selected = filters.indexOf(selected).coerceAtLeast(0),
+        onSelect = { onSelect(filters[it]) },
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
     )
 }
 

@@ -83,4 +83,11 @@
     <string name="feature_recents_pause_recording">Pause recording</string>
     <string name="feature_recents_recording_unavailable">Can\'t play this recording</string>
     <string name="feature_recents_recording_position">Recording position</string>
+    <string name="feature_recents_filter_voicemail">Voicemail</string>
+    <string name="feature_recents_voice_message">Voice message</string>
+    <string name="feature_recents_new_voice_message">New voice message</string>
+    <string name="feature_recents_play_voice_message">Play voice message</string>
+    <string name="feature_recents_pause_voice_message">Pause voice message</string>
+    <string name="feature_recents_voice_messages">Voice messages</string>
+    <string name="feature_recents_unknown_caller">Unknown caller</string>
 </resources>

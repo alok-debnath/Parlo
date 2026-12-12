@@ -54,7 +54,8 @@ class DialerViewModel @Inject constructor(
     private var tones: ToneGenerator? = null
 
     private val matches = combine(number, contacts.observeContacts(), contacts.observePhones()) { typed, list, phones ->
-        keypadMatches(typed, list, phones)
+        // A number saved twice in one contact would otherwise be listed (and keyed) twice.
+        keypadMatches(typed, list, phones).distinctBy { it.contact.id to it.number.filter(Char::isDigit) }
     }
 
     val uiState: StateFlow<DialerUiState> = combine(number, matches, exact, accounts, settings.speedDial) {

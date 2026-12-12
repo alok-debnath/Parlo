@@ -19,4 +19,13 @@
     <string name="core_recorder_problem_daemon">The recorder didn\'t start. Try again, or restart the phone.</string>
     <string name="core_recorder_problem_usb">Turn on USB debugging so the recorder keeps running.</string>
     <string name="core_recorder_default_greeting">I can\'t take your call right now. Please leave a message after the tone.</string>
+    <string name="core_recorder_voice_messages_channel">Voice messages</string>
+    <string name="core_recorder_unknown_caller">Unknown caller</string>
+    <string name="core_recorder_message_title">New voice message from %1$s</string>
+    <string name="core_recorder_message_text">%1$s long. Tap to open Recents.</string>
+    <string name="core_recorder_missed_title">Missed call from %1$s</string>
+    <string name="core_recorder_missed_text">Answered by the call assistant. No message left.</string>
+    <string name="core_recorder_call_back">Call back</string>
+    <string name="core_recorder_mark_heard">Mark as heard</string>
+    <string name="core_recorder_public_title">New voice message</string>
 </resources>

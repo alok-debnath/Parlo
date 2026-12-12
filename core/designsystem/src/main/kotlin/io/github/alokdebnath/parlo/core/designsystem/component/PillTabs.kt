@@ -2,11 +2,14 @@ package io.github.alokdebnath.parlo.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,9 +46,16 @@ import kotlinx.coroutines.launch
  * label keeps one weight so tab widths don't shift under the moving capsule.
  */
 @Composable
-fun PillTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun PillTabs(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    val scroll = rememberScrollState()
     val haptics = rememberHaptics()
-    val bounds = remember(options) { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val bounds = remember(options.size) { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val x = remember { Animatable(0f) }
     val w = remember { Animatable(0f) }
     val target = bounds[selected]
@@ -53,6 +63,12 @@ fun PillTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modi
 
     LaunchedEffect(target) {
         val (left, width) = target ?: return@LaunchedEffect
+        // Keep the chosen tab in view when the row scrolls.
+        val visibleStart = scroll.value.toFloat()
+        val visibleEnd = visibleStart + scroll.viewportSize
+        if (left < visibleStart || left + width > visibleEnd) {
+            launch { scroll.animateScrollTo((left - 48f).toInt().coerceAtLeast(0)) }
+        }
         if (w.value == 0f) {
             x.snapTo(left)
             w.snapTo(width)
@@ -62,8 +78,11 @@ fun PillTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modi
         }
     }
 
+    // Scrolls sideways when the labels don't fit; the capsule scrolls with them.
     Row(
         modifier = modifier
+            .horizontalScroll(scroll)
+            .padding(contentPadding)
             .height(48.dp)
             .selectableGroup()
             .drawBehind {

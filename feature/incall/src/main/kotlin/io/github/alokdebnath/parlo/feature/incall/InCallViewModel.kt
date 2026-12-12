@@ -11,6 +11,8 @@ import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
+import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
+import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import io.github.alokdebnath.parlo.core.recording.CallRecording
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallsState
@@ -35,6 +37,10 @@ data class InCallUiState(
     val recordingCallId: String? = null,
     /** False in builds without the recorder. */
     val canRecord: Boolean = false,
+    /** False in builds without the call assistant. */
+    val canAssist: Boolean = false,
+    /** The call the assistant is taking a message on, if any. */
+    val assisting: ActiveAssistance? = null,
 ) {
     fun caller(call: OngoingCall): CallerInfo = callers[call.number] ?: CallerInfo.unknown(call.number)
 }
@@ -46,6 +52,7 @@ class InCallViewModel @Inject constructor(
     settings: SettingsRepository,
     private val phoneAccounts: PhoneAccounts,
     private val callRecorder: CallRecording,
+    private val callAssistance: CallAssistance,
 ) : ViewModel() {
     private val callers = MutableStateFlow<Map<String, CallerInfo>>(emptyMap())
     private val lastCall = MutableStateFlow<OngoingCall?>(null)
@@ -55,10 +62,20 @@ class InCallViewModel @Inject constructor(
         controller.state,
         callers,
         settings.callSettings,
-        combine(accounts, callRecorder.active, ::Pair),
+        combine(accounts, callRecorder.active, callAssistance.active, ::Triple),
         lastCall,
-    ) { calls, callers, settings, (accounts, recording), last ->
-        InCallUiState(calls, callers, settings, accounts, last, recording?.callId, callRecorder.isSupported)
+    ) { calls, callers, settings, (accounts, recording, assisting), last ->
+        InCallUiState(
+            calls = calls,
+            callers = callers,
+            settings = settings,
+            accounts = accounts,
+            lastCall = last,
+            recordingCallId = recording?.callId,
+            canRecord = callRecorder.isSupported,
+            canAssist = callAssistance.isSupported,
+            assisting = assisting,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InCallUiState())
 
     init {
@@ -128,4 +145,10 @@ class InCallViewModel @Inject constructor(
         controller.selectAccount(call.id, account.id, remember)
 
     fun toggleRecording(call: OngoingCall) = callRecorder.toggle(call.id)
+
+    /** Sends the ringing call to the call assistant, which answers and takes a message. */
+    fun sendToAssistant(call: OngoingCall) = callAssistance.sendToAssistant(call.id)
+
+    /** Takes the call back from the assistant. */
+    fun takeOver(call: OngoingCall) = callAssistance.takeOver(call.id)
 }

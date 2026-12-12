@@ -106,7 +106,12 @@ internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = h
 private fun CallContent(calls: CallsState, state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
     val incoming = calls.incoming
     val foreground = calls.foreground ?: calls.held
+    // Once the assistant takes a call, show its screen right away, even while the call is
+    // still connecting, so "Take a message" can't be tapped twice.
+    val assisted = state.assisting?.let { calls.call(it.callId) }
     when {
+        assisted != null && state.assisting != null -> AssistantCall(assisted, state.assisting, state, viewModel)
+
         incoming != null && foreground == null -> IncomingCall(incoming, state, viewModel)
 
         foreground != null -> ActiveCall(foreground, incoming, state, viewModel)

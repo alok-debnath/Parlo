@@ -126,6 +126,7 @@ fun Modifier.pressable(
     pressedScale: Float = 0.97f,
     haptic: Boolean = true,
     onClickLabel: String? = null,
+    onLongClickLabel: String? = null,
 ): Modifier {
     if (onClick == null && onLongClick == null) return this
     val interaction = remember { MutableInteractionSource() }
@@ -147,6 +148,7 @@ fun Modifier.pressable(
             enabled = enabled,
             role = role,
             onClickLabel = onClickLabel,
+            onLongClickLabel = onLongClickLabel,
             onLongClick = onLongClick?.let { action ->
                 {
                     if (haptic) haptics.longPress()

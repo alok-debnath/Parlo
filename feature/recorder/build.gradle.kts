@@ -6,5 +6,6 @@ plugins {
 dependencies {
     implementation(projects.core.data)
     implementation(projects.core.recorder)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
 }

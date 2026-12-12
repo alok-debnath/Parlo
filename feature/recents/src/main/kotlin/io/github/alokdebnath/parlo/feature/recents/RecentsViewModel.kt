@@ -15,12 +15,16 @@ import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
 import io.github.alokdebnath.parlo.core.data.calllog.day
 import io.github.alokdebnath.parlo.core.data.calllog.groupCalls
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
+import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.model.assignRecordings
+import io.github.alokdebnath.parlo.core.model.assignVoiceMessages
 import io.github.alokdebnath.parlo.core.model.isMissedKind
+import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import java.time.LocalDate
 import javax.inject.Inject
@@ -38,7 +42,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class RecentsFilter { All, Missed, Incoming, Outgoing }
+enum class RecentsFilter { All, Missed, Voicemail, Incoming, Outgoing }
 
 data class RecentSection(val day: LocalDate, val groups: List<CallLogGroup>)
 
@@ -56,8 +60,21 @@ data class RecentsUiState(
     val names: Map<String, String?> = emptyMap(),
     /** Call recordings by the call log entry they belong to. */
     val recordings: Map<Long, List<Recording>> = emptyMap(),
+    /** Messages callers left with the call assistant, by the call they were left in. */
+    val voiceMessages: Map<Long, List<VoiceMessage>> = emptyMap(),
+    /**
+     * Messages with no call in the call log to hang them on (no call log permission, a hidden
+     * number, a call Android didn't log). Shown in their own section so none is ever lost.
+     */
+    val unmatchedVoiceMessages: List<VoiceMessage> = emptyList(),
+    /** False in builds without the call assistant: no Voicemail tab. */
+    val voicemailSupported: Boolean = false,
 ) {
     val selecting: Boolean get() = selected.isNotEmpty()
+
+    /** Voice messages of a group's calls, newest first; the shared empty list when there are none. */
+    fun voiceMessagesOf(group: CallLogGroup): List<VoiceMessage> =
+        if (voiceMessages.isEmpty()) emptyList() else group.entries.flatMap { voiceMessages[it.id].orEmpty() }
 
     /** Recordings of a group's calls; the shared empty list when there are none, for stable rows. */
     fun recordingsOf(group: CallLogGroup): List<Recording> =
@@ -73,7 +90,11 @@ class RecentsViewModel @Inject constructor(
     private val callPlacer: CallPlacer,
     private val blocking: BlockedNumbersRepository,
     recordingsRepository: RecordingsRepository,
+    private val voiceMessagesRepository: VoiceMessagesRepository,
+    callAssistance: CallAssistance,
 ) : ViewModel() {
+    private val voicemailSupported = callAssistance.isSupported
+
     private val permission = MutableStateFlow(hasPermission())
     private val filter = MutableStateFlow(RecentsFilter.All)
     private val query = MutableStateFlow("")
@@ -89,17 +110,32 @@ class RecentsViewModel @Inject constructor(
     private val view =
         combine(filter, query, searching, expanded, selected) { f, q, s, e, sel -> ViewOptions(f, q, s, e, sel) }
 
-    private val recordings = combine(calls, recordingsRepository.observeRecordings(), ::assignRecordings)
-        .flowOn(Dispatchers.Default)
+    private val attachments = combine(
+        calls,
+        recordingsRepository.observeRecordings(),
+        voiceMessagesRepository.observeMessages(),
+    ) { calls, recordings, messages ->
+        val byCall = assignVoiceMessages(calls, messages)
+        val matched = byCall.values.flatten().map { it.id }.toSet()
+        Attachments(assignRecordings(calls, recordings), byCall, messages.filter { it.id !in matched })
+    }.flowOn(Dispatchers.Default)
+
+    private data class Attachments(
+        val recordings: Map<Long, List<Recording>>,
+        val voiceMessages: Map<Long, List<VoiceMessage>>,
+        val unmatched: List<VoiceMessage>,
+    )
 
     val uiState: StateFlow<RecentsUiState> = combine(
         calls,
         view,
         names,
         permission,
-        recordings,
-    ) { calls, options, names, granted, recordings ->
-        val visible = calls.filter { it.matches(options.filter) && it.matches(options.query, names) }
+        attachments,
+    ) { calls, options, names, granted, (recordings, voiceMessages, unmatched) ->
+        val visible = calls.filter {
+            it.matches(options.filter, voiceMessages) && it.matches(options.query, names)
+        }
         val sections = groupCalls(visible)
             .groupBy { it.latest.day() }
             .map { (day, groups) -> RecentSection(day, groups) }
@@ -115,6 +151,15 @@ class RecentsViewModel @Inject constructor(
             selected = options.selected,
             names = names,
             recordings = recordings,
+            voiceMessages = voiceMessages,
+            unmatchedVoiceMessages = if (options.filter == RecentsFilter.All ||
+                options.filter == RecentsFilter.Voicemail
+            ) {
+                unmatched
+            } else {
+                emptyList()
+            },
+            voicemailSupported = voicemailSupported,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecentsUiState())
 
@@ -136,6 +181,11 @@ class RecentsViewModel @Inject constructor(
     }
 
     fun setFilter(value: RecentsFilter) = filter.update { value }
+
+    /** A voice message counts as heard once its playback starts. */
+    fun markHeard(message: VoiceMessage) {
+        if (message.isNew) viewModelScope.launch { voiceMessagesRepository.markHeard(message.id) }
+    }
 
     fun setQuery(value: String) = query.update { value }
 
@@ -225,9 +275,10 @@ class RecentsViewModel @Inject constructor(
     }
 }
 
-private fun CallLogEntry.matches(filter: RecentsFilter) = when (filter) {
+private fun CallLogEntry.matches(filter: RecentsFilter, voiceMessages: Map<Long, List<VoiceMessage>>) = when (filter) {
     RecentsFilter.All -> true
     RecentsFilter.Missed -> type.isMissedKind
+    RecentsFilter.Voicemail -> id in voiceMessages
     RecentsFilter.Incoming -> type == CallType.Incoming
     RecentsFilter.Outgoing -> type == CallType.Outgoing
 }

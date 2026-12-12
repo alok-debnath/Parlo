@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -36,18 +39,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
+import io.github.alokdebnath.parlo.core.designsystem.component.shineRim
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 
 /**
@@ -59,6 +66,8 @@ internal fun RecentRow(
     group: CallLogGroup,
     name: String?,
     recordings: List<Recording>,
+    voiceMessages: List<VoiceMessage>,
+    onPlayVoiceMessage: (VoiceMessage) -> Unit,
     expanded: Boolean,
     selecting: Boolean,
     selected: Boolean,
@@ -147,11 +156,26 @@ internal fun RecentRow(
                         )
                     }
                 }
+                if (voiceMessages.isNotEmpty()) {
+                    val unheard = voiceMessages.any { it.isNew }
+                    Icon(
+                        Icons.Filled.Voicemail,
+                        contentDescription = stringResource(
+                            if (unheard) {
+                                R.string.feature_recents_new_voice_message
+                            } else {
+                                R.string.feature_recents_voice_message
+                            },
+                        ),
+                        tint = if (unheard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
                 if (recordings.isNotEmpty()) {
                     Icon(
                         Icons.Filled.GraphicEq,
                         contentDescription = stringResource(R.string.feature_recents_has_recording),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -166,12 +190,26 @@ internal fun RecentRow(
                 enter = expandVertically(ParloMotion.standard()) + fadeIn(),
                 exit = shrinkVertically(ParloMotion.standard()) + fadeOut(),
             ) {
+                // Indented under the name, so the expanded part reads as part of this call.
                 Column(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    modifier = Modifier.padding(start = 74.dp, end = 16.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    voiceMessages.forEach { message ->
+                        key("vm", message.id) {
+                            AudioClipPlayer(
+                                path = message.filePath,
+                                durationMillis = message.duration.inWholeMilliseconds,
+                                playLabel = stringResource(R.string.feature_recents_play_voice_message),
+                                pauseLabel = stringResource(R.string.feature_recents_pause_voice_message),
+                                unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
+                                positionLabel = stringResource(R.string.feature_recents_recording_position),
+                                onPlay = { onPlayVoiceMessage(message) },
+                            )
+                        }
+                    }
                     recordings.forEach { recording ->
-                        key(recording.id) {
+                        key("rec", recording.id) {
                             AudioClipPlayer(
                                 path = recording.filePath,
                                 durationMillis = recording.duration.inWholeMilliseconds,
@@ -182,23 +220,31 @@ internal fun RecentRow(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // One UI's expanded row: coloured icon actions, evenly spaced.
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
                         if (hasNumber) {
                             ExpandedAction(
                                 Icons.Filled.Call,
                                 stringResource(R.string.feature_recents_call),
                                 onCall,
-                                tint = ParloGreen,
+                                ParloGreen,
                             )
                             ExpandedAction(
                                 Icons.AutoMirrored.Filled.Message,
                                 stringResource(R.string.feature_recents_message),
                                 onMessage,
+                                MaterialTheme.colorScheme.primary,
                             )
                         }
-                        ExpandedAction(Icons.Filled.Info, stringResource(R.string.feature_recents_details), onDetails)
-                        // A lone Details button stays a tile rather than a full-width bar.
-                        if (!hasNumber) Spacer(Modifier.weight(2f))
+                        ExpandedAction(
+                            Icons.Filled.Info,
+                            stringResource(R.string.feature_recents_details),
+                            onDetails,
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -206,28 +252,19 @@ internal fun RecentRow(
     }
 }
 
-/** One of the equal-width tiles under an expanded call: an icon over a short label. */
+/** A squircle icon button under an expanded call, tinted with its action's colour. */
 @Composable
-private fun RowScope.ExpandedAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color? = null) {
-    val accent = tint ?: MaterialTheme.colorScheme.primary
-    Column(
+private fun ExpandedAction(icon: ImageVector, label: String, onClick: () -> Unit, color: Color) {
+    Box(
         modifier = Modifier
-            .weight(1f)
-            .heightIn(min = 60.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(accent.copy(alpha = 0.10f))
-            .pressable(onClick = onClick, pressedScale = 0.95f)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            .size(52.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(color.copy(alpha = 0.12f))
+            .shineRim(RoundedCornerShape(18.dp), strength = 0.6f)
+            .pressable(onClick = onClick, pressedScale = 0.9f)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
     }
 }
