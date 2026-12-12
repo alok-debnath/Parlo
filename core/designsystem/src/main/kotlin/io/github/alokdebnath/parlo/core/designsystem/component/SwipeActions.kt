@@ -18,14 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -46,7 +46,7 @@ fun SwipeActionsRow(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val offset = remember { Animatable(0f) }
     val threshold = with(LocalDensity.current) { 96.dp.toPx() }
     val active = when {
@@ -90,14 +90,14 @@ fun SwipeActionsRow(
                                 else -> next
                             }
                             val crossed = abs(offset.value) < threshold && abs(allowed) >= threshold
-                            if (crossed) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (crossed) haptics.threshold()
                             offset.snapTo(allowed)
                         }
                     },
                     onDragStopped = {
                         val action = if (offset.value > 0) startAction else endAction
                         if (abs(offset.value) >= threshold) action?.onTrigger()
-                        offset.animateTo(0f)
+                        offset.animateTo(0f, ParloMotion.bouncy())
                     },
                 ),
             content = content,

@@ -7,7 +7,7 @@ data class AppearanceSettings(
 
 /** Which palette Parlo uses. */
 enum class ThemeStyle {
-    /** Monochrome with a red accent. */
+    /** Parlo's own palette: grouped greys with a blue accent. Stored as "Classic" for old backups. */
     Classic,
 
     /** Colours taken from the wallpaper (Android 12+); falls back to Classic below that. */

@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.navigation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
@@ -9,7 +10,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -23,9 +23,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import dev.chrisbanes.haze.rememberHazeState
-import io.github.alokdebnath.parlo.core.designsystem.component.LocalGlassState
-import io.github.alokdebnath.parlo.core.designsystem.component.glass
+import io.github.alokdebnath.parlo.core.designsystem.component.FloatingTabBar
+import io.github.alokdebnath.parlo.core.designsystem.component.TabItem
 import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsKey
 import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsScreen
 import io.github.alokdebnath.parlo.feature.contacts.ContactDuplicatesKey
@@ -72,7 +71,6 @@ sealed interface StartDestination {
 @Composable
 fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () -> Unit) {
     val backStack = rememberNavBackStack(DialerKey())
-    val glass = rememberHazeState()
 
     LaunchedEffect(pendingDestination) {
         when (pendingDestination) {
@@ -135,77 +133,85 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
         }
     }
 
-    CompositionLocalProvider(LocalGlassState provides glass) {
-        Box(Modifier.fillMaxSize()) {
-            NavDisplay(
-                backStack = backStack,
-                onBack = goBack,
-                modifier = Modifier.fillMaxSize(),
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator(),
-                ),
-                entryProvider = entryProvider {
-                    entry<DialerKey> { key ->
-                        DialerScreen(
-                            initialNumber = key.initialNumber,
-                            onOpenSettings = openSettings,
-                            onOpenSpeedDial = { backStack.add(SpeedDialKey) },
-                            onAddContact = { number -> contactsNavigator.editContact(ContactEditKey(phone = number)) },
-                            onOpenContact = contactsNavigator::openContact,
-                        )
-                    }
-                    entry<SpeedDialKey> { SpeedDialScreen(onBack = goBack) }
-                    entry<RecentsKey> {
-                        RecentsScreen(
-                            onOpenDetails = { number ->
-                                backStack.add(CallDetailsKey(number))
-                                Unit
-                            },
-                            onOpenSettings = openSettings,
-                        )
-                    }
-                    entry<CallDetailsKey> { key ->
-                        CallDetailsScreen(
-                            number = key.number,
-                            onBack = goBack,
-                            onOpenContact = contactsNavigator::openContact,
-                            onAddContact = { number -> contactsNavigator.editContact(ContactEditKey(phone = number)) },
-                        )
-                    }
-                    entry<ContactsKey> { ContactsScreen(navigator = contactsNavigator) }
-                    entry<ContactDetailsKey> { key ->
-                        ContactDetailsScreen(contactId = key.contactId, navigator = contactsNavigator)
-                    }
-                    entry<ContactEditKey> { key ->
-                        ContactEditScreen(
-                            key = key,
-                            navigator = contactsNavigator,
-                            onSaved = { id ->
-                                backStack.removeLastOrNull()
-                                if (key.contactId == null) backStack.add(ContactDetailsKey(id))
-                            },
-                        )
-                    }
-                    entry<ContactGroupsKey> { ContactGroupsScreen(navigator = contactsNavigator) }
-                    entry<ContactGroupKey> { key -> ContactGroupScreen(key.groupId, key.title, contactsNavigator) }
-                    entry<ContactTrashKey> { ContactTrashScreen(navigator = contactsNavigator) }
-                    entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
-                    entry<RecordingsKey> { RecordingsScreen() }
-                    entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }
-                    entry<SettingsPageKey> { key -> SettingsPageScreen(page = key.page, navigator = settingsNavigator) }
-                    flavorEntries(onBack = goBack, onOpenRecordings = { backStack.showTopLevel(RecordingsKey) })
-                },
-            )
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        NavDisplay(
+            backStack = backStack,
+            onBack = goBack,
+            modifier = Modifier.fillMaxSize(),
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
+            transitionSpec = { ScreenTransitions.push },
+            popTransitionSpec = { ScreenTransitions.pop },
+            predictivePopTransitionSpec = { ScreenTransitions.pop },
+            entryProvider = entryProvider {
+                entry<DialerKey>(metadata = ScreenTransitions.tab) { key ->
+                    DialerScreen(
+                        initialNumber = key.initialNumber,
+                        onOpenSettings = openSettings,
+                        onOpenSpeedDial = { backStack.add(SpeedDialKey) },
+                        onAddContact = { number -> contactsNavigator.editContact(ContactEditKey(phone = number)) },
+                        onOpenContact = contactsNavigator::openContact,
+                    )
+                }
+                entry<SpeedDialKey> { SpeedDialScreen(onBack = goBack) }
+                entry<RecentsKey>(metadata = ScreenTransitions.tab) {
+                    RecentsScreen(
+                        onOpenDetails = { number ->
+                            backStack.add(CallDetailsKey(number))
+                            Unit
+                        },
+                        onOpenSettings = openSettings,
+                        onOpenRecordings = if (FlavorFeatures.RECORDING) {
+                            { backStack.add(RecordingsKey) }
+                        } else {
+                            null
+                        },
+                    )
+                }
+                entry<CallDetailsKey> { key ->
+                    CallDetailsScreen(
+                        number = key.number,
+                        onBack = goBack,
+                        onOpenContact = contactsNavigator::openContact,
+                        onAddContact = { number -> contactsNavigator.editContact(ContactEditKey(phone = number)) },
+                    )
+                }
+                entry<ContactsKey>(metadata = ScreenTransitions.tab) {
+                    ContactsScreen(navigator = contactsNavigator)
+                }
+                entry<ContactDetailsKey> { key ->
+                    ContactDetailsScreen(contactId = key.contactId, navigator = contactsNavigator)
+                }
+                entry<ContactEditKey> { key ->
+                    ContactEditScreen(
+                        key = key,
+                        navigator = contactsNavigator,
+                        onSaved = { id ->
+                            backStack.removeLastOrNull()
+                            if (key.contactId == null) backStack.add(ContactDetailsKey(id))
+                        },
+                    )
+                }
+                entry<ContactGroupsKey> { ContactGroupsScreen(navigator = contactsNavigator) }
+                entry<ContactGroupKey> { key -> ContactGroupScreen(key.groupId, key.title, contactsNavigator) }
+                entry<ContactTrashKey> { ContactTrashScreen(navigator = contactsNavigator) }
+                entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
+                entry<RecordingsKey> { RecordingsScreen() }
+                entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }
+                entry<SettingsPageKey> { key -> SettingsPageScreen(page = key.page, navigator = settingsNavigator) }
+                flavorEntries(onBack = goBack, onOpenRecordings = { backStack.add(RecordingsKey) })
+            },
+        )
 
-            val current = TopLevelDestination.of(backStack.lastOrNull())
-            if (current != null) {
-                BottomTabs(
-                    current = current,
-                    onSelect = { backStack.showTopLevel(it.key) },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
+        val current = TopLevelDestination.of(backStack.lastOrNull())
+        if (current != null) {
+            BottomTabs(
+                current = current,
+                onSelect = { backStack.showTopLevel(it.key) },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }
@@ -216,23 +222,13 @@ private fun BottomTabs(
     onSelect: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    NavigationBar(
-        modifier = modifier.glass(),
-        containerColor = Color.Transparent,
-        tonalElevation = androidx.compose.ui.unit.Dp.Hairline,
-    ) {
-        TopLevelDestination.entries.forEach { destination ->
-            NavigationBarItem(
-                selected = destination == current,
-                onClick = { onSelect(destination) },
-                icon = { Icon(destination.icon, contentDescription = null) },
-                label = { Text(stringResource(destination.label)) },
-                colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ),
-            )
-        }
-    }
+    val tabs = TopLevelDestination.entries
+    FloatingTabBar(
+        items = tabs.map { TabItem(it.icon, stringResource(it.label)) },
+        selected = tabs.indexOf(current),
+        onSelect = { onSelect(tabs[it]) },
+        modifier = modifier,
+    )
 }
 
 /** Tabs replace the whole stack, so Back from any tab leaves the app. */

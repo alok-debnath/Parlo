@@ -24,7 +24,6 @@
     <!-- Incoming -->
     <string name="feature_incall_answer">Answer</string>
     <string name="feature_incall_decline">Decline</string>
-    <string name="feature_incall_swipe_hint">Swipe to answer or decline</string>
     <string name="feature_incall_decline_with_message">Decline with message</string>
     <string name="feature_incall_write_message">Write a message</string>
     <string name="feature_incall_send">Send</string>

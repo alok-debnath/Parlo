@@ -1,5 +1,7 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,11 +9,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -20,6 +23,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 
 /**
  * A round button with a label under it, as on the call screen. [checked] inverts the colours,
@@ -40,29 +45,40 @@ fun RoundAction(
     stateDescription: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val container = containerColor ?: if (checked) colors.onSurface else colors.surfaceContainerHigh
-    val content = contentColor ?: if (checked) colors.surface else colors.onSurface
+    val container by animateColorAsState(
+        containerColor ?: if (checked) colors.onSurface else colors.surfaceContainerHigh,
+        ParloMotion.standard(),
+        label = "container",
+    )
+    val content by animateColorAsState(
+        contentColor ?: if (checked) colors.surface else colors.onSurface,
+        ParloMotion.standard(),
+        label = "content",
+    )
+    // The whole button, label included, is one touch target and one TalkBack item.
     Column(
-        modifier = modifier,
+        modifier = modifier
+            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f, role = null)
+            .semantics(mergeDescendants = true) {
+                role = if (stateDescription != null) Role.Switch else Role.Button
+                stateDescription?.let { this.stateDescription = it }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Surface(
-            onClick = onClick,
-            enabled = enabled,
-            shape = CircleShape,
-            color = if (enabled) container else container.copy(alpha = 0.4f),
-            contentColor = if (enabled) content else content.copy(alpha = 0.4f),
+        Box(
             modifier = Modifier
                 .size(size)
-                .semantics {
-                    role = if (stateDescription != null) Role.Switch else Role.Button
-                    stateDescription?.let { this.stateDescription = it }
-                },
+                .clip(CircleShape)
+                .background(if (enabled) container else container.copy(alpha = 0.4f)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = if (showLabel) null else label, modifier = Modifier.size(size * 0.38f))
-            }
+            Icon(
+                icon,
+                contentDescription = if (showLabel) null else label,
+                tint = if (enabled) content else content.copy(alpha = 0.4f),
+                modifier = Modifier.size(size * 0.38f),
+            )
         }
         if (showLabel) {
             Text(

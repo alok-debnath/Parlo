@@ -1,7 +1,6 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.Geist
 
 private data class DialKey(val digit: Char, val letters: String)
@@ -72,7 +72,7 @@ private fun DialpadKey(
             .heightIn(max = 76.dp)
             .aspectRatio(1.35f)
             .clip(CircleShape)
-            .combinedClickable(
+            .pressable(
                 onClick = {
                     onKey(key.digit)
                     onKeyUp()
@@ -81,6 +81,7 @@ private fun DialpadKey(
                     if (!onLongPress(key.digit)) onKey(key.digit)
                     onKeyUp()
                 },
+                pressedScale = 0.9f,
             )
             .semantics { contentDescription = key.digit.toString() },
         contentAlignment = Alignment.Center,

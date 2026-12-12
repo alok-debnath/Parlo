@@ -17,9 +17,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -57,6 +60,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
+import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
+import io.github.alokdebnath.parlo.core.designsystem.component.PillTabs
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
@@ -71,6 +77,8 @@ fun RecentsScreen(
     onOpenDetails: (number: String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens all call recordings; null in builds without recording. */
+    onOpenRecordings: (() -> Unit)? = null,
     viewModel: RecentsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -118,6 +126,7 @@ fun RecentsScreen(
                 onOpenDetails = onOpenDetails,
                 menu = {
                     RecentsMenu(
+                        onRecordings = onOpenRecordings,
                         onExport = { exporter.launch("call-history.csv") },
                         onDeleteAll = { confirmDeleteAll = true },
                         onSettings = onOpenSettings,
@@ -232,6 +241,7 @@ private fun RecentsList(
                         RecentRow(
                             group = group,
                             name = state.names[number],
+                            recordings = state.recordingsOf(group),
                             expanded = state.expandedKey == group.key,
                             selecting = state.selecting,
                             selected = group.key in state.selected,
@@ -264,62 +274,54 @@ private fun RecentsList(
 
 @Composable
 private fun FilterRow(selected: RecentsFilter, onSelect: (RecentsFilter) -> Unit) {
-    LazyRow(
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(RecentsFilter.entries) { filter ->
-            FilterChip(
-                selected = filter == selected,
-                onClick = { onSelect(filter) },
-                label = {
-                    Text(
-                        stringResource(
-                            when (filter) {
-                                RecentsFilter.All -> R.string.feature_recents_filter_all
-                                RecentsFilter.Missed -> R.string.feature_recents_filter_missed
-                                RecentsFilter.Incoming -> R.string.feature_recents_filter_incoming
-                                RecentsFilter.Outgoing -> R.string.feature_recents_filter_outgoing
-                            },
-                        ),
-                    )
-                },
-            )
-        }
+    val labels = RecentsFilter.entries.map { filter ->
+        stringResource(
+            when (filter) {
+                RecentsFilter.All -> R.string.feature_recents_filter_all
+                RecentsFilter.Missed -> R.string.feature_recents_filter_missed
+                RecentsFilter.Incoming -> R.string.feature_recents_filter_incoming
+                RecentsFilter.Outgoing -> R.string.feature_recents_filter_outgoing
+            },
+        )
     }
+    PillTabs(
+        options = labels,
+        selected = selected.ordinal,
+        onSelect = { onSelect(RecentsFilter.entries[it]) },
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+    )
 }
 
 @Composable
-private fun RecentsMenu(onExport: () -> Unit, onDeleteAll: () -> Unit, onSettings: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.feature_recents_more))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.feature_recents_export)) },
-                onClick = {
-                    open = false
-                    onExport()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.feature_recents_delete_all)) },
-                onClick = {
-                    open = false
-                    onDeleteAll()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.feature_recents_settings)) },
-                onClick = {
-                    open = false
-                    onSettings()
-                },
-            )
-        }
-    }
+private fun RecentsMenu(
+    onRecordings: (() -> Unit)?,
+    onExport: () -> Unit,
+    onDeleteAll: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    MoreMenuButton(
+        contentDescription = stringResource(R.string.feature_recents_more),
+        entries = listOfNotNull(
+            onRecordings?.let {
+                MenuEntry(stringResource(R.string.feature_recents_recordings), Icons.Filled.GraphicEq, onClick = it)
+            },
+            MenuEntry(stringResource(R.string.feature_recents_export), Icons.Filled.IosShare, onClick = onExport),
+            MenuEntry(
+                stringResource(R.string.feature_recents_delete_all),
+                Icons.Filled.Delete,
+                destructive = true,
+                onClick = onDeleteAll,
+            ),
+        ) +
+            listOf(
+                null,
+                MenuEntry(
+                    stringResource(R.string.feature_recents_settings),
+                    Icons.Filled.Settings,
+                    onClick = onSettings,
+                ),
+            ),
+    )
 }
 
 @Composable

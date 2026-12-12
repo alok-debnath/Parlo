@@ -7,8 +7,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
+import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallerInfo
+import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.assignRecordings
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +25,8 @@ data class CallDetailsUiState(
     val caller: CallerInfo,
     val calls: List<CallLogEntry> = emptyList(),
     val blocked: Boolean = false,
+    /** Call recordings by the call they belong to. */
+    val recordings: Map<Long, List<Recording>> = emptyMap(),
 )
 
 @HiltViewModel(assistedFactory = CallDetailsViewModel.Factory::class)
@@ -31,12 +36,22 @@ class CallDetailsViewModel @dagger.assisted.AssistedInject constructor(
     callerInfo: CallerInfoRepository,
     private val callPlacer: CallPlacer,
     private val blocking: BlockedNumbersRepository,
+    recordingsRepository: RecordingsRepository,
 ) : ViewModel() {
     val uiState: StateFlow<CallDetailsUiState> = combine(
         flow { emit(callerInfo.lookup(number)) },
         callLog.observeCallsWith(number),
         blocking.observeBlockedAmong(listOf(number)),
-    ) { caller, calls, blocked -> CallDetailsUiState(number, caller, calls, blocked = number in blocked) }
+        recordingsRepository.observeRecordings(),
+    ) { caller, calls, blocked, recordings ->
+        CallDetailsUiState(
+            number = number,
+            caller = caller,
+            calls = calls,
+            blocked = number in blocked,
+            recordings = assignRecordings(calls, recordings),
+        )
+    }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),

@@ -14,9 +14,12 @@ import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
 import io.github.alokdebnath.parlo.core.data.calllog.day
 import io.github.alokdebnath.parlo.core.data.calllog.groupCalls
+import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
+import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.assignRecordings
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import java.time.LocalDate
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -50,8 +54,14 @@ data class RecentsUiState(
     val selected: Set<Long> = emptySet(),
     /** Current contact names by number, fresher than the call log's cached names. */
     val names: Map<String, String?> = emptyMap(),
+    /** Call recordings by the call log entry they belong to. */
+    val recordings: Map<Long, List<Recording>> = emptyMap(),
 ) {
     val selecting: Boolean get() = selected.isNotEmpty()
+
+    /** Recordings of a group's calls; the shared empty list when there are none, for stable rows. */
+    fun recordingsOf(group: CallLogGroup): List<Recording> =
+        if (recordings.isEmpty()) emptyList() else group.entries.flatMap { recordings[it.id].orEmpty() }
     val allGroups: List<CallLogGroup> get() = sections.flatMap { it.groups }
 }
 
@@ -62,6 +72,7 @@ class RecentsViewModel @Inject constructor(
     private val callerInfo: CallerInfoRepository,
     private val callPlacer: CallPlacer,
     private val blocking: BlockedNumbersRepository,
+    recordingsRepository: RecordingsRepository,
 ) : ViewModel() {
     private val permission = MutableStateFlow(hasPermission())
     private val filter = MutableStateFlow(RecentsFilter.All)
@@ -78,7 +89,16 @@ class RecentsViewModel @Inject constructor(
     private val view =
         combine(filter, query, searching, expanded, selected) { f, q, s, e, sel -> ViewOptions(f, q, s, e, sel) }
 
-    val uiState: StateFlow<RecentsUiState> = combine(calls, view, names, permission) { calls, options, names, granted ->
+    private val recordings = combine(calls, recordingsRepository.observeRecordings(), ::assignRecordings)
+        .flowOn(Dispatchers.Default)
+
+    val uiState: StateFlow<RecentsUiState> = combine(
+        calls,
+        view,
+        names,
+        permission,
+        recordings,
+    ) { calls, options, names, granted, recordings ->
         val visible = calls.filter { it.matches(options.filter) && it.matches(options.query, names) }
         val sections = groupCalls(visible)
             .groupBy { it.latest.day() }
@@ -94,6 +114,7 @@ class RecentsViewModel @Inject constructor(
             expandedKey = options.expanded,
             selected = options.selected,
             names = names,
+            recordings = recordings,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecentsUiState())
 

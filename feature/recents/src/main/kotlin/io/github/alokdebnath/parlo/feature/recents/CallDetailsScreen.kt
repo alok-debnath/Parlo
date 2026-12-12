@@ -38,12 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
-import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
@@ -166,14 +166,22 @@ fun CallDetailsScreen(
                         Icon(
                             call.type.icon,
                             contentDescription = null,
-                            tint = if (missed) ParloRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (missed) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier.size(20.dp),
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
                                 call.type.label(),
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = if (missed) ParloRed else MaterialTheme.colorScheme.onSurface,
+                                color = if (missed) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
                             )
                             Text(
                                 dateAndTime(call.dateMillis),
@@ -191,6 +199,15 @@ fun CallDetailsScreen(
                             },
                             style = ParloThemeExtras.typography.number,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    state.recordings[call.id].orEmpty().forEach { recording ->
+                        AudioClipPlayer(
+                            path = recording.filePath,
+                            durationMillis = recording.duration.inWholeMilliseconds,
+                            playLabel = stringResource(R.string.feature_recents_play_recording),
+                            pauseLabel = stringResource(R.string.feature_recents_pause_recording),
+                            modifier = Modifier.padding(start = 50.dp, end = 16.dp, bottom = 12.dp),
                         )
                     }
                     if (index < state.calls.size - 1) {

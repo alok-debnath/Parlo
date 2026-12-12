@@ -1,6 +1,5 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -20,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 
 /** Rounded card holding a group of [Row]s, in the style of Nothing OS settings. */
 @Composable
@@ -55,11 +55,7 @@ fun ParloRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     subtitleContent: (@Composable () -> Unit)? = null,
 ) {
-    val clickable = if (onClick != null || onLongClick != null) {
-        Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
-    } else {
-        Modifier
-    }
+    val clickable = Modifier.pressable(onClick = onClick, onLongClick = onLongClick, pressedScale = 0.985f, role = null)
     Row(
         modifier = modifier
             .fillMaxWidth()

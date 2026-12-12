@@ -94,7 +94,7 @@
 
     <!-- Appearance -->
     <string name="feature_settings_theme">Colours</string>
-    <string name="feature_settings_theme_classic">Classic</string>
+    <string name="feature_settings_theme_classic">Parlo</string>
     <string name="feature_settings_theme_classic_summary">Black and white with a red accent</string>
     <string name="feature_settings_theme_adaptive">Wallpaper colours</string>
     <string name="feature_settings_theme_adaptive_summary">Android 12 and newer</string>

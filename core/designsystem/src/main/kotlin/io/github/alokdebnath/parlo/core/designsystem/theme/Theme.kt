@@ -13,7 +13,7 @@ import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
 
 /**
- * Parlo's theme: Geist for text, and either the monochrome Classic palette or wallpaper colours.
+ * Parlo's theme: Geist for text, and either Parlo's own palette or wallpaper colours.
  */
 @Composable
 fun ParloTheme(
@@ -30,8 +30,8 @@ fun ParloTheme(
     val colorScheme = when {
         adaptive && dark -> dynamicDarkColorScheme(LocalContext.current)
         adaptive -> dynamicLightColorScheme(LocalContext.current)
-        dark -> ClassicDark
-        else -> ClassicLight
+        dark -> ParloDark
+        else -> ParloLight
     }
     CompositionLocalProvider(LocalParloTypography provides ParloExtraTypography()) {
         MaterialTheme(

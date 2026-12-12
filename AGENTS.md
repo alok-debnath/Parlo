@@ -32,6 +32,17 @@ The release build runs R8, so it catches missing keep rules that the debug build
 - Everything else reaches recording through `core:recording`'s `CallRecording` interface. `full` binds `core:recorder`'s `CallRecorder`; `play` binds `NoCallRecording` in `app/src/play`. Flavor-specific navigation lives in `app/src/<flavor>/.../flavor/FlavorFeatures.kt`.
 - Never make a shared module depend on a full-only module. CI fails if the play APK contains recorder classes.
 
+## Review before calling work done
+
+After finishing a piece of work (a feature, a screen, a fix) and before committing it, run a separate review pass, ideally a fresh review agent that hasn't seen your reasoning, over the changed code. It checks:
+
+- Code quality and maintainability: clear structure, no duplication, names, module rules above, no dead code.
+- Potential issues: bugs, races, lifecycle and threading mistakes, leaks, missing permission or API-level checks, error handling, security (sockets, tokens, intents, exported components).
+- Improvements: simpler or faster approaches, missing tests for pure logic.
+- UI and UX, judged from the code: visual feedback and haptics on every interaction, animations and transitions, contrast, touch target sizes, TalkBack labels, empty and error states, consistency with the rest of the app.
+
+Fix what it finds, or note why not, before the commit.
+
 ## Module rules
 
 - `app` wires everything together. It is the only module that depends on feature modules.

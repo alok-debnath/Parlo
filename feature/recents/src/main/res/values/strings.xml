@@ -77,4 +77,10 @@
         <item quantity="other">%d numbers blocked</item>
     </plurals>
     <string name="feature_recents_duration_none">Not connected</string>
+    <string name="feature_recents_recordings">Call recordings</string>
+    <string name="feature_recents_has_recording">Recorded</string>
+    <string name="feature_recents_play_recording">Play recording</string>
+    <string name="feature_recents_pause_recording">Pause recording</string>
+    <string name="feature_recents_recording_unavailable">Can\'t play this recording</string>
+    <string name="feature_recents_recording_position">Recording position</string>
 </resources>

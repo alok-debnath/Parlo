@@ -85,20 +85,41 @@ data class ParloExtraTypography(
     val headerTitle: TextStyle =
         TextStyle(
             fontFamily = Geist,
-            fontWeight = FontWeight.Normal,
-            fontSize = 38.sp,
-            lineHeight = 46.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 34.sp,
+            lineHeight = 44.sp,
             letterSpacing = (-0.01).em,
         ),
     /** Phone numbers and durations. */
     val number: TextStyle =
-        TextStyle(fontFamily = GeistMono, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp),
+        TextStyle(
+            fontFamily = Geist,
+            fontWeight = FontWeight.Normal,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontFeatureSettings = TABULAR,
+        ),
     /** The number as it is typed on the keypad. */
     val numberLarge: TextStyle =
-        TextStyle(fontFamily = GeistMono, fontWeight = FontWeight.Normal, fontSize = 34.sp, lineHeight = 42.sp),
+        TextStyle(
+            fontFamily = Geist,
+            fontWeight = FontWeight.Normal,
+            fontSize = 34.sp,
+            lineHeight = 42.sp,
+            fontFeatureSettings = TABULAR,
+        ),
     /** The call timer and big numbers on the call screen. */
     val numberDisplay: TextStyle =
-        TextStyle(fontFamily = GeistMono, fontWeight = FontWeight.Light, fontSize = 20.sp, lineHeight = 28.sp),
+        TextStyle(
+            fontFamily = Geist,
+            fontWeight = FontWeight.Normal,
+            fontSize = 20.sp,
+            lineHeight = 28.sp,
+            fontFeatureSettings = TABULAR,
+        ),
 )
 
 val LocalParloTypography = staticCompositionLocalOf { ParloExtraTypography() }
+
+/** Equal-width digits, so timers and numbers don't jiggle as they change. */
+private const val TABULAR = "tnum"

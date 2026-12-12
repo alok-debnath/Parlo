@@ -122,7 +122,7 @@ private fun CallContent(calls: CallsState, state: InCallUiState, viewModel: InCa
 }
 
 @Composable
-private fun CallerHeader(call: OngoingCall, state: InCallUiState, status: String, modifier: Modifier = Modifier) {
+internal fun CallerHeader(call: OngoingCall, state: InCallUiState, status: String, modifier: Modifier = Modifier) {
     val caller = state.caller(call)
     val conferenceSize = if (call.isConference) state.calls.childrenOf(call).size else 0
     Column(
@@ -140,7 +140,11 @@ private fun CallerHeader(call: OngoingCall, state: InCallUiState, status: String
         Text(
             text = if (call.isEmergency) stringResource(R.string.feature_incall_emergency) else status,
             style = if (isTimer) ParloThemeExtras.typography.numberDisplay else MaterialTheme.typography.titleMedium,
-            color = if (call.isEmergency) ParloRed else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (call.isEmergency) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
         )
         Text(
             text = callTitle(call, caller, conferenceSize),
@@ -156,43 +160,6 @@ private fun CallerHeader(call: OngoingCall, state: InCallUiState, status: String
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun IncomingCall(call: OngoingCall, state: InCallUiState, viewModel: InCallViewModel) {
-    var showMessages by rememberSaveable { mutableStateOf(false) }
-    val caller = state.caller(call)
-    Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        CallerHeader(call, state, callStatus(call), Modifier.padding(top = 32.dp))
-        Spacer(Modifier.weight(1f))
-        Avatar(name = caller.name, photoUri = caller.photoUri, size = 132.dp)
-        Spacer(Modifier.weight(1f))
-        SwipeToAnswer(onAnswer = { viewModel.answer(call) }, onDecline = { viewModel.decline(call) })
-        Text(
-            text = stringResource(R.string.feature_incall_swipe_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 16.dp),
-        )
-        if (CallCapability.RespondViaText in call.capabilities) {
-            TextButton(onClick = { showMessages = true }, modifier = Modifier.padding(top = 8.dp)) {
-                Text(stringResource(R.string.feature_incall_decline_with_message))
-            }
-        }
-    }
-    if (showMessages) {
-        QuickDeclineSheet(
-            messages = state.settings.quickDeclineMessages,
-            onSend = { message ->
-                showMessages = false
-                viewModel.decline(call, message)
-            },
-            onDismiss = { showMessages = false },
-        )
     }
 }
 
