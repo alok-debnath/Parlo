@@ -14,9 +14,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,10 +66,32 @@ fun CallDetailsScreen(
     val context = LocalContext.current
     val caller = state.caller
     val title = caller.name ?: number
+    var confirmBlock by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+
+    if (confirmBlock) {
+        ConfirmDialog(
+            text = stringResource(R.string.feature_recents_block_number_confirm, number),
+            confirmLabel = stringResource(R.string.feature_recents_block),
+            onConfirm = { viewModel.setBlocked(true) },
+            onDismiss = { confirmBlock = false },
+        )
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            text = stringResource(R.string.feature_recents_delete_history_confirm),
+            onConfirm = viewModel::deleteHistory,
+            onDismiss = { confirmDelete = false },
+        )
+    }
 
     LargeHeaderList(
         title = title,
-        subtitle = if (caller.name != null) listOfNotNull(caller.numberLabel, number).joinToString("  ") else null,
+        subtitle = listOfNotNull(
+            caller.numberLabel.takeIf { caller.name != null },
+            number.takeIf { caller.name != null },
+            stringResource(R.string.feature_recents_blocked).takeIf { state.blocked },
+        ).joinToString("  ").ifEmpty { null },
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(
@@ -73,9 +101,11 @@ fun CallDetailsScreen(
             }
         },
         actions = {
-            IconButton(onClick = viewModel::deleteHistory) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.feature_recents_delete_history))
-            }
+            DetailsMenu(
+                blocked = state.blocked,
+                onBlock = { if (state.blocked) viewModel.setBlocked(false) else confirmBlock = true },
+                onDeleteHistory = { confirmDelete = true },
+            )
         },
     ) {
         item(key = "avatar") {
@@ -173,5 +203,26 @@ fun CallDetailsScreen(
             }
         }
         item(key = "bottom") { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun DetailsMenu(blocked: Boolean, onBlock: () -> Unit, onDeleteHistory: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.feature_recents_more))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOf(
+                (if (blocked) R.string.feature_recents_unblock else R.string.feature_recents_block) to onBlock,
+                R.string.feature_recents_delete_history to onDeleteHistory,
+            ).forEach { (label, action) ->
+                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                    open = false
+                    action()
+                })
+            }
+        }
     }
 }

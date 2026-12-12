@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -36,21 +37,38 @@ class CallNotifier @Inject constructor(
         createChannels(context)
     }
 
-    /** Shows the notification for the most relevant call, or removes it when there is none. */
-    suspend fun update(calls: CallsState) {
+    private var postedChannel: String? = null
+
+    /**
+     * Shows the notification for the most relevant call, or removes it when there is none.
+     *
+     * While [screenVisible], a ringing call is posted on the quiet channel so it does not pop up
+     * over the call screen that already shows it.
+     */
+    suspend fun update(calls: CallsState, screenVisible: Boolean) {
         val call = calls.incoming ?: calls.foreground ?: calls.held
         if (call == null) {
-            manager.cancel(NOTIFICATION_ID)
+            cancel()
             return
         }
         if (!manager.areNotificationsEnabled()) return
         val name = displayName(call)
-        val notification = if (call.state == CallState.Ringing) incoming(call, name) else ongoing(call, name)
+        val ringing = call.state == CallState.Ringing
+        val channel = if (ringing && !screenVisible) CHANNEL_INCOMING else CHANNEL_ONGOING
+        val notification = if (ringing) incoming(call, name, channel) else ongoing(call, name)
+        // A notification keeps its channel's importance until it is removed, so cancel on a switch.
+        if (postedChannel != null && postedChannel != channel) manager.cancel(NOTIFICATION_ID)
+        // A rejected notification must never take the call service down with it.
         @Suppress("MissingPermission") // areNotificationsEnabled() covers the permission.
-        manager.notify(NOTIFICATION_ID, notification)
+        runCatching { manager.notify(NOTIFICATION_ID, notification) }
+            .onSuccess { postedChannel = channel }
+            .onFailure { Log.w(TAG, "Call notification rejected", it) }
     }
 
-    fun cancel() = manager.cancel(NOTIFICATION_ID)
+    fun cancel() {
+        manager.cancel(NOTIFICATION_ID)
+        postedChannel = null
+    }
 
     private suspend fun displayName(call: OngoingCall): String = when {
         call.isConference -> context.getString(R.string.notification_conference)
@@ -59,13 +77,18 @@ class CallNotifier @Inject constructor(
             ?: call.number.ifEmpty { context.getString(R.string.notification_unknown_number) }
     }
 
-    private fun incoming(call: OngoingCall, name: String) = NotificationCompat.Builder(context, CHANNEL_INCOMING)
+    private fun incoming(call: OngoingCall, name: String, channel: String) = NotificationCompat
+        .Builder(context, channel)
         .setSmallIcon(R.drawable.ic_notification_call)
         .setContentTitle(name)
         .setContentText(context.getString(R.string.notification_incoming_call))
         .setCategory(NotificationCompat.CATEGORY_CALL)
-        .setPriority(NotificationCompat.PRIORITY_MAX)
+        .setPriority(
+            if (channel == CHANNEL_INCOMING) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_DEFAULT,
+        )
         .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        // CallStyle requires a full-screen intent. On the quiet channel Android does not launch it.
         .setFullScreenIntent(openCallScreen(requestCode = 1), true)
         .setContentIntent(openCallScreen(requestCode = 1))
         .setStyle(
@@ -119,6 +142,7 @@ class CallNotifier @Inject constructor(
 
     companion object {
         private const val NOTIFICATION_ID = 1
+        private const val TAG = "CallNotifier"
         private const val CHANNEL_INCOMING = "incoming_calls"
         private const val CHANNEL_ONGOING = "ongoing_calls"
         const val CHANNEL_MISSED = "missed_calls"

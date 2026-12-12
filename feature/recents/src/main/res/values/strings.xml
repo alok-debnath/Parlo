@@ -42,6 +42,7 @@
     <string name="feature_recents_search">Search</string>
     <string name="feature_recents_search_hint">Search names and numbers</string>
     <string name="feature_recents_more">More options</string>
+    <string name="feature_recents_delete_history_confirm">Delete the call history with this number?</string>
     <string name="feature_recents_delete">Delete</string>
     <string name="feature_recents_delete_all">Delete all call history</string>
     <string name="feature_recents_delete_all_confirm">All calls will be removed from your call history.</string>
@@ -63,5 +64,17 @@
     <!-- Details -->
     <string name="feature_recents_history">Call history</string>
     <string name="feature_recents_delete_history">Delete call history</string>
+    <string name="feature_recents_block">Block</string>
+    <string name="feature_recents_unblock">Unblock</string>
+    <string name="feature_recents_blocked">Blocked</string>
+    <string name="feature_recents_block_number_confirm">Block %1$s? Calls and messages from this number won\'t reach you.</string>
+    <plurals name="feature_recents_block_confirm">
+        <item quantity="one">Block the number of %d selected call?</item>
+        <item quantity="other">Block the numbers of %d selected calls?</item>
+    </plurals>
+    <plurals name="feature_recents_blocked_count">
+        <item quantity="one">%d number blocked</item>
+        <item quantity="other">%d numbers blocked</item>
+    </plurals>
     <string name="feature_recents_duration_none">Not connected</string>
 </resources>

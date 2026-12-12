@@ -25,6 +25,9 @@ interface BlockedNumbersRepository {
 
     suspend fun isBlocked(number: String): Boolean
 
+    /** Which of [numbers] are blocked, updated whenever the block list changes. */
+    fun observeBlockedAmong(numbers: Collection<String>): Flow<Set<String>>
+
     suspend fun block(number: String)
 
     suspend fun unblock(number: String)
@@ -64,6 +67,19 @@ internal class SystemBlockedNumbersRepository @Inject constructor(@ApplicationCo
 
     override suspend fun isBlocked(number: String): Boolean = withContext(Dispatchers.IO) {
         canUse() && runCatching { BlockedNumberContract.isBlocked(context, number) }.getOrDefault(false)
+    }
+
+    override fun observeBlockedAmong(numbers: Collection<String>): Flow<Set<String>> {
+        val candidates = numbers.filter(String::isNotBlank).toSet()
+        return if (candidates.isEmpty() || !canUse()) {
+            flowOf(emptySet())
+        } else {
+            resolver.observe(BlockedNumbers.CONTENT_URI) {
+                candidates.filterTo(mutableSetOf()) { number ->
+                    runCatching { BlockedNumberContract.isBlocked(context, number) }.getOrDefault(false)
+                }
+            }
+        }
     }
 
     override suspend fun block(number: String) {

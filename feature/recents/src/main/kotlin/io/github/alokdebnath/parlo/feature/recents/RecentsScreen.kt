@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,7 @@ fun RecentsScreen(
     val scope = rememberCoroutineScope()
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteSelected by rememberSaveable { mutableStateOf(false) }
+    var confirmBlockSelected by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val exportedText = stringResource(R.string.feature_recents_exported)
     val exportFailedText = stringResource(R.string.feature_recents_export_failed)
@@ -130,6 +133,7 @@ fun RecentsScreen(
                 onSelectAll = viewModel::selectAll,
                 onClear = viewModel::clearSelection,
                 onDelete = { confirmDeleteSelected = true },
+                onBlock = { confirmBlockSelected = true },
             )
         }
         if (state.searching) {
@@ -155,6 +159,24 @@ fun RecentsScreen(
             ),
             onConfirm = viewModel::deleteSelected,
             onDismiss = { confirmDeleteSelected = false },
+        )
+    }
+    if (confirmBlockSelected) {
+        val resources = LocalResources.current
+        ConfirmDialog(
+            text = pluralStringResource(
+                R.plurals.feature_recents_block_confirm,
+                state.selected.size,
+                state.selected.size,
+            ),
+            confirmLabel = stringResource(R.string.feature_recents_block),
+            onConfirm = {
+                scope.launch {
+                    val count = viewModel.blockSelected()
+                    message = resources.getQuantityString(R.plurals.feature_recents_blocked_count, count, count)
+                }
+            },
+            onDismiss = { confirmBlockSelected = false },
         )
     }
     message?.let { text ->
@@ -307,6 +329,7 @@ private fun SelectionBar(
     onSelectAll: () -> Unit,
     onClear: () -> Unit,
     onDelete: () -> Unit,
+    onBlock: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
@@ -327,7 +350,14 @@ private fun SelectionBar(
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
         ) {
-            Row(Modifier.navigationBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
+            Row(
+                Modifier.navigationBarsPadding().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                TextButton(onClick = onBlock) {
+                    Icon(Icons.Filled.Block, contentDescription = null)
+                    Text(stringResource(R.string.feature_recents_block), modifier = Modifier.padding(start = 8.dp))
+                }
                 TextButton(onClick = onDelete) {
                     Icon(Icons.Filled.Delete, contentDescription = null)
                     Text(stringResource(R.string.feature_recents_delete), modifier = Modifier.padding(start = 8.dp))
@@ -368,7 +398,12 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: (
 }
 
 @Composable
-private fun ConfirmDialog(text: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun ConfirmDialog(
+    text: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    confirmLabel: String = stringResource(R.string.feature_recents_delete),
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         text = { Text(text) },
@@ -376,7 +411,7 @@ private fun ConfirmDialog(text: String, onConfirm: () -> Unit, onDismiss: () -> 
             TextButton(onClick = {
                 onConfirm()
                 onDismiss()
-            }) { Text(stringResource(R.string.feature_recents_delete)) }
+            }) { Text(confirmLabel) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.feature_recents_cancel)) } },
     )

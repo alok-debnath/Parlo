@@ -60,9 +60,9 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | ⬜ Own ringer (replaces Telecom's), respecting silent, vibrate and Do Not Disturb | Fossify Phone `CallService` |
 | ✅ Answering and ending: Volume up answers, Side key ends, answer automatically on a headset after a delay | One UI |
 | ✅ Call alerts: vibrate when answered, vibrate when the call ends, call-end tone | One UI |
-| 🚧 Quick decline messages, editable | One UI |
-| ⬜ Call background: a colour, gradient or picture behind the call screen | One UI |
-| ⬜ Call display while using other apps: full screen or pop-up | One UI |
+| ✅ Quick decline messages, editable | One UI |
+| ✅ Call background: a colour, gradient or picture behind the call screen | One UI |
+| ✅ Call display while using other apps: full screen or pop-up | One UI |
 
 ### Phase 2: Call history ✅
 
@@ -104,13 +104,13 @@ Status: ✅ done · 🚧 in progress · ⬜ not started
 | ✅ Speed dial on keys 2–9; long-press 1 for voicemail | Fossify Phone `ManageSpeedDialActivity` |
 | ✅ Paste a number; add the typed number to a contact | Fossify Phone |
 
-### Phase 5: Blocking and screening
+### Phase 5: Blocking and screening ✅
 
 | Feature | Reference |
 |---|---|
-| ⬜ Block numbers, using Android's shared block list | Fossify Commons `ManageBlockedNumbersActivity` |
-| ⬜ Block hidden numbers and numbers not in contacts | Fossify Phone `SimpleCallScreeningService` |
-| ⬜ Import and export the block list | Fossify Commons |
+| ✅ Block numbers, using Android's shared block list | Fossify Commons `ManageBlockedNumbersActivity` |
+| ✅ Block hidden numbers and numbers not in contacts | Fossify Phone `SimpleCallScreeningService` |
+| ✅ Import and export the block list | Fossify Commons |
 
 ### Phase 6: Call recording
 

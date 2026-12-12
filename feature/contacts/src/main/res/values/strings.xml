@@ -58,6 +58,11 @@
     <string name="feature_contacts_favourite">Favourite</string>
     <string name="feature_contacts_unfavourite">Remove from favourites</string>
     <string name="feature_contacts_ringtone">Ringtone</string>
+    <string name="feature_contacts_block">Block contact</string>
+    <string name="feature_contacts_unblock">Unblock contact</string>
+    <string name="feature_contacts_blocked">Blocked</string>
+    <string name="feature_contacts_block_title">Block %1$s?</string>
+    <string name="feature_contacts_block_explain">Calls and messages from all of this contact\'s numbers won\'t reach you.</string>
     <string name="feature_contacts_phone_numbers">Phone</string>
     <string name="feature_contacts_emails">Email</string>
     <string name="feature_contacts_addresses">Address</string>

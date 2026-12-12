@@ -8,6 +8,7 @@ import android.telecom.InCallService
 import androidx.annotation.RequiresApi
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.InCallAudio
 import io.github.alokdebnath.parlo.feature.incall.InCallActivity
@@ -17,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -43,18 +45,27 @@ class ParloInCallService : InCallService() {
         callController.attach(audio)
         scope.launch {
             combine(callController.state, settings.callSettings) { calls, settings -> calls to settings }
-                .collect { (calls, settings) ->
-                    callNotifier.update(calls)
-                    callAlerts.onCallsChanged(calls, settings)
-                }
+                .collect { (calls, settings) -> callAlerts.onCallsChanged(calls, settings) }
+        }
+        scope.launch {
+            combine(callController.state, callController.callScreenVisible, ::Pair)
+                .collect { (calls, screenVisible) -> callNotifier.update(calls, screenVisible) }
         }
     }
 
     override fun onCallAdded(call: Call) {
         callController.onCallAdded(call)
         callController.onCanAddCallChanged(canAddCall())
+        // Outgoing calls always open the call screen. Incoming calls open it too when the user chose
+        // full screen; otherwise they show as a pop-up notification (full screen when locked).
         if (call.details.callDirection == Call.Details.DIRECTION_OUTGOING) {
             startActivity(InCallActivity.intent(this))
+        } else {
+            scope.launch {
+                if (settings.callSettings.first().callDisplay == CallDisplay.FullScreen) {
+                    startActivity(InCallActivity.intent(this@ParloInCallService))
+                }
+            }
         }
     }
 

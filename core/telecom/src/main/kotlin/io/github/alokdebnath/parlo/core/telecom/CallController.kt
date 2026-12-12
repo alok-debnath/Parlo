@@ -32,6 +32,15 @@ class CallController @Inject constructor(private val accounts: PhoneAccounts) {
     private val _state = MutableStateFlow(CallsState())
     val state: StateFlow<CallsState> = _state.asStateFlow()
 
+    private val _callScreenVisible = MutableStateFlow(false)
+
+    /** True while the call screen is on screen, so notifications for calls stay quiet. */
+    val callScreenVisible: StateFlow<Boolean> = _callScreenVisible.asStateFlow()
+
+    fun setCallScreenVisible(visible: Boolean) {
+        _callScreenVisible.value = visible
+    }
+
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) = publish()
         override fun onDetailsChanged(call: Call, details: Call.Details) = publish()

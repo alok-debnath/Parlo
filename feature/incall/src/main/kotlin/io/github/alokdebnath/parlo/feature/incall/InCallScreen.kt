@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.CallBackgroundBrush
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
@@ -64,6 +65,7 @@ import io.github.alokdebnath.parlo.core.model.CallAudio
 import io.github.alokdebnath.parlo.core.model.CallCapability
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.OngoingCall
+import io.github.alokdebnath.parlo.core.telecom.CallsState
 import kotlinx.coroutines.delay
 
 private const val ENDED_SCREEN_MILLIS = 1_500L
@@ -73,20 +75,46 @@ internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = h
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val calls = state.calls
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        val incoming = calls.incoming
-        val foreground = calls.foreground ?: calls.held
-        when {
-            incoming != null && foreground == null -> IncomingCall(incoming, state, viewModel)
+    val backdrop = state.settings.callBackground
+    val onGradient = CallBackgroundBrush.isDark(backdrop)
+    val baseScheme = MaterialTheme.colorScheme
+    // On a gradient, buttons are frosted white so the colours show through.
+    val scheme = if (onGradient) {
+        baseScheme.copy(
+            background = Color.Transparent,
+            surfaceContainer = Color.White.copy(alpha = 0.14f),
+            surfaceContainerHigh = Color.White.copy(alpha = 0.20f),
+            onSurface = Color.White,
+            onSurfaceVariant = Color.White.copy(alpha = 0.78f),
+        )
+    } else {
+        baseScheme
+    }
+    MaterialTheme(colorScheme = scheme) {
+        Surface(
+            modifier = Modifier.fillMaxSize().background(CallBackgroundBrush.of(backdrop, baseScheme.background)),
+            color = Color.Transparent,
+            contentColor = scheme.onSurface,
+        ) {
+            CallContent(calls, state, viewModel, onFinished)
+        }
+    }
+}
 
-            foreground != null -> ActiveCall(foreground, incoming, state, viewModel)
+@Composable
+private fun CallContent(calls: CallsState, state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
+    val incoming = calls.incoming
+    val foreground = calls.foreground ?: calls.held
+    when {
+        incoming != null && foreground == null -> IncomingCall(incoming, state, viewModel)
 
-            else -> {
-                state.lastCall?.let { EndedCall(it, state) }
-                LaunchedEffect(Unit) {
-                    delay(ENDED_SCREEN_MILLIS)
-                    onFinished()
-                }
+        foreground != null -> ActiveCall(foreground, incoming, state, viewModel)
+
+        else -> {
+            state.lastCall?.let { EndedCall(it, state) }
+            LaunchedEffect(Unit) {
+                delay(ENDED_SCREEN_MILLIS)
+                onFinished()
             }
         }
     }

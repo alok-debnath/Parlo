@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
 import io.github.alokdebnath.parlo.core.data.calllog.day
@@ -60,6 +61,7 @@ class RecentsViewModel @Inject constructor(
     private val callLog: CallLogRepository,
     private val callerInfo: CallerInfoRepository,
     private val callPlacer: CallPlacer,
+    private val blocking: BlockedNumbersRepository,
 ) : ViewModel() {
     private val permission = MutableStateFlow(hasPermission())
     private val filter = MutableStateFlow(RecentsFilter.All)
@@ -136,6 +138,14 @@ class RecentsViewModel @Inject constructor(
         val ids = uiState.value.allGroups.filter { it.key in keys }.flatMap { group -> group.entries.map { it.id } }
         selected.value = emptySet()
         viewModelScope.launch { callLog.delete(ids) }
+    }
+
+    /** Blocks the numbers of the selected calls; returns how many were newly blocked. */
+    suspend fun blockSelected(): Int {
+        val keys = selected.value
+        val numbers = uiState.value.allGroups.filter { it.key in keys }.map { it.latest.number }
+        selected.value = emptySet()
+        return blocking.blockAll(numbers)
     }
 
     fun deleteGroup(group: CallLogGroup) {

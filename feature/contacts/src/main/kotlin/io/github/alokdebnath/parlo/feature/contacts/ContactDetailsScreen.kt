@@ -72,6 +72,7 @@ fun ContactDetailsScreen(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmBlock by rememberSaveable { mutableStateOf(false) }
     val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             @Suppress("DEPRECATION")
@@ -88,6 +89,7 @@ fun ContactDetailsScreen(
 
     LargeHeaderList(
         title = contact.displayName,
+        subtitle = stringResource(R.string.feature_contacts_blocked).takeIf { state.blocked },
         navigationIcon = {
             IconButton(onClick = navigator::back) {
                 Icon(
@@ -111,6 +113,9 @@ fun ContactDetailsScreen(
                 Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.feature_contacts_edit))
             }
             DetailsMenu(
+                blocked = state.blocked,
+                canBlock = contact.phones.isNotEmpty(),
+                onBlock = { if (state.blocked) viewModel.setBlocked(false) else confirmBlock = true },
                 onShare = {
                     scope.launch {
                         viewModel.vCard()?.let { vcard ->
@@ -150,6 +155,24 @@ fun ContactDetailsScreen(
         item(key = "bottom") { Spacer(Modifier.height(32.dp)) }
     }
 
+    if (confirmBlock) {
+        AlertDialog(
+            onDismissRequest = { confirmBlock = false },
+            title = { Text(stringResource(R.string.feature_contacts_block_title, contact.displayName)) },
+            text = { Text(stringResource(R.string.feature_contacts_block_explain)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBlock = false
+                    viewModel.setBlocked(true)
+                }) { Text(stringResource(R.string.feature_contacts_block)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmBlock = false
+                }) { Text(stringResource(R.string.feature_contacts_cancel)) }
+            },
+        )
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -374,7 +397,14 @@ private fun DetailRow(
 }
 
 @Composable
-private fun DetailsMenu(onShare: () -> Unit, onRingtone: () -> Unit, onDelete: () -> Unit) {
+private fun DetailsMenu(
+    blocked: Boolean,
+    canBlock: Boolean,
+    onShare: () -> Unit,
+    onRingtone: () -> Unit,
+    onBlock: () -> Unit,
+    onDelete: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -384,8 +414,10 @@ private fun DetailsMenu(onShare: () -> Unit, onRingtone: () -> Unit, onDelete: (
             listOf(
                 R.string.feature_contacts_share to onShare,
                 R.string.feature_contacts_ringtone to onRingtone,
+                (if (blocked) R.string.feature_contacts_unblock else R.string.feature_contacts_block)
+                    .takeIf { canBlock } to onBlock,
                 R.string.feature_contacts_delete to onDelete,
-            ).forEach { (label, action) ->
+            ).mapNotNull { (label, action) -> label?.let { it to action } }.forEach { (label, action) ->
                 DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
                     open = false
                     action()
