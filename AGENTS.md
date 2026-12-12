@@ -11,6 +11,7 @@ Parlo is a GPL-3.0 Android phone app: dialer, contacts and two-way call recordin
 ```bash
 ./gradlew :app:assembleDebug     # build
 ./gradlew :app:installDebug      # install on a connected phone
+./gradlew :app:runDebug -t       # install, open, and repeat after every saved change
 ./gradlew testDebugUnitTest      # unit tests
 ./gradlew :app:lintDebug         # Android Lint (errors fail the build)
 ./gradlew spotlessApply          # format; CI runs spotlessCheck

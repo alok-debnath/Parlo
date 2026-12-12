@@ -64,3 +64,18 @@ dependencies {
 tasks.named("preBuild") {
     dependsOn(":installGitHooks")
 }
+
+// ./gradlew :app:runDebug               install the debug build and open it
+// ./gradlew :app:runDebug --continuous  do that again after every saved change
+// With several devices connected, pick one with ANDROID_SERIAL=<serial>.
+val adbExecutable = androidComponents.sdkComponents.adb
+val debugComponent = "io.github.alokdebnath.parlo.debug/io.github.alokdebnath.parlo.MainActivity"
+tasks.register<Exec>("runDebug") {
+    description = "Installs the debug build and opens it."
+    group = "install"
+    dependsOn("installDebug")
+    val adb = adbExecutable
+    val component = debugComponent
+    doFirst { executable = adb.get().asFile.absolutePath }
+    args("shell", "am", "start", "-n", component)
+}

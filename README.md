@@ -7,6 +7,8 @@ A free and open-source phone app for Android. Parlo replaces your phone and cont
 
 ## Features
 
+The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+
 | Feature | Status |
 |---|---|
 | Default phone app (dialer role) | Works |
@@ -46,6 +48,8 @@ You need JDK 17 and the Android SDK with platform 37.2.
 ```bash
 ./gradlew :app:assembleDebug     # build a debug APK
 ./gradlew :app:installDebug      # install it on a connected phone
+./gradlew :app:runDebug          # install it and open it
+./gradlew :app:runDebug -t       # same, again after every saved change
 ./gradlew testDebugUnitTest      # unit tests
 ./gradlew :app:lintDebug         # Android Lint
 ./gradlew spotlessApply          # format the code
@@ -83,6 +87,16 @@ Before you open a pull request, run:
 ```bash
 ./gradlew spotlessApply testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
+
+## Thanks
+
+Parlo learns from these open-source projects, and the roadmap follows their features:
+
+- [Fossify Phone](https://github.com/FossifyOrg/Phone) and [Fossify Contacts](https://github.com/FossifyOrg/Contacts)
+- [Koler](https://github.com/Chooloo/koler)
+- [ShizuCallRecorder](https://github.com/kitsumed/ShizuCallRecorder)
+- [JemRec](https://github.com/jemcik/JemRec)
+- [scrcpy](https://github.com/Genymobile/scrcpy), which showed that the shell user can record call audio
 
 ## License
 
