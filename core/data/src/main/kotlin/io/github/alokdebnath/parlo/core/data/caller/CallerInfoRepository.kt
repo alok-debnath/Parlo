@@ -63,7 +63,7 @@ internal class ContactsCallerInfoRepository @Inject constructor(@ApplicationCont
                     number = number,
                     contactId = cursor.getLong(0),
                     name = cursor.getString(1),
-                    photoUri = cursor.getString(2),
+                    photoUri = cursor.getString(2)?.takeIf { it.isNotBlank() },
                     numberLabel = Phone.getTypeLabel(context.resources, type, customLabel)?.toString(),
                 )
             }
@@ -71,6 +71,6 @@ internal class ContactsCallerInfoRepository @Inject constructor(@ApplicationCont
     }
 
     private companion object {
-        const val CACHE_SIZE = 200
+        const val CACHE_SIZE = 500
     }
 }

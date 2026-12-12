@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallerInfo
@@ -29,7 +30,7 @@ internal fun callTitle(call: OngoingCall, caller: CallerInfo, conferenceSize: In
 /** The line under the name: number and its label when the caller is a contact. */
 @Composable
 internal fun callSubtitle(call: OngoingCall, caller: CallerInfo, conferenceSize: Int = 0): String? = when {
-    call.isConference -> stringResource(R.string.feature_incall_conference_count, conferenceSize)
+    call.isConference -> pluralStringResource(R.plurals.feature_incall_conference_count, conferenceSize, conferenceSize)
     caller.name != null -> listOfNotNull(caller.numberLabel, call.number).joinToString("  ")
     else -> null
 }

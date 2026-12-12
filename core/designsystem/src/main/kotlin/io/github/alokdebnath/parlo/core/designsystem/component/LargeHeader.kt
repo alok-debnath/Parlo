@@ -27,8 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -49,12 +49,14 @@ fun LargeHeaderList(
     subtitle: String? = null,
     state: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(bottom = 120.dp),
+    navigationIcon: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val headerHeight = screenHeight * 0.30f
-    val headerHeightPx = with(LocalDensity.current) { headerHeight.toPx() }
+    val density = LocalDensity.current
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val headerHeight = with(density) { (windowHeightPx * HEADER_FRACTION).toDp() }
+    val headerHeightPx = windowHeightPx * HEADER_FRACTION
     val collapse by remember(state, headerHeightPx) {
         derivedStateOf {
             if (state.firstVisibleItemIndex > 0) {
@@ -107,9 +109,10 @@ fun LargeHeaderList(
                 .then(if (collapse > 0.95f) Modifier.glass() else Modifier)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .height(56.dp)
-                .padding(start = 20.dp, end = 4.dp),
+                .padding(start = if (navigationIcon != null) 4.dp else 20.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            navigationIcon?.invoke()
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
@@ -122,6 +125,9 @@ fun LargeHeaderList(
         }
     }
 }
+
+/** The share of the window One UI's expanded header takes. */
+private const val HEADER_FRACTION = 0.30f
 
 /** A small caption above a group of rows. */
 @Composable

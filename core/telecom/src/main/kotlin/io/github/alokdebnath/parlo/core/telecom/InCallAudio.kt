@@ -47,7 +47,7 @@ class InCallAudio(private val service: InCallService) : InCallBridge {
     }
 
     /** Android 13 and below. */
-    @SuppressLint("MissingPermission")
+    @SuppressLint("MissingPermission", "SwitchIntDef") // ROUTE_STREAMING is missing from the route IntDef.
     @Suppress("DEPRECATION")
     fun onCallAudioStateChanged(state: CallAudioState): CallAudio {
         val devices = state.supportedBluetoothDevices.orEmpty()

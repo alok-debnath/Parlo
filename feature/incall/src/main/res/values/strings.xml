@@ -5,7 +5,10 @@
     <string name="feature_incall_private_number">Private number</string>
     <string name="feature_incall_payphone">Payphone</string>
     <string name="feature_incall_conference">Conference call</string>
-    <string name="feature_incall_conference_count">%1$d people</string>
+    <plurals name="feature_incall_conference_count">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
 
     <!-- States -->
     <string name="feature_incall_state_ringing">Incoming call</string>
@@ -43,7 +46,6 @@
     <string name="feature_incall_merge">Merge</string>
     <string name="feature_incall_swap">Swap</string>
     <string name="feature_incall_manage">Manage</string>
-    <string name="feature_incall_audio">Audio</string>
     <string name="feature_incall_on">On</string>
     <string name="feature_incall_off">Off</string>
     <string name="feature_incall_on_hold_banner">On hold</string>

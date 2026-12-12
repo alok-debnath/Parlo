@@ -1,5 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="feature_recents_title">Recents</string>
     <string name="feature_recents_empty_title">No recent calls</string>
     <string name="feature_recents_empty_message">Your call history will show up here.</string>
+    <string name="feature_recents_no_matches">No calls match</string>
+    <string name="feature_recents_permission_title">Allow access to call history</string>
+    <string name="feature_recents_permission_message">Parlo shows your recent calls once you allow it to read the call log.</string>
+    <string name="feature_recents_permission_action">Allow</string>
+
+    <!-- Filters -->
+    <string name="feature_recents_filter_all">All</string>
+    <string name="feature_recents_filter_missed">Missed</string>
+    <string name="feature_recents_filter_incoming">Incoming</string>
+    <string name="feature_recents_filter_outgoing">Outgoing</string>
+
+    <!-- Days -->
+    <string name="feature_recents_today">Today</string>
+    <string name="feature_recents_yesterday">Yesterday</string>
+
+    <!-- Call types -->
+    <string name="feature_recents_type_incoming">Incoming</string>
+    <string name="feature_recents_type_outgoing">Outgoing</string>
+    <string name="feature_recents_type_missed">Missed</string>
+    <string name="feature_recents_type_rejected">Declined</string>
+    <string name="feature_recents_type_blocked">Blocked</string>
+    <string name="feature_recents_type_voicemail">Voicemail</string>
+    <string name="feature_recents_type_elsewhere">Answered on another device</string>
+
+    <!-- Names -->
+    <string name="feature_recents_unknown">Unknown</string>
+    <string name="feature_recents_private">Private number</string>
+    <string name="feature_recents_payphone">Payphone</string>
+
+    <!-- Actions -->
+    <string name="feature_recents_call">Call</string>
+    <string name="feature_recents_message">Message</string>
+    <string name="feature_recents_details">Details</string>
+    <string name="feature_recents_add_contact">Add to contacts</string>
+    <string name="feature_recents_view_contact">View contact</string>
+    <string name="feature_recents_copy_number">Copy number</string>
+    <string name="feature_recents_search">Search</string>
+    <string name="feature_recents_search_hint">Search names and numbers</string>
+    <string name="feature_recents_more">More options</string>
+    <string name="feature_recents_delete">Delete</string>
+    <string name="feature_recents_delete_all">Delete all call history</string>
+    <string name="feature_recents_delete_all_confirm">All calls will be removed from your call history.</string>
+    <string name="feature_recents_export">Export call history</string>
+    <string name="feature_recents_exported">Call history exported</string>
+    <string name="feature_recents_export_failed">Couldn\'t export call history</string>
+    <string name="feature_recents_settings">Settings</string>
+    <string name="feature_recents_cancel">Cancel</string>
+    <string name="feature_recents_close">Close</string>
+    <plurals name="feature_recents_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="feature_recents_delete_confirm">
+        <item quantity="one">Delete %d call?</item>
+        <item quantity="other">Delete %d calls?</item>
+    </plurals>
+
+    <!-- Details -->
+    <string name="feature_recents_history">Call history</string>
+    <string name="feature_recents_delete_history">Delete call history</string>
+    <string name="feature_recents_duration_none">Not connected</string>
 </resources>

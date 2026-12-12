@@ -55,6 +55,7 @@ private val KEYS = listOf(
 @Composable
 fun DialerScreen(
     initialNumber: String,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DialerViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
 ) {

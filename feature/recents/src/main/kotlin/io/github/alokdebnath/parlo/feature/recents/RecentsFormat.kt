@@ -1,0 +1,91 @@
+package io.github.alokdebnath.parlo.feature.recents
+
+import android.text.format.DateFormat
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallMissed
+import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.PhoneForwarded
+import androidx.compose.material.icons.filled.Voicemail
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import io.github.alokdebnath.parlo.core.model.CallLogEntry
+import io.github.alokdebnath.parlo.core.model.CallType
+import io.github.alokdebnath.parlo.core.model.NumberPresentation
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Date
+
+internal val CallType.icon: ImageVector
+    get() = when (this) {
+        CallType.Incoming -> Icons.AutoMirrored.Filled.CallReceived
+        CallType.Outgoing -> Icons.AutoMirrored.Filled.CallMade
+        CallType.Missed -> Icons.AutoMirrored.Filled.CallMissed
+        CallType.Rejected -> Icons.Filled.CallEnd
+        CallType.Blocked -> Icons.Filled.Block
+        CallType.Voicemail -> Icons.Filled.Voicemail
+        CallType.AnsweredElsewhere -> Icons.Filled.PhoneForwarded
+    }
+
+@Composable
+internal fun CallType.label(): String = stringResource(
+    when (this) {
+        CallType.Incoming -> R.string.feature_recents_type_incoming
+        CallType.Outgoing -> R.string.feature_recents_type_outgoing
+        CallType.Missed -> R.string.feature_recents_type_missed
+        CallType.Rejected -> R.string.feature_recents_type_rejected
+        CallType.Blocked -> R.string.feature_recents_type_blocked
+        CallType.Voicemail -> R.string.feature_recents_type_voicemail
+        CallType.AnsweredElsewhere -> R.string.feature_recents_type_elsewhere
+    },
+)
+
+/** The contact name, or the number, or why there is none. */
+@Composable
+internal fun CallLogEntry.displayName(resolvedName: String?): String = when {
+    resolvedName != null -> resolvedName
+    cachedName != null -> cachedName!!
+    presentation == NumberPresentation.Restricted -> stringResource(R.string.feature_recents_private)
+    presentation == NumberPresentation.Payphone -> stringResource(R.string.feature_recents_payphone)
+    number.isNotEmpty() -> number
+    else -> stringResource(R.string.feature_recents_unknown)
+}
+
+@Composable
+internal fun dayLabel(day: LocalDate): String {
+    val today = LocalDate.now()
+    return when {
+        day == today -> stringResource(R.string.feature_recents_today)
+        day == today.minusDays(1) -> stringResource(R.string.feature_recents_yesterday)
+        day.isAfter(today.minusDays(7)) -> day.format(DateTimeFormatter.ofPattern("EEEE"))
+        day.year == today.year -> day.format(DateTimeFormatter.ofPattern("d MMMM"))
+        else -> day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
+    }
+}
+
+/** The time of day, in the user's 12- or 24-hour format. */
+@Composable
+internal fun timeOfDay(millis: Long): String = DateFormat.getTimeFormat(LocalContext.current).format(Date(millis))
+
+@Composable
+internal fun dateAndTime(millis: Long): String {
+    val context = LocalContext.current
+    val date = Date(millis)
+    return DateFormat.getMediumDateFormat(context).format(date) + "  " + DateFormat.getTimeFormat(context).format(date)
+}
+
+internal fun formatDuration(seconds: Long): String {
+    val h = seconds / 3600
+    val m = (seconds % 3600) / 60
+    val s = seconds % 60
+    return when {
+        h > 0 -> "${h}h ${m}m ${s}s"
+        m > 0 -> "${m}m ${s}s"
+        else -> "${s}s"
+    }
+}

@@ -1,0 +1,219 @@
+package io.github.alokdebnath.parlo.feature.recents
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
+import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
+import io.github.alokdebnath.parlo.core.data.calllog.day
+import io.github.alokdebnath.parlo.core.data.calllog.groupCalls
+import io.github.alokdebnath.parlo.core.model.CallLogEntry
+import io.github.alokdebnath.parlo.core.model.CallLogGroup
+import io.github.alokdebnath.parlo.core.model.CallType
+import io.github.alokdebnath.parlo.core.model.isMissedKind
+import io.github.alokdebnath.parlo.core.telecom.CallPlacer
+import java.time.LocalDate
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class RecentsFilter { All, Missed, Incoming, Outgoing }
+
+data class RecentSection(val day: LocalDate, val groups: List<CallLogGroup>)
+
+data class RecentsUiState(
+    val loading: Boolean = true,
+    val hasPermission: Boolean = true,
+    val sections: List<RecentSection> = emptyList(),
+    val isEmpty: Boolean = false,
+    val filter: RecentsFilter = RecentsFilter.All,
+    val query: String = "",
+    val searching: Boolean = false,
+    val expandedKey: Long? = null,
+    val selected: Set<Long> = emptySet(),
+    /** Current contact names by number, fresher than the call log's cached names. */
+    val names: Map<String, String?> = emptyMap(),
+) {
+    val selecting: Boolean get() = selected.isNotEmpty()
+    val allGroups: List<CallLogGroup> get() = sections.flatMap { it.groups }
+}
+
+@HiltViewModel
+class RecentsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val callLog: CallLogRepository,
+    private val callerInfo: CallerInfoRepository,
+    private val callPlacer: CallPlacer,
+) : ViewModel() {
+    private val permission = MutableStateFlow(hasPermission())
+    private val filter = MutableStateFlow(RecentsFilter.All)
+    private val query = MutableStateFlow("")
+    private val searching = MutableStateFlow(false)
+    private val expanded = MutableStateFlow<Long?>(null)
+    private val selected = MutableStateFlow<Set<Long>>(emptySet())
+    private val names = MutableStateFlow<Map<String, String?>>(emptyMap())
+
+    private val calls = permission.flatMapLatest { granted ->
+        if (granted) callLog.observeCalls() else flowOf(emptyList())
+    }.onEach(::resolveNames)
+
+    private val view =
+        combine(filter, query, searching, expanded, selected) { f, q, s, e, sel -> ViewOptions(f, q, s, e, sel) }
+
+    val uiState: StateFlow<RecentsUiState> = combine(calls, view, names, permission) { calls, options, names, granted ->
+        val visible = calls.filter { it.matches(options.filter) && it.matches(options.query, names) }
+        val sections = groupCalls(visible)
+            .groupBy { it.latest.day() }
+            .map { (day, groups) -> RecentSection(day, groups) }
+        RecentsUiState(
+            loading = false,
+            hasPermission = granted,
+            sections = sections,
+            isEmpty = calls.isEmpty(),
+            filter = options.filter,
+            query = options.query,
+            searching = options.searching,
+            expandedKey = options.expanded,
+            selected = options.selected,
+            names = names,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecentsUiState())
+
+    private data class ViewOptions(
+        val filter: RecentsFilter,
+        val query: String,
+        val searching: Boolean,
+        val expanded: Long?,
+        val selected: Set<Long>,
+    )
+
+    fun refreshPermission() {
+        permission.value = hasPermission()
+    }
+
+    /** Called when Recents is shown: missed calls count as seen. */
+    fun onShown() {
+        viewModelScope.launch { callLog.markMissedCallsRead() }
+    }
+
+    fun setFilter(value: RecentsFilter) = filter.update { value }
+
+    fun setQuery(value: String) = query.update { value }
+
+    fun setSearching(value: Boolean) {
+        searching.value = value
+        if (!value) query.value = ""
+    }
+
+    fun toggleExpanded(group: CallLogGroup) = expanded.update { if (it == group.key) null else group.key }
+
+    fun toggleSelected(group: CallLogGroup) = selected.update {
+        if (group.key in it) it - group.key else it + group.key
+    }
+
+    fun selectAll() = selected.update { uiState.value.allGroups.map(CallLogGroup::key).toSet() }
+
+    fun clearSelection() = selected.update { emptySet() }
+
+    fun deleteSelected() {
+        val keys = selected.value
+        val ids = uiState.value.allGroups.filter { it.key in keys }.flatMap { group -> group.entries.map { it.id } }
+        selected.value = emptySet()
+        viewModelScope.launch { callLog.delete(ids) }
+    }
+
+    fun deleteGroup(group: CallLogGroup) {
+        viewModelScope.launch { callLog.delete(group.entries.map { it.id }) }
+    }
+
+    fun deleteAll() {
+        viewModelScope.launch { callLog.deleteAll() }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission") // The default dialer holds CALL_PHONE.
+    fun call(number: String) {
+        if (number.isNotEmpty()) callPlacer.placeCall(number)
+    }
+
+    /** Writes the whole call history to [uri] as CSV. Returns false on failure. */
+    suspend fun export(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val calls = uiState.value.allGroups.flatMap { it.entries }
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { out ->
+                out.appendLine("date,number,name,type,duration_seconds,sim")
+                calls.forEach { call ->
+                    val name = names.value[call.number] ?: call.cachedName
+                    out.appendLine(
+                        listOf(
+                            java.time.Instant.ofEpochMilli(call.dateMillis).toString(),
+                            call.number,
+                            name.orEmpty(),
+                            call.type.name,
+                            call.durationSeconds.toString(),
+                            call.account?.label.orEmpty(),
+                        ).joinToString(",") { it.csv() },
+                    )
+                }
+            } ?: error("No output stream")
+        }.isSuccess
+    }
+
+    private fun resolveNames(calls: List<CallLogEntry>) {
+        val missing = calls.asSequence().map {
+            it.number
+        }.filter { it.isNotEmpty() && it !in names.value }.distinct().take(MAX_LOOKUPS)
+        missing.forEach { number ->
+            viewModelScope.launch {
+                val name = callerInfo.lookup(number).name
+                names.update { it + (number to name) }
+            }
+        }
+    }
+
+    private fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) ==
+        PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        const val MAX_LOOKUPS = 300
+    }
+}
+
+private fun CallLogEntry.matches(filter: RecentsFilter) = when (filter) {
+    RecentsFilter.All -> true
+    RecentsFilter.Missed -> type.isMissedKind
+    RecentsFilter.Incoming -> type == CallType.Incoming
+    RecentsFilter.Outgoing -> type == CallType.Outgoing
+}
+
+private fun CallLogEntry.matches(query: String, names: Map<String, String?>): Boolean {
+    if (query.isBlank()) return true
+    val name = names[number] ?: cachedName
+    val digits = query.filter(Char::isDigit)
+    return name?.contains(query, ignoreCase = true) == true ||
+        (digits.isNotEmpty() && number.filter(Char::isDigit).contains(digits))
+}
+
+private fun String.csv(): String = if (any {
+        it == ',' || it == '"' || it == '\n'
+    }
+) {
+    "\"" + replace("\"", "\"\"") + "\""
+} else {
+    this
+}
