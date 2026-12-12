@@ -317,7 +317,7 @@ private fun SecondaryAction(icon: ImageVector, label: String, onClick: () -> Uni
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .widthIn(min = 96.dp)
-            .pressable(onClick = onClick, pressedScale = 0.94f, ripple = false)
+            .pressable(onClick = onClick, pressedScale = 0.94f)
             .padding(vertical = 8.dp),
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))

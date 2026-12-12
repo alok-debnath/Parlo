@@ -207,6 +207,8 @@ fun ContactGroupScreen(
                             modifier = Modifier.fillMaxWidth().toggleable(
                                 value = checked,
                                 role = Role.Checkbox,
+                                interactionSource = null,
+                                indication = null,
                                 onValueChange = { on -> chosen = if (on) chosen + contact.id else chosen - contact.id },
                             ),
                             verticalAlignment = Alignment.CenterVertically,

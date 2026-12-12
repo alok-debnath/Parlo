@@ -111,6 +111,7 @@ internal fun RecentRow(
                     onLongClick = onLongClick,
                     role = if (selecting) Role.Checkbox else Role.Button,
                     pressedScale = 0.985f,
+                    highlight = true,
                 ),
         ) {
             AnimatedContent(
@@ -366,7 +367,7 @@ private fun ExpandedAction(icon: ImageVector, label: String, onClick: () -> Unit
             .size(56.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .pressable(onClick = onClick, pressedScale = 0.9f, ripple = false)
+            .pressable(onClick = onClick, pressedScale = 0.9f)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

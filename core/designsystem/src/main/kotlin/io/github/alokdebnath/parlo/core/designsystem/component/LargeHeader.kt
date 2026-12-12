@@ -194,8 +194,18 @@ private fun LargeHeaderContent(
         // top edge is rounded at the cards' margins: a card sliding under the bar keeps its round
         // corners, as on One UI, instead of being cut straight. Anything wider than the cards
         // is trimmed the same way in that top band.
-        val cornerShape = remember(density) {
-            CardTopEdge(with(density) { CARD_MARGIN.toPx() }, with(density) { CARD_RADIUS.toPx() })
+        val marginPx = with(density) { CARD_MARGIN.toPx() }
+        val radiusPx = with(density) { CARD_RADIUS.toPx() }
+        // The corners shrink as the card under the edge runs out: never more than half of what
+        // is left of it, so the visible sliver keeps a proper rounded shape.
+        val edgeRadius by remember(state, radiusPx) {
+            derivedStateOf {
+                val end = state.layoutInfo.visibleItemsInfo.firstOrNull {
+                    it.contentType == CARD_END && it.offset + it.size > 0
+                }
+                val left = end?.let { (it.offset + it.size).toFloat() } ?: Float.MAX_VALUE
+                (left / 2f).coerceIn(0f, radiusPx)
+            }
         }
         LazyColumn(
             state = state,
@@ -203,7 +213,10 @@ private fun LargeHeaderContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = statusBar + BAR_HEIGHT)
-                .clip(cornerShape),
+                .graphicsLayer {
+                    clip = true
+                    shape = CardTopEdge(marginPx, edgeRadius)
+                },
         ) {
             item(key = "large-header", contentType = "large-header") {
                 Spacer(Modifier.fillMaxWidth().height(titleArea))
@@ -299,7 +312,7 @@ private val BAR_TITLE_START_WITH_BACK = 60.dp
 private val BAR_ACTIONS_ROOM = 152.dp
 private val TITLE_START = ParloSpacing.textStart
 private val TITLE_END = ParloSpacing.textStart
-private val TITLE_BOTTOM = 4.dp
+private val TITLE_BOTTOM = 16.dp
 private const val SMALL_TITLE_SIZE = 20f
 
 /**

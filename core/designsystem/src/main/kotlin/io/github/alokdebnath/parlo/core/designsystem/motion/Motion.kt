@@ -11,11 +11,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -114,8 +116,10 @@ fun rememberHaptics(): Haptics {
 
 /**
  * A tappable surface with Parlo's feedback: it presses in a little on touch and springs back,
- * with a light haptic on tap and a stronger one on long press. [ripple] false leaves out the
- * ripple, for controls that draw their own pressed look from [interactionSource].
+ * with a light haptic on tap and a stronger one on long press. There is no Material ripple: it
+ * fills the element's whole rectangle and spills past rounded shapes. [highlight] adds a soft
+ * tint instead, for rows inside a card, where the card's rounded clip contains it.
+ * [interactionSource] lets a control draw its own pressed look.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -128,7 +132,7 @@ fun Modifier.pressable(
     haptic: Boolean = true,
     onClickLabel: String? = null,
     onLongClickLabel: String? = null,
-    ripple: Boolean = true,
+    highlight: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
 ): Modifier {
     if (onClick == null && onLongClick == null) return this
@@ -139,15 +143,25 @@ fun Modifier.pressable(
         animationSpec = ParloMotion.press(),
         label = "press",
     )
+    val tint = MaterialTheme.colorScheme.onSurface
+    val tintAlpha by animateFloatAsState(
+        targetValue = if (highlight && pressed && enabled) 0.08f else 0f,
+        animationSpec = ParloMotion.press(),
+        label = "press tint",
+    )
     val haptics = rememberHaptics()
     return this
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
+        .drawWithContent {
+            drawContent()
+            if (tintAlpha > 0f) drawRect(tint.copy(alpha = tintAlpha))
+        }
         .combinedClickable(
             interactionSource = interaction,
-            indication = if (ripple) androidx.compose.material3.ripple() else null,
+            indication = null,
             enabled = enabled,
             role = role,
             onClickLabel = onClickLabel,

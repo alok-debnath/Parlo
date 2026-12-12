@@ -168,11 +168,7 @@ private fun blockedValue(state: SettingsUiState): String {
 @Composable
 private fun callDisplayValue(call: CallSettings): String {
     val display = stringResource(
-        pick(
-            call.callDisplay == CallDisplay.FullScreen,
-            R.string.feature_settings_display_full,
-            R.string.feature_settings_display_popup,
-        ),
+        call.callDisplay.label(),
     )
     return stringResource(R.string.feature_settings_value_pair, display, stringResource(call.callStyle.label()))
 }

@@ -20,21 +20,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
@@ -43,7 +40,7 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 data class TabItem(val icon: ImageVector, val label: String)
 
 /**
- * A floating bar of a few tabs. The selected tab sits in a pill that glides to the next tab with
+ * A small floating bar of icon tabs (labels go to TalkBack). The selected tab sits in a pill that glides to the next tab with
  * a spring when the selection changes, with a light haptic tick.
  */
 @Composable
@@ -53,13 +50,13 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
     Box(modifier.navigationBarsPadding().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             Modifier
-                .widthIn(max = 360.dp)
+                .widthIn(max = 288.dp)
                 .padding(horizontal = 24.dp)
-                .shadow(6.dp, shape, ambientColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.12f))
+                .softShadow(shape)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .height(64.dp)
-                .padding(6.dp),
+                .height(56.dp)
+                .padding(5.dp),
         ) {
             val tabWidth = maxWidth / items.size
             val pillOffset by animateDpAsState(tabWidth * selected, ParloMotion.bouncy(), label = "pill")
@@ -72,7 +69,7 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                     }
                     .width(tabWidth)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(26.dp))
+                    .clip(RoundedCornerShape(23.dp))
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
             )
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -91,7 +88,7 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                         modifier = Modifier
                             .width(tabWidth)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(23.dp))
                             .pressable(
                                 onClick = {
                                     if (!isSelected) {
@@ -103,17 +100,14 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                                 pressedScale = 0.94f,
                                 haptic = false,
                             )
-                            .semantics { this.selected = isSelected },
+                            .semantics {
+                                this.selected = isSelected
+                                contentDescription = item.label
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                            color = tint,
-                        )
+                        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
                     }
                 }
             }

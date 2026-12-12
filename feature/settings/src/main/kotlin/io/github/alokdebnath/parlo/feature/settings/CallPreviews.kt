@@ -63,27 +63,26 @@ internal fun CallDisplayPreview(display: CallDisplay) {
             }
         }
 
-        CallDisplay.PopUp -> Column(
-            Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        CallDisplay.PopUp -> Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 16.dp)) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surface)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
                     .padding(horizontal = 6.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Line(18.dp, ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Dot(AnswerGreen, 8.dp)
-                    Dot(EndRed, 8.dp)
+                Dot(Color.White.copy(alpha = 0.5f), 10.dp)
+                Spacer(Modifier.width(5.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Line(18.dp, Color.White.copy(alpha = 0.8f))
+                    Line(12.dp, Color.White.copy(alpha = 0.4f), height = 3.dp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Dot(AnswerGreen, 7.dp)
+                    Dot(EndRed, 7.dp)
                 }
             }
-            Line(24.dp, faint)
-            Line(32.dp, faint)
         }
     }
 }

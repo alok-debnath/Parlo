@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -205,13 +206,7 @@ private fun CallDisplayPage(navigator: SettingsNavigator, viewModel: SettingsVie
                 selected = state.call.callDisplay,
                 onSelect = { option -> viewModel.updateCall { it.copy(callDisplay = option) } },
                 label = { option ->
-                    stringResource(
-                        pick(
-                            option == CallDisplay.FullScreen,
-                            R.string.feature_settings_display_full,
-                            R.string.feature_settings_display_popup,
-                        ),
-                    )
+                    stringResource(option.label())
                 },
                 description = stringResource(R.string.feature_settings_display_summary),
             ) { option -> CallDisplayPreview(option) }
@@ -227,6 +222,11 @@ private fun CallDisplayPage(navigator: SettingsNavigator, viewModel: SettingsVie
             ) { style -> CallStylePreview(style) }
         }
     }
+}
+
+internal fun CallDisplay.label() = when (this) {
+    CallDisplay.FullScreen -> R.string.feature_settings_display_full
+    CallDisplay.PopUp -> R.string.feature_settings_display_popup
 }
 
 internal fun CallStyle.label() = when (this) {

@@ -279,7 +279,6 @@ fun ClipPlayButton(
                     }
                 },
                 pressedScale = 0.88f,
-                ripple = false,
             )
             .semantics {
                 contentDescription = if (playing) pauseLabel else playLabel

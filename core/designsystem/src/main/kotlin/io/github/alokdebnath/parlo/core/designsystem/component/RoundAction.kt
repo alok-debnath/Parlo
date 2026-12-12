@@ -61,7 +61,7 @@ fun RoundAction(
     // The whole button, label included, is one touch target and one TalkBack item.
     Column(
         modifier = modifier
-            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f, role = null, ripple = false)
+            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f, role = null)
             .semantics(mergeDescendants = true) {
                 role = if (stateDescription != null) Role.Switch else Role.Button
                 stateDescription?.let { this.stateDescription = it }

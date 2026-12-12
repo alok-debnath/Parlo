@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
@@ -40,8 +39,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +48,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -61,11 +57,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
+import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
@@ -174,9 +172,6 @@ fun ContactsScreen(
                 onShare = { exporter.launch("contacts.vcf") },
             )
         }
-        if (state.searching) {
-            SearchBar(state.query, viewModel::setQuery, onClose = { viewModel.setSearching(false) })
-        }
     }
 
     if (confirmDelete) {
@@ -258,13 +253,22 @@ private fun ContactsList(
         subtitle = pluralStringResource(R.plurals.feature_contacts_count, state.total, state.total),
         state = listState,
         actions = {
-            IconButton(onClick = { navigator.editContact(ContactEditKey()) }) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.feature_contacts_add))
+            SearchableActions(
+                searching = state.searching,
+                query = state.query,
+                onQueryChange = viewModel::setQuery,
+                onClose = { viewModel.setSearching(false) },
+                hint = stringResource(R.string.feature_contacts_search_hint),
+                closeLabel = stringResource(R.string.feature_contacts_close),
+            ) {
+                IconButton(onClick = { navigator.editContact(ContactEditKey()) }) {
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.feature_contacts_add))
+                }
+                IconButton(onClick = { viewModel.setSearching(true) }) {
+                    Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.feature_contacts_search))
+                }
+                menu()
             }
-            IconButton(onClick = { viewModel.setSearching(true) }) {
-                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.feature_contacts_search))
-            }
-            menu()
         },
     ) {
         itemKeys.clear()
@@ -324,7 +328,8 @@ private fun ContactsList(
             itemKeys += letterKey(section.letter)
             stickySection(key = letterKey(section.letter)) { section.letter }
             section.contacts.forEachIndexed { index, contact ->
-                keyedItem(itemKeys, contact.id, contentType = "contact") {
+                val endsCard = index == section.contacts.size - 1
+                keyedItem(itemKeys, contact.id, contentType = if (endsCard) CARD_END else "contact") {
                     Column(Modifier.groupedItem(index, section.contacts.size).animateItem()) {
                         ContactRow(
                             contact = contact,
@@ -424,33 +429,6 @@ private fun SelectionBars(count: Int, onCancel: () -> Unit, onDelete: () -> Unit
                     Text(stringResource(R.string.feature_contacts_delete), modifier = Modifier.padding(start = 8.dp))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.feature_contacts_close),
-                )
-            }
-            TextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = { Text(stringResource(R.string.feature_contacts_search_hint)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-            )
         }
     }
 }

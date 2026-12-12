@@ -7,7 +7,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +56,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
+import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.model.StructuredName
 import kotlinx.coroutines.launch
 
@@ -134,7 +134,9 @@ fun ContactEditScreen(
                         .size(112.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable { photoPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                        .pressable(onClick = {
+                            photoPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                        }, pressedScale = 0.94f),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.photoPreview != null) {

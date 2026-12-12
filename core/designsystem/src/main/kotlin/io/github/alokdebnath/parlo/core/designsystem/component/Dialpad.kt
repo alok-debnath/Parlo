@@ -122,7 +122,6 @@ private fun DialpadKey(
                     },
                     pressedScale = 0.94f,
                     onLongClickLabel = longPressLabel,
-                    ripple = false,
                     interactionSource = interaction,
                 )
                 .semantics { contentDescription = spoken },

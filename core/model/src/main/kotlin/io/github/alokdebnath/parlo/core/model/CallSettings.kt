@@ -30,7 +30,10 @@ data class CallSettings(
     }
 }
 
-/** How an incoming call shows while the phone is in use. Locked phones always show it full screen. */
+/**
+ * How an incoming call shows while the phone is unlocked and in use: the full call screen, or
+ * Android's pop-up call notification. A locked phone always shows it full screen.
+ */
 enum class CallDisplay { FullScreen, PopUp }
 
 /**

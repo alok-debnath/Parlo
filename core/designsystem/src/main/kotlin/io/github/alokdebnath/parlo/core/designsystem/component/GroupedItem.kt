@@ -13,11 +13,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 
@@ -26,18 +32,12 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
  * corners, the last row rounded bottom corners, so consecutive rows read as one card.
  */
 @Composable
-fun Modifier.groupedItem(index: Int, count: Int): Modifier {
-    val radius = CARD_RADIUS
-    val shape = RoundedCornerShape(
-        topStart = if (index == 0) radius else 0.dp,
-        topEnd = if (index == 0) radius else 0.dp,
-        bottomStart = if (index == count - 1) radius else 0.dp,
-        bottomEnd = if (index == count - 1) radius else 0.dp,
+fun Modifier.groupedItem(index: Int, count: Int): Modifier = padding(horizontal = CARD_MARGIN)
+    .cardShape(
+        top = if (index == 0) CARD_RADIUS else 0.dp,
+        bottom = if (index == count - 1) CARD_RADIUS else 0.dp,
     )
-    return padding(horizontal = CARD_MARGIN)
-        .clip(shape)
-        .background(MaterialTheme.colorScheme.surfaceContainer)
-}
+    .background(MaterialTheme.colorScheme.surfaceContainer)
 
 /**
  * Like the index form, for a card whose rows can split apart: a row that lifts into its own
@@ -57,11 +57,31 @@ fun Modifier.groupedItem(
     val below by animateDpAsState(if (gapBottom) SPLIT_GAP else 0.dp, ParloMotion.standard(), label = "gap below")
     return padding(top = above, bottom = below)
         .padding(horizontal = CARD_MARGIN)
-        .clip(RoundedCornerShape(top, top, bottom, bottom))
+        .cardShape(top, bottom)
         .background(MaterialTheme.colorScheme.surfaceContainer)
 }
 
 private val SPLIT_GAP = 12.dp
+
+/**
+ * Clips a card row to its rounded corners. When the card's last row is all that's left above
+ * the list's top edge, its bottom corners shrink with it (to half of what is still in view),
+ * matching the list's rounded edge, so the sliver stays a clean pill instead of pinching.
+ */
+@Composable
+private fun Modifier.cardShape(top: Dp, bottom: Dp): Modifier {
+    // Where this row's bottom sits in the list's viewport; updated on placement, read only
+    // while drawing, so scrolling never recomposes.
+    val visibleBottom = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    return onPlaced { coordinates ->
+        visibleBottom.floatValue = coordinates.positionInParent().y + coordinates.size.height
+    }.graphicsLayer {
+        val topPx = top.toPx()
+        val bottomPx = if (bottom > 0.dp) minOf(bottom.toPx(), visibleBottom.floatValue.coerceAtLeast(0f) / 2f) else 0f
+        shape = RoundedCornerShape(topPx, topPx, bottomPx, bottomPx)
+        clip = true
+    }
+}
 
 /**
  * Adds a One UI card of [rows] to a lazy list, with an optional caption above it, dividers
@@ -71,7 +91,7 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Com
     if (rows.isEmpty()) return
     if (header != null) stickySection(key = "$key-header") { header }
     rows.forEachIndexed { index, row ->
-        item(key = "$key-$index") {
+        item(key = "$key-$index", contentType = if (index == rows.size - 1) CARD_END else null) {
             Column(Modifier.groupedItem(index, rows.size)) {
                 row()
                 if (index < rows.size - 1) {
@@ -87,6 +107,13 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Com
 }
 
 private val CARD_GAP = 16.dp
+
+/**
+ * The content type of the last row of a card. The list uses it to round its top edge no more than
+ * the part of that card still in view allows, so a card almost scrolled away stays a clean,
+ * smaller rounded shape instead of pinching. Give it to the last row of every card.
+ */
+const val CARD_END = "card-end"
 
 /**
  * A section caption that pins under the bar while its rows scroll beneath it, as One UI's do.

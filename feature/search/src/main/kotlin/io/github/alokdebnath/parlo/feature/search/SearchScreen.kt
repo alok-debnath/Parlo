@@ -316,7 +316,7 @@ private fun ContactResultRow(hit: ContactHit, onOpenContact: (Long) -> Unit, onC
     Row(
         Modifier
             .fillMaxWidth()
-            .pressable(onClick = { onOpenContact(contact.id) }, pressedScale = 1f)
+            .pressable(onClick = { onOpenContact(contact.id) }, pressedScale = 1f, highlight = true)
             .padding(start = ParloSpacing.rowInset, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -346,7 +346,7 @@ private fun UnsavedCallRow(call: CallLogEntry, onCall: (String) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .pressable(onClick = if (canCall) ({ onCall(call.number) }) else null, pressedScale = 1f)
+            .pressable(onClick = if (canCall) ({ onCall(call.number) }) else null, pressedScale = 1f, highlight = true)
             .padding(start = ParloSpacing.rowInset, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),

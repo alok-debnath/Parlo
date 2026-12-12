@@ -56,6 +56,7 @@ internal fun ContactRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
                 pressedScale = 1f,
+                highlight = true,
                 role = if (selecting) Role.Checkbox else Role.Button,
             )
             .semantics { if (selecting) toggleableState = ToggleableState(selected) }

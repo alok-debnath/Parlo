@@ -432,7 +432,7 @@ private fun phoneCountry(context: Context): String {
 private val FIXED_HEIGHT = 48.dp + 96.dp + 96.dp + 120.dp
 
 /** Room for the floating tab bar below the call button. */
-private val TAB_BAR_ROOM = 84.dp
+private val TAB_BAR_ROOM = 76.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

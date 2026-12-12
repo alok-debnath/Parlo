@@ -104,7 +104,7 @@ fun ParloMenu(
 }
 
 /** Room around the card inside the popup window, so its shadow isn't cut off. */
-private val ShadowMargin = 16.dp
+private val ShadowMargin = 24.dp
 
 @Composable
 private fun MenuPopup(
@@ -141,7 +141,7 @@ private fun MenuPopup(
                     .width(IntrinsicSize.Max)
                     .widthIn(min = 148.dp, max = 260.dp)
                     .heightIn(max = maxHeight)
-                    .shadow(8.dp, shape)
+                    .softShadow(shape, Lift.Low)
                     .clip(shape)
                     .background(containerColor)
                     .semantics { paneTitle = title }
@@ -188,6 +188,7 @@ private fun MenuRow(entry: MenuEntry, onClick: () -> Unit) {
                 enabled = entry.enabled,
                 role = if (entry.selected != null) Role.RadioButton else Role.Button,
                 pressedScale = 0.98f,
+                highlight = true,
             )
             .then(if (entry.selected != null) Modifier.semantics { selected = entry.selected } else Modifier)
             .padding(horizontal = 20.dp, vertical = 11.dp),

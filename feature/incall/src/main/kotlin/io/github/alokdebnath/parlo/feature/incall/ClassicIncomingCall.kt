@@ -329,7 +329,7 @@ private fun CornerAction(icon: ImageVector, label: String, onClick: () -> Unit, 
         modifier = modifier
             .size(48.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-            .pressable(onClick = onClick, pressedScale = 0.9f, ripple = false, role = Role.Button)
+            .pressable(onClick = onClick, pressedScale = 0.9f, role = Role.Button)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

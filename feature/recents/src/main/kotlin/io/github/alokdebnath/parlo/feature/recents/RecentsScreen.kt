@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -39,8 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,10 +61,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
+import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -153,11 +152,6 @@ fun RecentsScreen(
                 onBlock = { confirmBlockSelected = true },
             )
         }
-        if (state.searching) {
-            SearchBar(query = state.query, onQueryChange = viewModel::setQuery, onClose = {
-                viewModel.setSearching(false)
-            })
-        }
     }
 
     if (confirmDeleteAll) {
@@ -218,11 +212,24 @@ private fun RecentsList(
             pluralStringResource(R.plurals.feature_recents_new_missed, it, it)
         },
         actions = {
-            FilterButton(selected = state.filter, voicemail = state.voicemailSupported, onSelect = viewModel::setFilter)
-            IconButton(onClick = { viewModel.setSearching(true) }) {
-                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.feature_recents_search))
+            SearchableActions(
+                searching = state.searching,
+                query = state.query,
+                onQueryChange = viewModel::setQuery,
+                onClose = { viewModel.setSearching(false) },
+                hint = stringResource(R.string.feature_recents_search_hint),
+                closeLabel = stringResource(R.string.feature_recents_close),
+            ) {
+                FilterButton(
+                    selected = state.filter,
+                    voicemail = state.voicemailSupported,
+                    onSelect = viewModel::setFilter,
+                )
+                IconButton(onClick = { viewModel.setSearching(true) }) {
+                    Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.feature_recents_search))
+                }
+                menu()
             }
-            menu()
         },
     ) {
         item(key = "filters", contentType = "filters") {
@@ -268,7 +275,9 @@ private fun RecentsList(
             val open = if (state.selecting) -1 else section.groups.indexOfFirst { it.key == state.expandedKey }
             val last = section.groups.size - 1
             section.groups.forEachIndexed { index, group ->
-                item(key = group.key, contentType = "call") {
+                // The last row of a card, or a call lifted into a card of its own, ends a card.
+                val endsCard = index == last || (open >= 0 && (index == open || index + 1 == open))
+                item(key = group.key, contentType = if (endsCard) CARD_END else "call") {
                     val number = group.latest.number
                     Column(
                         Modifier
@@ -476,36 +485,6 @@ private fun SelectionBar(
                     Text(stringResource(R.string.feature_recents_delete), modifier = Modifier.padding(start = 8.dp))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.feature_recents_close),
-                )
-            }
-            TextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = { Text(stringResource(R.string.feature_recents_search_hint)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-            )
         }
     }
 }
