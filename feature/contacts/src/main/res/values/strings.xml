@@ -152,6 +152,7 @@
 
     <!-- Duplicates -->
     <string name="feature_contacts_no_duplicates">No duplicates found</string>
+    <string name="feature_contacts_no_duplicates_hint">Contacts that share a name or a number show up here, so you can merge them into one.</string>
     <string name="feature_contacts_merge">Merge</string>
     <string name="feature_contacts_merge_all">Merge all</string>
     <string name="feature_contacts_merge_all_title">Merge all duplicates?</string>

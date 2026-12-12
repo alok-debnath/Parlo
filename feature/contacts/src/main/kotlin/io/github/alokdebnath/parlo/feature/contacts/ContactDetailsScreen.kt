@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -60,6 +61,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
+import io.github.alokdebnath.parlo.core.designsystem.component.HeroHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
@@ -112,9 +114,10 @@ fun ContactDetailsScreen(
     val undoLabel = stringResource(R.string.feature_contacts_undo)
     val deleteFailed = stringResource(R.string.feature_contacts_delete_failed)
 
+    val blocked = stringResource(R.string.feature_contacts_blocked).takeIf { state.blocked }
     LargeHeaderList(
         title = contact?.displayName.orEmpty(),
-        subtitle = stringResource(R.string.feature_contacts_blocked).takeIf { state.blocked },
+        hero = true,
         navigationIcon = {
             ParloIconButton(
                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -164,7 +167,8 @@ fun ContactDetailsScreen(
         },
     ) {
         item(key = "avatar") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // One UI's contact page: the picture large and centred, the name under it.
+            HeroHeader(title = contact?.displayName.orEmpty(), subtitle = blocked) {
                 Avatar(
                     name = contact?.displayName,
                     photoUri = contact?.photoUri,
@@ -404,6 +408,8 @@ private fun DetailRow(
                     Modifier
                 },
             )
+            // One height for every row, so a one-line row is no thinner than a two-line one.
+            .heightIn(min = 72.dp)
             .padding(horizontal = ParloSpacing.rowInset, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

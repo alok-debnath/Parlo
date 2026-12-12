@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +51,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.DuplicateReason
 import java.util.concurrent.TimeUnit
@@ -265,7 +265,9 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
     var confirmForever by rememberSaveable { mutableStateOf<Long?>(null) }
     LargeHeaderList(
         title = stringResource(R.string.feature_contacts_trash),
-        subtitle = stringResource(R.string.feature_contacts_trash_explain),
+        subtitle = items?.takeIf { it.isNotEmpty() }?.let {
+            pluralStringResource(R.plurals.feature_contacts_count, it.size, it.size)
+        },
         navigationIcon = { BackButton(navigator::back) },
         actions = {
             if (!items.isNullOrEmpty()) {
@@ -287,8 +289,24 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
                 EmptyState(
                     Icons.Filled.Delete,
                     stringResource(R.string.feature_contacts_trash_empty),
-                    null,
+                    stringResource(R.string.feature_contacts_trash_explain),
                     Modifier.animateItem().padding(top = 32.dp),
+                )
+            }
+        }
+        if (list.isNotEmpty()) {
+            // The rule lives here, not in the header, where a long line would be cut off.
+            item(key = "explain") {
+                Text(
+                    stringResource(R.string.feature_contacts_trash_explain),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.animateItem().padding(
+                        start = ParloSpacing.textStart,
+                        end = ParloSpacing.textStart,
+                        top = 4.dp,
+                        bottom = 12.dp,
+                    ),
                 )
             }
         }
@@ -371,7 +389,7 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
                 EmptyState(
                     Icons.Filled.MergeType,
                     stringResource(R.string.feature_contacts_no_duplicates),
-                    null,
+                    stringResource(R.string.feature_contacts_no_duplicates_hint),
                     Modifier.animateItem().padding(top = 32.dp),
                 )
             }

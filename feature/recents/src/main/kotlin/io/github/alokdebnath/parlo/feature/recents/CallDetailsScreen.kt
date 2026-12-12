@@ -1,7 +1,6 @@
 package io.github.alokdebnath.parlo.feature.recents
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,12 +37,12 @@ import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
+import io.github.alokdebnath.parlo.core.designsystem.component.HeroHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
-import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
@@ -88,13 +86,14 @@ fun CallDetailsScreen(
         onDismiss = { confirmDelete = false },
     )
 
+    val subtitle = listOfNotNull(
+        caller.numberLabel.takeIf { caller.name != null },
+        number.takeIf { caller.name != null },
+        stringResource(R.string.feature_recents_blocked).takeIf { state.blocked },
+    ).joinToString("  ").ifEmpty { null }
     LargeHeaderList(
         title = title,
-        subtitle = listOfNotNull(
-            caller.numberLabel.takeIf { caller.name != null },
-            number.takeIf { caller.name != null },
-            stringResource(R.string.feature_recents_blocked).takeIf { state.blocked },
-        ).joinToString("  ").ifEmpty { null },
+        hero = true,
         navigationIcon = {
             ParloIconButton(
                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -111,11 +110,11 @@ fun CallDetailsScreen(
         },
     ) {
         item(key = "avatar") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            HeroHeader(title = title, subtitle = subtitle) {
                 Avatar(
                     name = caller.name,
                     photoUri = caller.photoUri,
-                    size = 96.dp,
+                    size = 112.dp,
                     modifier = Modifier.sharedTextAcrossScreens(SharedKeys.avatar(number)),
                 )
             }

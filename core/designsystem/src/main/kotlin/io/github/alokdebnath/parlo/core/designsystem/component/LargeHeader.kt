@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -94,6 +95,11 @@ fun LargeHeaderList(
     contentPadding: PaddingValues = PaddingValues(bottom = 96.dp),
     navigationIcon: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    /**
+     * For a details page that leads with its own centred picture and name ([HeroHeader] as its
+     * first item): no large title; the bar's small title fades in once the hero scrolls away.
+     */
+    hero: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     // The real width the title gets, known on the first frame, for telling whether it needs two lines.
@@ -106,6 +112,7 @@ fun LargeHeaderList(
             navigationIcon,
             actions,
             constraints.maxWidth,
+            hero,
             content,
         )
     }
@@ -120,6 +127,7 @@ private fun LargeHeaderContent(
     navigationIcon: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit,
     layoutWidth: Int,
+    hero: Boolean,
     content: LazyListScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -150,7 +158,8 @@ private fun LargeHeaderContent(
         // fades into the bar's own, ellipsised title instead of running under the actions.
         if (layout.lineCount == 1 && layout.size.width * scaleSmall > barRoom) 2 else layout.lineCount
     }
-    val twoLines = titleLines > 1
+    // A hero page has no large title: the bar's own title fades in, as for long titles.
+    val twoLines = hero || titleLines > 1
     // Sub-pages (with a back button) keep the bar at the very top and the title under it;
     // top-level screens put the title first and their actions row under it, as One UI does.
     val barOnTop = navigationIcon != null
@@ -158,7 +167,11 @@ private fun LargeHeaderContent(
     // Animated, so a subtitle or a second title line appearing eases the page down instead
     // of jumping it.
     val titleArea by animateDpAsState(
-        titleTop + lineHeight * titleLines + TITLE_BOTTOM + if (subtitle != null) subtitleHeight else 0.dp,
+        if (hero) {
+            HERO_COLLAPSE
+        } else {
+            titleTop + lineHeight * titleLines + TITLE_BOTTOM + if (subtitle != null) subtitleHeight else 0.dp
+        },
         ParloMotion.gentle(),
         label = "title area",
     )
@@ -181,9 +194,10 @@ private fun LargeHeaderContent(
             .collectLatest {
                 if (state.firstVisibleItemIndex == 0) {
                     val offset = state.firstVisibleItemScrollOffset.toFloat()
-                    // A list that can't scroll further stays where it is, or it would bounce back.
-                    if (offset > 1f && offset < titleAreaPx - 1f && state.canScrollForward) {
-                        val forward = offset > titleAreaPx / 2
+                    if (offset > 1f && offset < titleAreaPx - 1f) {
+                        // Settle to the nearest end. A page too short to collapse fully always
+                        // opens back up, so its title never rests half shrunk.
+                        val forward = state.canScrollForward && offset > titleAreaPx / 2
                         state.animateScrollBy(
                             if (forward) titleAreaPx - offset else -offset,
                             ParloMotion.standard(),
@@ -234,76 +248,82 @@ private fun LargeHeaderContent(
                     shape = CardTopEdge(marginPx, edgeRadius)
                 },
         ) {
-            item(key = "large-header", contentType = "large-header") {
-                Spacer(Modifier.fillMaxWidth().height(titleArea))
+            if (!hero) {
+                item(key = "large-header", contentType = "large-header") {
+                    Spacer(Modifier.fillMaxWidth().height(titleArea))
+                }
             }
             content()
         }
 
-        Column(
-            Modifier
-                .padding(
-                    top = statusBar + titleTop + if (barOnTop) BAR_HEIGHT else 0.dp,
-                    start = startLarge,
-                    end = TITLE_END,
-                )
-                .graphicsLayer {
-                    if (twoLines) {
-                        // Scrolls away with the page, fading, while the bar's title fades in.
-                        translationY = -collapse * titleAreaPx
-                        alpha = 1f - (collapse * 1.6f).coerceAtMost(1f)
-                        return@graphicsLayer
-                    }
-                    // Large position → the bar's centre, shrinking about the text's start.
-                    val barCentre = (BAR_HEIGHT.toPx() - lineHeight.toPx() * scaleSmall) / 2f
-                    val start = titleTop.toPx() + if (barOnTop) BAR_HEIGHT.toPx() else 0f
-                    translationY = lerp(0f, barCentre - start, collapse)
-                    val shift = lerp(0f, (startSmall - startLarge).toPx(), collapse)
-                    translationX = if (rtl) -shift else shift
-                    val scale = lerp(1f, scaleSmall, collapse)
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
-                },
-        ) {
-            // A title that changes (a number resolving to a name) cross-fades.
-            AnimatedContent(
-                targetState = title,
-                transitionSpec = {
-                    fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) using
-                        SizeTransform(clip = false)
-                },
-                label = "title",
-            ) { text ->
-                Text(
-                    text = text,
-                    style = titleStyle,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
-            // The last subtitle stays drawn while it fades and folds away.
-            var shownSubtitle by remember { mutableStateOf(subtitle) }
-            if (subtitle != null) shownSubtitle = subtitle
-            AnimatedVisibility(
-                visible = subtitle != null,
-                enter = expandVertically(ParloMotion.gentle()) + fadeIn(ParloMotion.standard()),
-                exit = shrinkVertically(ParloMotion.gentle()) + fadeOut(ParloMotion.standard()),
+        if (!hero) {
+            Column(
+                Modifier
+                    .padding(
+                        top = statusBar + titleTop + if (barOnTop) BAR_HEIGHT else 0.dp,
+                        start = startLarge,
+                        end = TITLE_END,
+                    )
+                    .graphicsLayer {
+                        if (twoLines) {
+                            // Scrolls away with the page, fading, while the bar's title fades in.
+                            translationY = -collapse * titleAreaPx
+                            alpha = 1f - (collapse * 1.6f).coerceAtMost(1f)
+                            return@graphicsLayer
+                        }
+                        // Large position → the bar's centre, shrinking about the text's start.
+                        val barCentre = (BAR_HEIGHT.toPx() - lineHeight.toPx() * scaleSmall) / 2f
+                        val start = titleTop.toPx() + if (barOnTop) BAR_HEIGHT.toPx() else 0f
+                        translationY = lerp(0f, barCentre - start, collapse)
+                        val shift = lerp(0f, (startSmall - startLarge).toPx(), collapse)
+                        translationX = if (rtl) -shift else shift
+                        val scale = lerp(1f, scaleSmall, collapse)
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
+                    },
             ) {
+                // A title that changes (a number resolving to a name) cross-fades.
                 AnimatedContent(
-                    targetState = shownSubtitle.orEmpty(),
-                    transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
-                    label = "subtitle",
+                    targetState = title,
+                    transitionSpec = {
+                        fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) using
+                            SizeTransform(clip = false)
+                    },
+                    label = "title",
                 ) { text ->
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        style = titleStyle,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = 1f - (collapse * 2f).coerceAtMost(1f) },
+                        modifier = Modifier.semantics { heading() },
                     )
+                }
+                // The last subtitle stays drawn while it fades and folds away.
+                var shownSubtitle by remember { mutableStateOf(subtitle) }
+                if (subtitle != null) shownSubtitle = subtitle
+                AnimatedVisibility(
+                    visible = subtitle != null,
+                    enter = expandVertically(ParloMotion.gentle()) + fadeIn(ParloMotion.standard()),
+                    exit = shrinkVertically(ParloMotion.gentle()) + fadeOut(ParloMotion.standard()),
+                ) {
+                    AnimatedContent(
+                        targetState = shownSubtitle.orEmpty(),
+                        transitionSpec = {
+                            fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard())
+                        },
+                        label = "subtitle",
+                    ) { text ->
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer { alpha = 1f - (collapse * 2f).coerceAtMost(1f) },
+                        )
+                    }
                 }
             }
         }
@@ -386,3 +406,55 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
             .semantics { heading() },
     )
 }
+
+/**
+ * The top of a details page, as One UI draws it: a large centred picture, the name under it and
+ * a line of detail, all centred. Use it as the first item of a [LargeHeaderList] with `hero`.
+ */
+@Composable
+fun HeroHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    picture: @Composable () -> Unit,
+) {
+    Column(
+        modifier.fillMaxWidth().padding(start = TITLE_START, end = TITLE_START, top = 8.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        picture()
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = {
+                fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) using
+                    SizeTransform(clip = false)
+            },
+            label = "hero title",
+        ) { text ->
+            Text(
+                text = text,
+                style = ParloThemeExtras.typography.headerTitle,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 16.dp).semantics { heading() },
+            )
+        }
+        AnimatedVisibility(
+            visible = subtitle != null,
+            enter = expandVertically(ParloMotion.gentle()) + fadeIn(ParloMotion.standard()),
+            exit = shrinkVertically(ParloMotion.gentle()) + fadeOut(ParloMotion.standard()),
+        ) {
+            Text(
+                text = subtitle.orEmpty(),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/** How far a hero page scrolls before its bar title has fully faded in. */
+private val HERO_COLLAPSE = 180.dp

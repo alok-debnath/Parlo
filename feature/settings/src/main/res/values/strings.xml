@@ -42,6 +42,8 @@
     <string name="feature_settings_message_deleted">Message deleted</string>
     <string name="feature_settings_block_import">Import</string>
     <string name="feature_settings_block_export">Export</string>
+    <string name="feature_settings_opens_system">Opens system settings</string>
+    <string name="feature_settings_block_export_empty">Nothing to export yet</string>
     <plurals name="feature_settings_blocked_imported">
         <item quantity="one">Blocked %d number</item>
         <item quantity="other">Blocked %d numbers</item>
@@ -129,7 +131,7 @@
     <string name="feature_settings_licence_summary">GNU General Public License v3.0</string>
     <string name="feature_settings_source">Source code</string>
     <string name="feature_settings_notices">Open-source notices</string>
-    <string name="feature_settings_notices_summary">Geist fonts (SIL OFL), ez-vcard (BSD), Haze, AndroidX and Kotlin libraries (Apache 2.0)</string>
+    <string name="feature_settings_notices_summary">Fonts and libraries Parlo is built with</string>
     <string name="feature_settings_contacts_to_display">Contacts to display</string>
     <plurals name="feature_settings_contact_count">
         <item quantity="one">%d contact</item>

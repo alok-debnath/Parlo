@@ -10,11 +10,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -22,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -110,12 +114,16 @@ fun SettingsScreen(navigator: SettingsNavigator, viewModel: SettingsViewModel = 
                 "network",
                 rows = listOf(
                     {
-                        Link(R.string.feature_settings_voicemail) {
+                        Link(R.string.feature_settings_voicemail, external = true) {
                             open(Intent(TelephonyManager.ACTION_CONFIGURE_VOICEMAIL))
                         }
                     },
                     {
-                        Link(R.string.feature_settings_supplementary, R.string.feature_settings_supplementary_summary) {
+                        Link(
+                            R.string.feature_settings_supplementary,
+                            R.string.feature_settings_supplementary_summary,
+                            external = true,
+                        ) {
                             open(Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS))
                         }
                     },
@@ -144,12 +152,38 @@ fun SettingsScreen(navigator: SettingsNavigator, viewModel: SettingsViewModel = 
 }
 
 @Composable
-internal fun Link(title: Int, subtitle: Int? = null, value: String? = null, onClick: () -> Unit) {
+internal fun Link(
+    title: Int,
+    subtitle: Int? = null,
+    value: String? = null,
+    /** True for a row that leaves Parlo for a system screen: it gets an "opens elsewhere" icon. */
+    external: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val opensSystem = stringResource(R.string.feature_settings_opens_system)
     ParloRow(
         title = stringResource(title),
+        modifier = if (external) {
+            // Merged into the row, so TalkBack reads that it leaves Parlo.
+            Modifier.semantics(mergeDescendants = true) { stateDescription = opensSystem }
+        } else {
+            Modifier
+        },
         subtitle = subtitle?.let { stringResource(it) },
         value = value,
         onClick = onClick,
+        trailing = if (external) {
+            {
+                Icon(
+                    Icons.AutoMirrored.Outlined.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        } else {
+            null
+        },
     )
 }
 

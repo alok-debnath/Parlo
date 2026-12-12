@@ -634,35 +634,35 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltView
         keys.forEachIndexed { index, key ->
             item(key = key, contentType = if (index == keys.size - 1) CARD_END else null) {
                 Column(Modifier.animateItem().groupedItem(index, keys.size)) {
-                    ParloRow(
-                        title = key.toString(),
-                        onClick = if (key == 1 || entries == null) null else ({ editing = key }),
-                        subtitleContent = {
-                            val label = when (key) {
-                                1 -> stringResource(R.string.feature_dialer_speed_dial_voicemail)
-
-                                // Blank until the saved numbers are read, so no key flashes as empty.
-                                else -> entries?.let { saved ->
-                                    saved[key]?.let { it.contactName ?: it.number }
-                                        ?: stringResource(R.string.feature_dialer_speed_dial_empty)
-                                }.orEmpty()
-                            }
-                            AnimatedContent(
-                                targetState = label,
-                                transitionSpec = {
-                                    fadeIn(ParloMotion.standard()) togetherWith
-                                        fadeOut(ParloMotion.standard())
-                                },
-                                label = "speed dial $key",
-                            ) { text ->
-                                Text(
-                                    text,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                    // Blank until the saved numbers are read, so no key flashes as empty.
+                    val entry = entries?.get(key)
+                    val unassigned = key != 1 && entries != null && entry == null
+                    val title = when {
+                        key == 1 -> stringResource(R.string.feature_dialer_speed_dial_voicemail)
+                        unassigned -> stringResource(R.string.feature_dialer_speed_dial_empty)
+                        else -> entry?.let { it.contactName ?: it.number }.orEmpty()
+                    }
+                    val subtitle = entry?.takeIf { it.contactName != null }?.number
+                    // The text cross-fades when a slot is assigned or cleared.
+                    AnimatedContent(
+                        targetState = title to subtitle,
+                        transitionSpec = {
+                            fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard())
                         },
-                    )
+                        label = "speed dial $key",
+                    ) { (shownTitle, shownSubtitle) ->
+                        ParloRow(
+                            title = shownTitle,
+                            titleColor = if (unassigned) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                Color.Unspecified
+                            },
+                            subtitle = shownSubtitle,
+                            onClick = if (key == 1 || entries == null) null else ({ editing = key }),
+                            leading = { SlotNumber(key) },
+                        )
+                    }
                     if (index < keys.size - 1) {
                         HorizontalDivider(
                             Modifier.padding(horizontal = ParloSpacing.rowInset),
@@ -701,7 +701,9 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltView
         onConfirm = { editedKey?.let { viewModel.set(it, number) } },
         dismissLabel = stringResource(R.string.feature_dialer_cancel),
         title = editedKey?.let { stringResource(R.string.feature_dialer_speed_dial_assign_title, it) },
-        neutralLabel = stringResource(R.string.feature_dialer_remove),
+        // Nothing to remove from a slot that is empty.
+        neutralLabel = stringResource(R.string.feature_dialer_remove)
+            .takeIf { editedKey?.let { entries?.get(it) } != null },
         onNeutral = { editedKey?.let { viewModel.set(it, null) } },
         neutralDestructive = true,
     ) {
@@ -731,6 +733,21 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltView
                 onKeyboardAction = { saveNumber() },
             )
         }
+    }
+}
+
+/** The key's number in a tonal circle, leading its row. */
+@Composable
+private fun SlotNumber(key: Int) {
+    Box(
+        Modifier.size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            key.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
     }
 }
 

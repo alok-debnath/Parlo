@@ -282,37 +282,44 @@ private fun NameFields(
     onChange: (StructuredName) -> Unit,
 ) {
     EditorCard(spacing = 0.dp) {
-        Reveal(expanded) {
-            Field(name.prefix, R.string.feature_contacts_name_prefix) { onChange(name.copy(prefix = it)) }
-        }
-        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                Field(name.given, R.string.feature_contacts_name_first) { onChange(name.copy(given = it)) }
+        // The chevron sits on the first-name line; the other fields keep the same room at their
+        // end, so every field ends at the same edge.
+        val chevronRoom = Modifier.padding(end = 48.dp)
+        Column {
+            Reveal(expanded, chevronRoom) {
+                Field(name.prefix, R.string.feature_contacts_name_prefix) { onChange(name.copy(prefix = it)) }
             }
-            ParloIconButton(
-                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                stringResource(
-                    if (expanded) {
-                        R.string.feature_contacts_fewer_name_fields
-                    } else {
-                        R.string.feature_contacts_more_name_fields
-                    },
-                ),
-                onClick = onToggle,
-            )
-        }
-        Reveal(expanded) {
-            Field(name.middle, R.string.feature_contacts_name_middle) { onChange(name.copy(middle = it)) }
-        }
-        Field(name.family, R.string.feature_contacts_name_last) { onChange(name.copy(family = it)) }
-        Reveal(expanded) {
-            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(name.suffix, R.string.feature_contacts_name_suffix) { onChange(name.copy(suffix = it)) }
-                Field(name.phoneticGiven, R.string.feature_contacts_name_phonetic_first) {
-                    onChange(name.copy(phoneticGiven = it))
+            Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Field(name.given, R.string.feature_contacts_name_first) { onChange(name.copy(given = it)) }
                 }
-                Field(name.phoneticFamily, R.string.feature_contacts_name_phonetic_last) {
-                    onChange(name.copy(phoneticFamily = it))
+                ParloIconButton(
+                    if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    stringResource(
+                        if (expanded) {
+                            R.string.feature_contacts_fewer_name_fields
+                        } else {
+                            R.string.feature_contacts_more_name_fields
+                        },
+                    ),
+                    onClick = onToggle,
+                )
+            }
+            Reveal(expanded, chevronRoom) {
+                Field(name.middle, R.string.feature_contacts_name_middle) { onChange(name.copy(middle = it)) }
+            }
+            Box(chevronRoom) {
+                Field(name.family, R.string.feature_contacts_name_last) { onChange(name.copy(family = it)) }
+            }
+            Reveal(expanded, chevronRoom) {
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Field(name.suffix, R.string.feature_contacts_name_suffix) { onChange(name.copy(suffix = it)) }
+                    Field(name.phoneticGiven, R.string.feature_contacts_name_phonetic_first) {
+                        onChange(name.copy(phoneticGiven = it))
+                    }
+                    Field(name.phoneticFamily, R.string.feature_contacts_name_phonetic_last) {
+                        onChange(name.copy(phoneticFamily = it))
+                    }
                 }
             }
         }

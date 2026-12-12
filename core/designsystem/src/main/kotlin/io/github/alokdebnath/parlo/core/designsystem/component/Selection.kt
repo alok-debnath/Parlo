@@ -31,6 +31,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -136,8 +137,16 @@ fun BoxScope.SelectionBars(
         exit = slideOutVertically(ParloMotion.standard()) { it } + fadeOut(ParloMotion.standard()),
     ) {
         val shape = RoundedCornerShape(32.dp)
+        val page = MaterialTheme.colorScheme.background
+        // Its own soft fade, so rows dissolve under the pill instead of showing through it.
         Box(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.4f to page.copy(alpha = 0.92f), 1f to page),
+                )
+                .navigationBarsPadding()
+                .padding(top = 32.dp, bottom = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(

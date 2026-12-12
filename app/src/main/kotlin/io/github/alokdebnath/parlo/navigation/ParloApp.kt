@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateDpAsState
@@ -111,6 +112,10 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
 
     val openSettings: () -> Unit = { backStack.add(SettingsKey) }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
+    // As on One UI, Back from the Recents or Contacts tab goes to the keypad before leaving.
+    BackHandler(enabled = backStack.size == 1 && backStack.lastOrNull() !is DialerKey) {
+        backStack.showTopLevel(DialerKey())
+    }
     val settingsNavigator = remember(backStack) {
         object : SettingsNavigator {
             override fun open(page: SettingsPage) {
@@ -263,9 +268,8 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                 val showTabs = current != null && tabBar.visible
                 // A soft fade behind the floating bar, so the list dissolves under it instead of
                 // running into it.
-                // Also behind a screen's own bottom bar while the tabs hide.
                 AnimatedVisibility(
-                    visible = current != null,
+                    visible = showTabs,
                     modifier = Modifier.align(Alignment.BottomCenter),
                     enter = fadeIn(ParloMotion.standard()),
                     exit = fadeOut(ParloMotion.standard()),
@@ -280,7 +284,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                             .background(
                                 Brush.verticalGradient(
                                     0f to page.copy(alpha = 0f),
-                                    0.45f to page.copy(alpha = 0.85f),
+                                    0.4f to page.copy(alpha = 0.92f),
                                     1f to page,
                                 ),
                             ),
@@ -336,7 +340,7 @@ private fun NavBackStack<NavKey>.showTopLevel(key: NavKey) {
     add(key)
 }
 
-private val BOTTOM_FADE = 112.dp
+private val BOTTOM_FADE = 88.dp
 
 /** Room for the floating tab bar under a message. */
 private val TAB_BAR_CLEARANCE = 84.dp

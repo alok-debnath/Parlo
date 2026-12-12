@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SimCard
@@ -78,6 +79,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,8 +92,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -107,8 +111,9 @@ import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
-import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloMenu
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -127,6 +132,9 @@ import io.github.alokdebnath.parlo.core.telecom.ExternalActions
 import kotlinx.coroutines.delay
 
 private const val ENDED_SCREEN_MILLIS = 1_500L
+
+/** Room under the avatar, kept on the live screen too so the avatar doesn't move when the call ends. */
+private val DURATION_SLOT = 40.dp
 private const val TIMER_KEY = "timer"
 private const val RECORDING_NOTICE_MILLIS = 4_000L
 
@@ -421,6 +429,7 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
     var showKeypad by rememberSaveable { mutableStateOf(false) }
     var showAudio by rememberSaveable { mutableStateOf(false) }
     var showConference by rememberSaveable { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
     val audio = state.calls.audio
     val held = state.calls.held?.takeIf { it.id != call.id }
@@ -438,14 +447,30 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
         ) {
             lastHeld?.let { HeldBanner(it, state, onSwap = viewModel::swap) }
         }
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-            CallStatusLine(call, recordingSince)
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).height(48.dp)) {
-                CallMenu(call, held, state, onShowConference = { showConference = true }, viewModel = viewModel)
+        val menuEntries = callMenuEntries(call, held, state, onShowConference = { showConference = true }, viewModel)
+        // The header: status row, then name and number. The button sits at its top end and the
+        // menu is anchored at its bottom end, so the popup opens under the header.
+        Box(Modifier.fillMaxWidth()) {
+            Column {
+                Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp), contentAlignment = Alignment.Center) {
+                    CallStatusLine(call, recordingSince)
+                }
+                Spacer(Modifier.height(24.dp))
+                CallTitle(call, state)
+            }
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).height(48.dp)) {
+                CallMenuButton(menuEntries.isNotEmpty()) { showMenu = true }
+            }
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 4.dp)) {
+                ParloMenu(
+                    expanded = showMenu,
+                    onDismiss = { showMenu = false },
+                    entries = menuEntries,
+                    // Opaque: the call screen's own surfaces are see-through.
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
             }
         }
-        Spacer(Modifier.height(24.dp))
-        CallTitle(call, state)
 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             AnimatedContent(
@@ -474,8 +499,14 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
                         )
                     }
                 } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    // The slot under the avatar is where the ended screen shows the duration.
+                    Column(
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         if (!call.isConference) Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
+                        Spacer(Modifier.height(DURATION_SLOT))
                     }
                 }
             }
@@ -569,82 +600,99 @@ private fun ColumnScope.RecordingNotice(viewModel: InCallViewModel) {
     }
 }
 
-/** The ⋮ menu at the top right: everything that isn't one of the six buttons. */
+/** What the ⋮ menu lists: everything that isn't one of the six buttons. */
 @Composable
-private fun CallMenu(
+private fun callMenuEntries(
     call: OngoingCall,
     held: OngoingCall?,
     state: InCallUiState,
     onShowConference: () -> Unit,
     viewModel: InCallViewModel,
-) {
+): List<MenuEntry> {
     val context = LocalContext.current
     val canHold = CallCapability.Hold in call.capabilities || call.state == CallState.Holding
     val holding = call.state == CallState.Holding
     val recording = state.recordingCallId == call.id
-    val caller = state.caller(call)
-    val entries = buildList {
-        if (state.canRecord) {
-            add(
-                MenuEntry(
-                    stringResource(
-                        if (recording) {
-                            R.string.feature_incall_stop_recording_call
-                        } else {
-                            R.string.feature_incall_record_call
-                        },
-                    ),
-                ) { viewModel.toggleRecording(call) },
-            )
-        }
-        if (canHold) {
-            add(
-                MenuEntry(
-                    stringResource(
-                        if (holding) R.string.feature_incall_resume_call else R.string.feature_incall_hold_call,
-                    ),
-                ) { viewModel.toggleHold(call) },
-            )
-        }
-        if (held != null) add(MenuEntry(stringResource(R.string.feature_incall_swap), onClick = viewModel::swap))
-        if (call.isConference) {
-            add(MenuEntry(stringResource(R.string.feature_incall_manage), onClick = onShowConference))
-        }
-        caller.contactId?.let { contactId ->
-            add(
-                MenuEntry(stringResource(R.string.feature_incall_view_contact)) {
-                    val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId)
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                },
-            )
-        }
-        if (call.number.isNotEmpty() && !call.isConference) {
-            add(
-                MenuEntry(stringResource(R.string.feature_incall_send_message)) {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", call.number, null)))
-                    }
-                },
-            )
+    val contactId = state.caller(call).contactId
+    val canRecord = state.canRecord
+    val resources = LocalResources.current
+    val showConference by rememberUpdatedState(onShowConference)
+    // Rebuilt only when what it shows changes, not on every timer tick.
+    val keys = arrayOf(call.id, call.state, call.capabilities, call.number, call.isConference, held?.id)
+    return remember(*keys, canRecord, recording, contactId, resources) {
+        buildList {
+            if (canRecord) {
+                add(
+                    MenuEntry(
+                        resources.getString(
+                            if (recording) {
+                                R.string.feature_incall_stop_recording_call
+                            } else {
+                                R.string.feature_incall_record_call
+                            },
+                        ),
+                    ) { viewModel.toggleRecording(call) },
+                )
+            }
+            if (canHold) {
+                add(
+                    MenuEntry(
+                        resources.getString(
+                            if (holding) R.string.feature_incall_resume_call else R.string.feature_incall_hold_call,
+                        ),
+                    ) { viewModel.toggleHold(call) },
+                )
+            }
+            if (held != null) {
+                add(MenuEntry(resources.getString(R.string.feature_incall_swap), onClick = viewModel::swap))
+            }
+            if (call.isConference) {
+                val manage = resources.getString(R.string.feature_incall_manage)
+                add(MenuEntry(manage, onClick = { showConference() }))
+            }
+            contactId?.let { contactId ->
+                add(
+                    MenuEntry(resources.getString(R.string.feature_incall_view_contact)) {
+                        val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId)
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    },
+                )
+            }
+            if (call.number.isNotEmpty() && !call.isConference) {
+                add(
+                    MenuEntry(resources.getString(R.string.feature_incall_send_message)) {
+                        val uri = Uri.fromParts("smsto", call.number, null)
+                        runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, uri)) }
+                    },
+                )
+            }
         }
     }
+}
+
+/** The ⋮ button at the top right; its menu is anchored lower, under the caller's name. */
+@Composable
+private fun CallMenuButton(visible: Boolean, onClick: () -> Unit) {
+    val haptics = rememberHaptics()
     AnimatedVisibility(
-        visible = entries.isNotEmpty(),
+        visible = visible,
         enter = fadeIn(ParloMotion.standard()),
         exit = fadeOut(ParloMotion.standard()),
     ) {
-        MoreMenuButton(
+        ParloIconButton(
+            icon = Icons.Filled.MoreVert,
             contentDescription = stringResource(R.string.feature_incall_more),
-            entries = entries,
-            // Opaque: the call screen's own surfaces are see-through.
-            menuColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            onClick = {
+                haptics.tap()
+                onClick()
+            },
         )
     }
 }
 
 /**
- * One UI's call-screen button: a plain outlined icon with a small label. A toggle that is on
- * gets a soft filled circle behind the icon, which fades in.
+ * One UI's call-screen button: an outlined icon in a subtle circle with a small label. A toggle
+ * that is on gets a strong filled circle instead, which fades in.
  */
 @Composable
 private fun CallButton(
@@ -670,7 +718,8 @@ private fun CallButton(
         checked = checked,
         enabled = enabled,
         size = 56.dp,
-        containerColor = if (checked) null else Color.Transparent,
+        // Every tile is a subtle circle; only a toggle that is on gets the strong fill.
+        containerColor = if (checked) null else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
         stateDescription = stateDescription,
         haptic = !toggle,
     )
@@ -899,49 +948,65 @@ private fun EndedCall(call: OngoingCall, state: InCallUiState, viewModel: InCall
     }
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     val canReach = call.number.isNotEmpty() && !call.isConference && !call.isEmergency
+    // Laid out exactly like ActiveCall: same header row, title, avatar area and bottom panel, so
+    // nothing moves when the call ends; only the status text changes.
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp), contentAlignment = Alignment.Center) {
             CallStatusLine(ended)
         }
         Spacer(Modifier.height(24.dp))
         CallTitle(ended, state)
         Column(
             Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (!call.isConference) Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
-            if (duration != null) {
-                Text(
-                    stringResource(R.string.feature_incall_duration, duration),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Box(Modifier.height(DURATION_SLOT), contentAlignment = Alignment.Center) {
+                if (duration != null) {
+                    Text(
+                        stringResource(R.string.feature_incall_duration, duration),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
-        AnimatedVisibility(
-            visibleState = shown,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-            enter = fadeIn(ParloMotion.standard()) + slideInVertically(ParloMotion.gentle()) { it / 2 },
-            exit = fadeOut(ParloMotion.standard()),
-        ) {
-            Row(
-                modifier = Modifier.padding(bottom = 40.dp),
-                horizontalArrangement = Arrangement.spacedBy(40.dp),
+        // The live panel, invisible and untouchable, keeps the height the buttons had; the
+        // actions fade in where it was.
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .graphicsLayer { alpha = 0f }
+                    .clearAndSetSemantics {}
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    },
             ) {
-                if (canReach) {
-                    RoundAction(
-                        icon = Icons.Filled.Call,
-                        label = stringResource(R.string.feature_incall_call_back),
-                        onClick = { viewModel.callBack(call) },
-                        size = 64.dp,
-                    )
-                    RoundAction(
-                        icon = Icons.AutoMirrored.Outlined.Message,
-                        label = stringResource(R.string.feature_incall_message),
-                        onClick = { ExternalActions.message(context, call.number) },
-                        size = 64.dp,
-                    )
+                CallPanel(ended, state, keypadShown = false, onToggleKeypad = {}, onShowAudio = {}, viewModel)
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visibleState = shown,
+                enter = fadeIn(ParloMotion.standard()) + slideInVertically(ParloMotion.gentle()) { it / 4 },
+                exit = fadeOut(ParloMotion.standard()),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                    if (canReach) {
+                        RoundAction(
+                            icon = Icons.Filled.Call,
+                            label = stringResource(R.string.feature_incall_call_back),
+                            onClick = { viewModel.callBack(call) },
+                            size = 64.dp,
+                        )
+                        RoundAction(
+                            icon = Icons.AutoMirrored.Outlined.Message,
+                            label = stringResource(R.string.feature_incall_message),
+                            onClick = { ExternalActions.message(context, call.number) },
+                            size = 64.dp,
+                        )
+                    }
                 }
             }
         }

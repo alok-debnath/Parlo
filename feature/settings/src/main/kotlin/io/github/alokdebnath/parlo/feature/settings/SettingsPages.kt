@@ -76,7 +76,6 @@ import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
-import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallStyle
@@ -247,6 +246,13 @@ private fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsVi
                     val canExport = state.blocked.isNotEmpty()
                     ParloRow(
                         title = stringResource(R.string.feature_settings_block_export),
+                        subtitle = if (canExport) {
+                            null
+                        } else {
+                            stringResource(
+                                R.string.feature_settings_block_export_empty,
+                            )
+                        },
                         modifier = Modifier.dimmed(!canExport),
                         onClick = if (canExport) ({ exporter.launch("blocked-numbers.txt") }) else null,
                     )
@@ -334,7 +340,7 @@ private fun CallAlertsPage(navigator: SettingsNavigator, viewModel: SettingsView
         cardGroup(
             "ringtone",
             rows = listOf {
-                Link(R.string.feature_settings_ringtone, R.string.feature_settings_ringtone_summary) {
+                Link(R.string.feature_settings_ringtone, R.string.feature_settings_ringtone_summary, external = true) {
                     open(Intent(Settings.ACTION_SOUND_SETTINGS))
                 }
             },
@@ -415,7 +421,11 @@ private fun AnsweringPage(navigator: SettingsNavigator, viewModel: SettingsViewM
                     }
                 },
                 {
-                    Link(R.string.feature_settings_side_key_ends, R.string.feature_settings_side_key_summary) {
+                    Link(
+                        R.string.feature_settings_side_key_ends,
+                        R.string.feature_settings_side_key_summary,
+                        external = true,
+                    ) {
                         open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 },
@@ -503,7 +513,12 @@ private fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsVi
             ParloButton(
                 text = stringResource(R.string.feature_settings_add_message),
                 onClick = { editing = messages.size },
-                modifier = Modifier.animateItem().padding(horizontal = 16.dp, vertical = 8.dp),
+                // The button's own 22dp padding is counted, so its icon starts where the card text does.
+                modifier = Modifier.animateItem().padding(
+                    start = ParloSpacing.textStart - 22.dp,
+                    top = 8.dp,
+                    bottom = 8.dp,
+                ),
                 style = ButtonStyle.Text,
                 icon = Icons.Filled.Add,
             )
@@ -792,7 +807,7 @@ private fun AboutPage(navigator: SettingsNavigator) {
         cardGroup(
             "about",
             rows = listOf(
-                { ParloRow(title = stringResource(R.string.feature_settings_version), subtitle = version) },
+                { ParloRow(title = stringResource(R.string.feature_settings_version), value = version) },
                 {
                     Link(R.string.feature_settings_licence, R.string.feature_settings_licence_summary) {
                         navigator.open(SettingsPage.Licence)
@@ -815,7 +830,7 @@ private fun AboutPage(navigator: SettingsNavigator) {
     }
 }
 
-private const val DISABLED_ALPHA = 0.38f
+private const val DISABLED_ALPHA = 0.5f
 
 internal fun pick(condition: Boolean, whenTrue: Int, whenFalse: Int) = if (condition) whenTrue else whenFalse
 

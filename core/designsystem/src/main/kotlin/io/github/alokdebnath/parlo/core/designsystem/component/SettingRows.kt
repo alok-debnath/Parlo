@@ -111,7 +111,7 @@ fun RadioRow(
                 onSelect()
             }
             .heightIn(min = 56.dp)
-            .padding(horizontal = ROW_PADDING - 8.dp, vertical = 8.dp),
+            .padding(start = ROW_PADDING - 4.dp, end = ROW_PADDING, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
@@ -159,7 +159,7 @@ fun CheckRow(
                 onCheckedChange(it)
             }
             .heightIn(min = 56.dp)
-            .padding(horizontal = ROW_PADDING - 8.dp, vertical = 8.dp),
+            .padding(start = ROW_PADDING - 4.dp, end = ROW_PADDING, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)

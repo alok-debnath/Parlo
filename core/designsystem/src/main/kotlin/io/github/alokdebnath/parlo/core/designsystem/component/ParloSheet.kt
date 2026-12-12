@@ -44,6 +44,8 @@ fun ParloSheet(
                     onHidden()
                     action()
                 }
+                // Ready for the next opening, should the caller keep the sheet composed.
+                closing = false
             }
         }
     }

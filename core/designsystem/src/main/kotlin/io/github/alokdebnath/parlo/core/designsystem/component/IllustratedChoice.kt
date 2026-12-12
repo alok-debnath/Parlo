@@ -127,7 +127,8 @@ private fun ChoiceOption(
         ParloMotion.standard(),
         label = "label",
     )
-    val scale by animateFloatAsState(if (selected) 1f else 0.94f, ParloMotion.bouncy(), label = "scale")
+    // Same size either way, so an unpicked option never looks disabled; only its frame changes.
+    val scale by animateFloatAsState(if (selected) 1f else 0.985f, ParloMotion.bouncy(), label = "scale")
     val frameShape = RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
