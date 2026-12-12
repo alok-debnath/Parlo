@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_dialer_call">Call</string>
-    <string name="feature_dialer_call_with">Call with %1$s</string>
     <string name="feature_dialer_delete">Delete</string>
     <string name="feature_dialer_more">More options</string>
     <string name="feature_dialer_add_to_contacts">Add to contacts</string>

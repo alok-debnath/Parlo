@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
+import io.github.alokdebnath.parlo.core.model.CallBackground
+import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
@@ -18,6 +20,7 @@ import io.github.alokdebnath.parlo.core.model.ThemeStyle
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** The user's settings, stored with DataStore. */
@@ -33,6 +36,12 @@ interface SettingsRepository {
     suspend fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings)
     suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings)
     suspend fun setSpeedDial(key: Int, number: String?)
+
+    /** All settings as JSON, for backing up. */
+    suspend fun exportJson(): String
+
+    /** Restores settings from [exportJson]'s output; returns false if it could not be read. */
+    suspend fun importJson(json: String): Boolean
 }
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -65,6 +74,27 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
     }
 
     private fun speedDialKey(key: Int) = stringPreferencesKey("speed_dial_$key")
+
+    override suspend fun exportJson(): String {
+        val prefs = store.data.first()
+        val json = org.json.JSONObject()
+        prefs.asMap().forEach { (key, value) -> json.put(key.name, value) }
+        return org.json.JSONObject().put("parlo_settings", 1).put("values", json).toString(2)
+    }
+
+    override suspend fun importJson(json: String): Boolean = runCatching {
+        val values = org.json.JSONObject(json).getJSONObject("values")
+        store.edit { prefs ->
+            values.keys().forEach { name ->
+                when (val value = values.get(name)) {
+                    is Boolean -> prefs[booleanPreferencesKey(name)] = value
+                    is Int -> prefs[intPreferencesKey(name)] = value
+                    is String -> prefs[stringPreferencesKey(name)] = value
+                }
+            }
+        }
+        true
+    }.getOrDefault(false)
 
     override suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings) {
         store.edit { prefs ->
@@ -106,6 +136,10 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             prefs[Keys.vibrateOnEnd] = next.vibrateOnEnd
             prefs[Keys.endTone] = next.endTone
             prefs[Keys.proximity] = next.proximityScreenOff
+            prefs[Keys.blockUnknown] = next.blockUnknown
+            prefs[Keys.blockHidden] = next.blockHidden
+            prefs[Keys.callDisplay] = next.callDisplay.name
+            prefs[Keys.callBackground] = next.callBackground.name
         }
     }
 
@@ -129,6 +163,13 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             vibrateOnEnd = this[Keys.vibrateOnEnd] ?: defaults.vibrateOnEnd,
             endTone = this[Keys.endTone] ?: defaults.endTone,
             proximityScreenOff = this[Keys.proximity] ?: defaults.proximityScreenOff,
+            blockUnknown = this[Keys.blockUnknown] ?: defaults.blockUnknown,
+            blockHidden = this[Keys.blockHidden] ?: defaults.blockHidden,
+            callDisplay =
+                this[Keys.callDisplay]?.let { runCatching { CallDisplay.valueOf(it) }.getOrNull() }
+                    ?: defaults.callDisplay,
+            callBackground = this[Keys.callBackground]?.let { runCatching { CallBackground.valueOf(it) }.getOrNull() }
+                ?: defaults.callBackground,
         )
     }
 
@@ -147,6 +188,10 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val vibrateOnEnd = booleanPreferencesKey("vibrate_on_end")
         val endTone = booleanPreferencesKey("end_tone")
         val proximity = booleanPreferencesKey("proximity_screen_off")
+        val blockUnknown = booleanPreferencesKey("block_unknown")
+        val blockHidden = booleanPreferencesKey("block_hidden")
+        val callDisplay = stringPreferencesKey("call_display")
+        val callBackground = stringPreferencesKey("call_background")
         val themeStyle = stringPreferencesKey("theme_style")
         val darkMode = stringPreferencesKey("dark_mode")
         val sortByFamily = booleanPreferencesKey("contacts_sort_by_family")

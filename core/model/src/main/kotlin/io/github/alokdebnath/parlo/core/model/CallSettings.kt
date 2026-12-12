@@ -13,6 +13,12 @@ data class CallSettings(
     val endTone: Boolean = false,
     // During calls
     val proximityScreenOff: Boolean = true,
+    // Block numbers
+    val blockUnknown: Boolean = false,
+    val blockHidden: Boolean = false,
+    // Call display
+    val callDisplay: CallDisplay = CallDisplay.PopUp,
+    val callBackground: CallBackground = CallBackground.Plain,
 ) {
     companion object {
         val DEFAULT_QUICK_DECLINE_MESSAGES = listOf(
@@ -23,3 +29,9 @@ data class CallSettings(
         )
     }
 }
+
+/** How an incoming call shows while the phone is in use. Locked phones always show it full screen. */
+enum class CallDisplay { FullScreen, PopUp }
+
+/** What is drawn behind the call screen. */
+enum class CallBackground { Plain, Dusk, Ocean, Forest, Ember }

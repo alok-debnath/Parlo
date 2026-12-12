@@ -4,6 +4,8 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
+import io.github.alokdebnath.parlo.core.data.blocking.SystemBlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.caller.ContactsCallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
@@ -39,6 +41,9 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindContactTrashRepository(impl: RoomContactTrashRepository): ContactTrashRepository
+
+    @Binds
+    abstract fun bindBlockedNumbersRepository(impl: SystemBlockedNumbersRepository): BlockedNumbersRepository
 
     @Binds
     abstract fun bindSettingsRepository(impl: DataStoreSettingsRepository): SettingsRepository

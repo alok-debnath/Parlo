@@ -26,3 +26,29 @@ fun Modifier.groupedItem(index: Int, count: Int): Modifier {
         .clip(shape)
         .background(MaterialTheme.colorScheme.surfaceContainer)
 }
+
+/**
+ * Adds a One UI card of [rows] to a lazy list, with an optional caption above it and dividers
+ * between rows.
+ */
+fun androidx.compose.foundation.lazy.LazyListScope.cardGroup(
+    key: String,
+    header: String? = null,
+    rows: List<@Composable () -> Unit>,
+) {
+    if (rows.isEmpty()) return
+    if (header != null) item(key = "$key-header") { SectionHeader(header) }
+    rows.forEachIndexed { index, row ->
+        item(key = "$key-$index") {
+            androidx.compose.foundation.layout.Column(Modifier.groupedItem(index, rows.size)) {
+                row()
+                if (index < rows.size - 1) {
+                    androidx.compose.material3.HorizontalDivider(
+                        modifier = Modifier.padding(start = 20.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+            }
+        }
+    }
+}

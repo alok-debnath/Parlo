@@ -109,6 +109,16 @@
             </intent-filter>
         </service>
 
+        <!-- Telecom asks the default phone app to screen incoming calls. -->
+        <service
+            android:name=".telecom.ParloCallScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".telecom.CallActionReceiver"
             android:exported="false" />

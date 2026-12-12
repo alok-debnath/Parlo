@@ -52,6 +52,10 @@ import io.github.alokdebnath.parlo.feature.recents.RecentsScreen
 import io.github.alokdebnath.parlo.feature.recordings.RecordingsKey
 import io.github.alokdebnath.parlo.feature.recordings.RecordingsScreen
 import io.github.alokdebnath.parlo.feature.settings.SettingsKey
+import io.github.alokdebnath.parlo.feature.settings.SettingsNavigator
+import io.github.alokdebnath.parlo.feature.settings.SettingsPage
+import io.github.alokdebnath.parlo.feature.settings.SettingsPageKey
+import io.github.alokdebnath.parlo.feature.settings.SettingsPageScreen
 import io.github.alokdebnath.parlo.feature.settings.SettingsScreen
 
 /** Where an intent asked the app to open. */
@@ -82,6 +86,18 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
 
     val openSettings: () -> Unit = { backStack.add(SettingsKey) }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
+    val settingsNavigator = remember(backStack) {
+        object : SettingsNavigator {
+            override fun open(page: SettingsPage) {
+                backStack.add(SettingsPageKey(page))
+            }
+
+            // Recording setup arrives with the recorder; until then this opens the Recordings tab.
+            override fun openRecording() = backStack.showTopLevel(RecordingsKey)
+
+            override fun back() = goBack()
+        }
+    }
     val contactsNavigator = remember(backStack) {
         object : ContactsNavigator {
             override fun openContact(contactId: Long) {
@@ -171,7 +187,8 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                     entry<ContactTrashKey> { ContactTrashScreen(navigator = contactsNavigator) }
                     entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
                     entry<RecordingsKey> { RecordingsScreen() }
-                    entry<SettingsKey> { SettingsScreen() }
+                    entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }
+                    entry<SettingsPageKey> { key -> SettingsPageScreen(page = key.page, navigator = settingsNavigator) }
                 },
             )
 
