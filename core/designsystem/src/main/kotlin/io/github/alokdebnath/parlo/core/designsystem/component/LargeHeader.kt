@@ -3,6 +3,7 @@ package io.github.alokdebnath.parlo.core.designsystem.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,17 +33,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import kotlin.math.roundToInt
@@ -50,8 +65,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 
 /**
- * A screen with One UI's extended app bar: a large title at the top, the bar (back button and
- * actions) under it, then the content. Scrolling slides the bar up to the top and moves the
+ * A screen with One UI's extended app bar. Top-level screens show the large title first and
+ * their actions row under it; sub-pages show the bar with the back button at the very top and
+ * the large title under it. Then the content. Scrolling slides the bar up to the top and moves the
  * title into it, shrinking on the way, as one piece of text the eye can follow. When scrolling
  * stops halfway, the header settles fully open or fully closed.
  *
@@ -69,12 +85,67 @@ fun LargeHeaderList(
     actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
+    // The real width the title gets, known on the first frame, for telling whether it needs two lines.
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        LargeHeaderContent(
+            title,
+            subtitle,
+            state,
+            contentPadding,
+            navigationIcon,
+            actions,
+            constraints.maxWidth,
+            content,
+        )
+    }
+}
+
+@Composable
+private fun LargeHeaderContent(
+    title: String,
+    subtitle: String?,
+    state: LazyListState,
+    contentPadding: PaddingValues,
+    navigationIcon: (@Composable () -> Unit)?,
+    actions: @Composable RowScope.() -> Unit,
+    layoutWidth: Int,
+    content: LazyListScope.() -> Unit,
+) {
     val density = LocalDensity.current
     val titleStyle = ParloThemeExtras.typography.headerTitle
     // Sizes follow the title's own line height, so large font settings still fit.
     val lineHeight = with(density) { titleStyle.lineHeight.toDp() }
     val subtitleHeight = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
-    val titleArea = TITLE_TOP + lineHeight + TITLE_BOTTOM + if (subtitle != null) subtitleHeight else 0.dp
+    // A long title takes two lines while large; it can't morph into the one-line bar title then,
+    // so it scrolls away with the page and the bar's own title fades in instead.
+    val measurer = rememberTextMeasurer()
+    val textWidth = (layoutWidth - with(density) { (TITLE_START + TITLE_END).roundToPx() }).coerceAtLeast(1)
+    val layoutDirection = LocalLayoutDirection.current
+    val scaleSmall = SMALL_TITLE_SIZE / titleStyle.fontSize.value
+    // Room the title has once it shrinks into the bar, between the back arrow and the actions.
+    val barRoom = layoutWidth - with(density) {
+        ((if (navigationIcon != null) BAR_TITLE_START_WITH_BACK else TITLE_START) + BAR_ACTIONS_ROOM).roundToPx()
+    }
+    val titleLines = remember(title, titleStyle, textWidth, barRoom, density, layoutDirection) {
+        val layout = measurer.measure(
+            title,
+            titleStyle,
+            maxLines = 2,
+            constraints = Constraints(maxWidth = textWidth),
+            layoutDirection = layoutDirection,
+            density = density,
+        )
+        // A one-line title too long to fit the bar once shrunk is treated as long too, so it
+        // fades into the bar's own, ellipsised title instead of running under the actions.
+        if (layout.lineCount == 1 && layout.size.width * scaleSmall > barRoom) 2 else layout.lineCount
+    }
+    val twoLines = titleLines > 1
+    // Sub-pages (with a back button) keep the bar at the very top and the title under it;
+    // top-level screens put the title first and their actions row under it, as One UI does.
+    val barOnTop = navigationIcon != null
+    val titleTop = if (barOnTop) TITLE_TOP_UNDER_BAR else TITLE_TOP
+    val titleArea = titleTop + lineHeight * titleLines + TITLE_BOTTOM +
+        if (subtitle != null) subtitleHeight else 0.dp
     val titleAreaPx = with(density) { titleArea.toPx() }
     val collapse by remember(state, titleAreaPx) {
         derivedStateOf {
@@ -94,10 +165,13 @@ fun LargeHeaderList(
             .collectLatest {
                 if (state.firstVisibleItemIndex == 0) {
                     val offset = state.firstVisibleItemScrollOffset.toFloat()
-                    if (offset > 1f && offset < titleAreaPx - 1f) {
-                        // A list too short to scroll the title away springs back open instead.
-                        val forward = offset > titleAreaPx / 2 && state.canScrollForward
-                        state.animateScrollBy(if (forward) titleAreaPx - offset else -offset)
+                    // A list that can't scroll further stays where it is, or it would bounce back.
+                    if (offset > 1f && offset < titleAreaPx - 1f && state.canScrollForward) {
+                        val forward = offset > titleAreaPx / 2
+                        state.animateScrollBy(
+                            if (forward) titleAreaPx - offset else -offset,
+                            ParloMotion.standard(),
+                        )
                     }
                 }
             }
@@ -105,20 +179,31 @@ fun LargeHeaderList(
 
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val startLarge = ParloSpacing.textStart
-    val startSmall = if (navigationIcon != null) 60.dp else ParloSpacing.textStart
-    val scaleSmall = SMALL_TITLE_SIZE / LARGE_TITLE_SIZE
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val startLarge = TITLE_START
+    val startSmall = if (navigationIcon != null) BAR_TITLE_START_WITH_BACK else ParloSpacing.textStart
 
     // Opaque, so screens never show through each other while they slide.
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+
+    ) {
+        // The list starts under the bar, so pinned section captions stop right below it, and its
+        // top edge is rounded at the cards' margins: a card sliding under the bar keeps its round
+        // corners, as on One UI, instead of being cut straight. Anything wider than the cards
+        // is trimmed the same way in that top band.
+        val cornerShape = remember(density) {
+            CardTopEdge(with(density) { CARD_MARGIN.toPx() }, with(density) { CARD_RADIUS.toPx() })
+        }
         LazyColumn(
             state = state,
-            contentPadding = PaddingValues(
-                top = statusBar + BAR_HEIGHT,
-                bottom = contentPadding.calculateBottomPadding() + navigationBar,
-            ),
-            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + navigationBar),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = statusBar + BAR_HEIGHT)
+                .clip(cornerShape),
         ) {
             item(key = "large-header", contentType = "large-header") {
                 Spacer(Modifier.fillMaxWidth().height(titleArea))
@@ -126,22 +211,24 @@ fun LargeHeaderList(
             content()
         }
 
-        // Solid behind the bar once it reaches the top, so content scrolls under a clean edge.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(statusBar + BAR_HEIGHT)
-                .graphicsLayer { alpha = ((collapse - 0.6f) * 2.5f).coerceIn(0f, 1f) }
-                .background(MaterialTheme.colorScheme.background),
-        )
-
         Column(
             Modifier
-                .padding(top = statusBar + TITLE_TOP, start = startLarge, end = ParloSpacing.textStart)
+                .padding(
+                    top = statusBar + titleTop + if (barOnTop) BAR_HEIGHT else 0.dp,
+                    start = startLarge,
+                    end = TITLE_END,
+                )
                 .graphicsLayer {
+                    if (twoLines) {
+                        // Scrolls away with the page, fading, while the bar's title fades in.
+                        translationY = -collapse * titleAreaPx
+                        alpha = 1f - (collapse * 1.6f).coerceAtMost(1f)
+                        return@graphicsLayer
+                    }
                     // Large position → the bar's centre, shrinking about the text's start.
                     val barCentre = (BAR_HEIGHT.toPx() - lineHeight.toPx() * scaleSmall) / 2f
-                    translationY = lerp(0f, barCentre - TITLE_TOP.toPx(), collapse)
+                    val start = titleTop.toPx() + if (barOnTop) BAR_HEIGHT.toPx() else 0f
+                    translationY = lerp(0f, barCentre - start, collapse)
                     val shift = lerp(0f, (startSmall - startLarge).toPx(), collapse)
                     translationX = if (rtl) -shift else shift
                     val scale = lerp(1f, scaleSmall, collapse)
@@ -153,7 +240,7 @@ fun LargeHeaderList(
             Text(
                 text = title,
                 style = titleStyle,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
@@ -173,14 +260,29 @@ fun LargeHeaderList(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(0, ((1f - collapse) * titleAreaPx).roundToInt()) }
+                .offset { IntOffset(0, if (barOnTop) 0 else ((1f - collapse) * titleAreaPx).roundToInt()) }
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .height(BAR_HEIGHT)
-                .padding(start = 4.dp, end = 8.dp),
+                .padding(start = 4.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navigationIcon?.invoke()
-            Spacer(Modifier.weight(1f))
+            if (twoLines) {
+                // The bar's own title, for long titles that can't morph into it.
+                Text(
+                    text = title,
+                    style = titleStyle.copy(fontSize = SMALL_TITLE_SIZE.sp, lineHeight = (SMALL_TITLE_SIZE + 6).sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = if (navigationIcon != null) 8.dp else ParloSpacing.textStart - 4.dp)
+                        .graphicsLayer { alpha = ((collapse - 0.6f) * 2.5f).coerceIn(0f, 1f) }
+                        .clearAndSetSemantics {},
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             actions()
         }
     }
@@ -188,9 +290,37 @@ fun LargeHeaderList(
 
 private val BAR_HEIGHT = 56.dp
 private val TITLE_TOP = 20.dp
+private val TITLE_TOP_UNDER_BAR = 4.dp
+
+/** Where the bar's title starts after a 48 dp back button: 4 + 48 + 8. */
+private val BAR_TITLE_START_WITH_BACK = 60.dp
+
+/** Room kept for up to three 48 dp action buttons at the bar's end. */
+private val BAR_ACTIONS_ROOM = 152.dp
+private val TITLE_START = ParloSpacing.textStart
+private val TITLE_END = ParloSpacing.textStart
 private val TITLE_BOTTOM = 4.dp
-private const val LARGE_TITLE_SIZE = 32f
 private const val SMALL_TITLE_SIZE = 20f
+
+/**
+ * The list's outline: full width, except for the top [radius] band, which is inset by [margin]
+ * with rounded corners, matching the top of a card at the list's edge.
+ */
+private class CardTopEdge(private val margin: Float, private val radius: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val path = Path().apply {
+            addRect(Rect(0f, radius, size.width, size.height))
+            addRoundRect(
+                RoundRect(
+                    Rect(margin, 0f, size.width - margin, radius * 2),
+                    topLeft = CornerRadius(radius),
+                    topRight = CornerRadius(radius),
+                ),
+            )
+        }
+        return Outline.Generic(path)
+    }
+}
 
 /** A small caption above a group of rows. */
 @Composable

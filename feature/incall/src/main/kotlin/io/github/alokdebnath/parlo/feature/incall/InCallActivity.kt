@@ -12,7 +12,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
@@ -20,7 +19,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
-import io.github.alokdebnath.parlo.core.designsystem.component.CallBackgroundBrush
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.AudioRoute
@@ -49,7 +47,11 @@ class InCallActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The call screen is always dark, so its system bars use light icons.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         answerIfAsked(intent)
 
@@ -57,22 +59,7 @@ class InCallActivity : ComponentActivity() {
             val look = produceState(appearance) {
                 settingsRepository.appearance.collect { value = it }
             }.value
-            val background = produceState(callSettings.callBackground) {
-                settingsRepository.callSettings.collect { value = it.callBackground }
-            }.value
-            val onGradient = CallBackgroundBrush.isDark(background)
-            LaunchedEffect(onGradient) {
-                if (onGradient) {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-                        navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-                    )
-                } else {
-                    enableEdgeToEdge()
-                }
-            }
-            // Text on the gradient backgrounds is always light, so they use the dark palette.
-            ParloTheme(style = look.themeStyle, darkMode = if (onGradient) DarkMode.Dark else look.darkMode) {
+            ParloTheme(style = look.themeStyle, darkMode = DarkMode.Dark) {
                 InCallScreen(onFinished = ::finishAndRemoveTask, viewModel = viewModel)
             }
         }

@@ -228,6 +228,8 @@ fun ClipPlayButton(
     pauseLabel: String,
     modifier: Modifier = Modifier,
     idleTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    /** A soft round fill behind the icon; transparent for a bare icon. */
+    container: Color = Color.Transparent,
     unavailableLabel: String = "",
     onPlay: () -> Unit = {},
 ) {
@@ -284,6 +286,7 @@ fun ClipPlayButton(
                 if (failed) stateDescription = unavailableLabel
             }
             .drawBehind {
+                if (container.alpha > 0f) drawCircle(container, radius = 17.dp.toPx())
                 if (active) {
                     val stroke = 2.dp.toPx()
                     val inset = 11.dp.toPx()

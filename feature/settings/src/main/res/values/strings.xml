@@ -13,7 +13,6 @@
     <string name="feature_settings_record_calls">Record calls</string>
     <string name="feature_settings_record_calls_summary">Record both sides of a call, without root</string>
     <string name="feature_settings_call_display">Call display while using apps</string>
-    <string name="feature_settings_call_background">Call background</string>
     <string name="feature_settings_call_alerts">Call alerts and ringtone</string>
     <string name="feature_settings_answering">Answering and ending calls</string>
     <string name="feature_settings_quick_decline">Quick decline messages</string>
@@ -47,14 +46,10 @@
     <!-- Call display -->
     <string name="feature_settings_display_full">Full screen</string>
     <string name="feature_settings_display_popup">Pop-up</string>
+    <string name="feature_settings_style_title">Call screen design</string>
+    <string name="feature_settings_style_oneui">One UI</string>
+    <string name="feature_settings_style_classic">Classic</string>
     <string name="feature_settings_display_summary">When the phone is locked, incoming calls always fill the screen.</string>
-    <string name="feature_settings_background_title">Call background</string>
-    <string name="feature_settings_background_aurora">Aurora</string>
-    <string name="feature_settings_background_plain">Plain</string>
-    <string name="feature_settings_background_dusk">Dusk</string>
-    <string name="feature_settings_background_ocean">Ocean</string>
-    <string name="feature_settings_background_forest">Forest</string>
-    <string name="feature_settings_background_ember">Ember</string>
 
     <!-- Call alerts -->
     <string name="feature_settings_ringtone">Ringtone</string>
@@ -123,5 +118,21 @@
     <plurals name="feature_settings_contact_count">
         <item quantity="one">%d contact</item>
         <item quantity="other">%d contacts</item>
+    </plurals>
+    <string name="feature_settings_value_pair">%1$s, %2$s</string>
+    <string name="feature_settings_value_on">On</string>
+    <string name="feature_settings_value_off">Off</string>
+    <string name="feature_settings_answering_volume">Volume up answers</string>
+    <string name="feature_settings_answering_auto">Answers automatically</string>
+    <string name="feature_settings_answering_proximity">Screen off near ear</string>
+    <string name="feature_settings_contacts_all">All accounts</string>
+    <string name="feature_settings_contacts_some">%1$d of %2$d accounts</string>
+    <plurals name="feature_settings_blocked_count">
+        <item quantity="one">%d number</item>
+        <item quantity="other">%d numbers</item>
+    </plurals>
+    <plurals name="feature_settings_message_count">
+        <item quantity="one">%d message</item>
+        <item quantity="other">%d messages</item>
     </plurals>
 </resources>

@@ -28,14 +28,17 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -60,6 +63,15 @@ fun <T> IllustratedChoice(
     illustration: @Composable (T) -> Unit,
 ) {
     val scrolls = options.size > 3
+    val scroll = rememberScrollState()
+    // Open with the chosen option in view, gliding to it.
+    val optionStep = with(LocalDensity.current) { (optionWidth + 8.dp).roundToPx() }
+    LaunchedEffect(scrolls) {
+        if (scrolls) {
+            val index = options.indexOf(selected).coerceAtLeast(0)
+            scroll.animateScrollTo(((index - 1) * optionStep).coerceAtLeast(0))
+        }
+    }
     Column(modifier.fillMaxWidth()) {
         if (description != null) {
             Text(
@@ -77,7 +89,7 @@ fun <T> IllustratedChoice(
             Row(
                 modifier = Modifier
                     .selectableGroup()
-                    .then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                    .then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier)
                     .padding(horizontal = 12.dp, vertical = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -154,7 +166,8 @@ private fun ChoiceOption(
             style = MaterialTheme.typography.bodyMedium,
             color = labelColor,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
         RadioButton(
             selected = selected,

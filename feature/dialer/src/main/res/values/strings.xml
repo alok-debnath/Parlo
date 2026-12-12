@@ -24,4 +24,5 @@
     <string name="feature_dialer_long_press_voicemail">Call voicemail</string>
     <string name="feature_dialer_long_press_speed_dial">Speed dial</string>
     <string name="feature_dialer_clear">Clear number</string>
+    <string name="feature_dialer_search">Search</string>
 </resources>

@@ -68,6 +68,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSummary
@@ -283,9 +284,8 @@ private fun ContactsList(
                 )
             }
         }
-        keyedItem(itemKeys, "profile-header", contentType = "header") {
-            SectionHeader(stringResource(R.string.feature_contacts_my_profile), Modifier.animateItem())
-        }
+        itemKeys += "profile-header"
+        stickySection(key = "profile-header") { stringResource(R.string.feature_contacts_my_profile) }
         keyedItem(itemKeys, "profile", contentType = "profile") {
             val profile = state.profile
             Box(Modifier.groupedItem(0, 1).animateItem()) {
@@ -321,9 +321,8 @@ private fun ContactsList(
             }
         }
         state.sections.forEach { section ->
-            keyedItem(itemKeys, letterKey(section.letter), contentType = "letter") {
-                SectionHeader(section.letter, Modifier.animateItem())
-            }
+            itemKeys += letterKey(section.letter)
+            stickySection(key = letterKey(section.letter)) { section.letter }
             section.contacts.forEachIndexed { index, contact ->
                 keyedItem(itemKeys, contact.id, contentType = "contact") {
                     Column(Modifier.groupedItem(index, section.contacts.size).animateItem()) {

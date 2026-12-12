@@ -86,8 +86,8 @@ data class ParloExtraTypography(
         TextStyle(
             fontFamily = Geist,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 34.sp,
-            lineHeight = 44.sp,
+            fontSize = 28.sp,
+            lineHeight = 36.sp,
             letterSpacing = (-0.01).em,
         ),
     /** Phone numbers and durations. */

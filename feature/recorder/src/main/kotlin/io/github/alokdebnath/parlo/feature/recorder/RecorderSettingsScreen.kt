@@ -93,6 +93,7 @@ data class RecordingSettingsUiState(
     val settings: RecordingSettings = RecordingSettings(),
     val developerOptionsOn: Boolean = false,
     val assistantEnabled: Boolean = false,
+    val assistantRingSeconds: Int = 0,
     val restore: RestoreStatus = RestoreStatus.Idle,
 )
 
@@ -127,7 +128,14 @@ class RecordingSettingsViewModel @Inject constructor(
             settings.callAssistantSettings,
             restore,
         ) { recorderState, recording, developer, assistant, restoreStatus ->
-            RecordingSettingsUiState(recorderState, recording, developer, assistant.enabled, restoreStatus)
+            RecordingSettingsUiState(
+                recorderState,
+                recording,
+                developer,
+                assistant.enabled,
+                assistant.ringSeconds,
+                restoreStatus,
+            )
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordingSettingsUiState())
 
@@ -264,16 +272,16 @@ fun RecorderSettingsScreen(
             rows = listOf {
                 ParloRow(
                     title = stringResource(R.string.feature_recorder_assistant),
-                    subtitle = stringResource(
-                        R.string.feature_recorder_assistant_row_summary,
-                        stringResource(
-                            if (state.assistantEnabled) {
-                                R.string.feature_recorder_assistant_on
-                            } else {
-                                R.string.feature_recorder_assistant_off
-                            },
-                        ),
-                    ),
+                    subtitle = stringResource(R.string.feature_recorder_assistant_row_summary),
+                    value = if (state.assistantEnabled) {
+                        pluralStringResource(
+                            R.plurals.feature_recorder_assistant_on_ring,
+                            state.assistantRingSeconds,
+                            state.assistantRingSeconds,
+                        )
+                    } else {
+                        stringResource(R.string.feature_recorder_assistant_off)
+                    },
                     onClick = onOpenCallAssistant,
                 )
             },

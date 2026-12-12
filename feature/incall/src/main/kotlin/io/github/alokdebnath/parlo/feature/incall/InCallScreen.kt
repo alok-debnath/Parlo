@@ -104,7 +104,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
-import io.github.alokdebnath.parlo.core.designsystem.component.CallBackgroundBrush
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
@@ -118,6 +117,7 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallCapability
 import io.github.alokdebnath.parlo.core.model.CallState
+import io.github.alokdebnath.parlo.core.model.CallStyle
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import kotlinx.coroutines.delay
@@ -130,32 +130,28 @@ private const val RECORDING_NOTICE_MILLIS = 4_000L
 internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    val backdrop = state.settings.callBackground
-    val onGradient = CallBackgroundBrush.isDark(backdrop)
     val baseScheme = MaterialTheme.colorScheme
-    // On a dark background, buttons are frosted white so the colours show through.
-    val scheme = if (onGradient) {
-        baseScheme.copy(
-            background = Color.Transparent,
-            surface = Color(0xFF101318),
-            // Opaque, for menus over the frosted buttons.
-            surfaceContainerHighest = Color(0xFF23272F),
-            // A dark veil under the buttons keeps their labels readable on any background.
-            surfaceContainer = Color.Black.copy(alpha = 0.28f),
-            surfaceContainerHigh = Color.White.copy(alpha = 0.16f),
-            onSurface = Color.White,
-            onSurfaceVariant = Color.White.copy(alpha = 0.8f),
-        )
-    } else {
-        baseScheme
-    }
+    // Always dark: buttons are frosted white over the Aurora background.
+    val scheme = baseScheme.copy(
+        background = Color.Transparent,
+        surface = Color(0xFF101318),
+        // Opaque, for menus over the frosted buttons.
+        surfaceContainerHighest = Color(0xFF23272F),
+        // A dark veil under the buttons keeps their labels readable.
+        surfaceContainer = Color.Black.copy(alpha = 0.28f),
+        surfaceContainerHigh = Color.White.copy(alpha = 0.16f),
+        onSurface = Color.White,
+        onSurfaceVariant = Color.White.copy(alpha = 0.8f),
+    )
     MaterialTheme(colorScheme = scheme) {
-        Surface(
-            modifier = Modifier.fillMaxSize().callBackdrop(backdrop, baseScheme.background),
-            color = Color.Transparent,
-            contentColor = scheme.onSurface,
-        ) {
-            CallContent(state, viewModel, onFinished)
+        Box(Modifier.fillMaxSize().callBackdrop()) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = Color.Transparent,
+                contentColor = scheme.onSurface,
+            ) {
+                CallContent(state, viewModel, onFinished)
+            }
         }
     }
 }
@@ -198,8 +194,14 @@ private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFini
     ) { screen ->
         when (screen) {
             is CallScreen.Assistant -> AssistantCall(screen.call, screen.assistance, state, viewModel)
-            is CallScreen.Incoming -> IncomingCall(screen.call, state, viewModel)
+
+            is CallScreen.Incoming -> when (state.settings.callStyle) {
+                CallStyle.OneUi -> IncomingCall(screen.call, state, viewModel)
+                CallStyle.Classic -> ClassicIncomingCall(screen.call, state, viewModel)
+            }
+
             is CallScreen.Active -> ActiveCall(screen.call, screen.waiting, state, viewModel)
+
             is CallScreen.Ended -> screen.call?.let { EndedCall(it, state) }
         }
     }

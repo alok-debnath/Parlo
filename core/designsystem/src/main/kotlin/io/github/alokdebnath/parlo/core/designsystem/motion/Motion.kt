@@ -30,7 +30,7 @@ object ParloMotion {
     fun <T> standard(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.85f, stiffness = 500f)
 
     /** Things that should feel alive, such as a selected tab's pill or a pressed button. */
-    fun <T> bouncy(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+    fun <T> bouncy(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow)
 
     /** Presses: firm, with almost no overshoot on release. */
     fun <T> press(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.8f, stiffness = 800f)

@@ -74,6 +74,8 @@
     <string name="feature_incall_record">Record</string>
     <string name="feature_incall_recording">Recording</string>
     <string name="feature_incall_audio">Audio</string>
+    <string name="feature_incall_details_pair">%1$s  ·  %2$s</string>
+    <string name="feature_incall_swipe_hint">Incoming call</string>
     <string name="feature_incall_more">More options</string>
     <string name="feature_incall_rec">REC</string>
     <string name="feature_incall_record_call">Record call</string>

@@ -1,8 +1,16 @@
 package io.github.alokdebnath.parlo.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -10,7 +18,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -20,6 +30,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.alokdebnath.parlo.core.designsystem.component.FloatingTabBar
 import io.github.alokdebnath.parlo.core.designsystem.component.TabItem
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsKey
 import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsScreen
 import io.github.alokdebnath.parlo.feature.contacts.ContactDuplicatesKey
@@ -45,6 +56,8 @@ import io.github.alokdebnath.parlo.feature.recents.RecentsKey
 import io.github.alokdebnath.parlo.feature.recents.RecentsScreen
 import io.github.alokdebnath.parlo.feature.recordings.RecordingsKey
 import io.github.alokdebnath.parlo.feature.recordings.RecordingsScreen
+import io.github.alokdebnath.parlo.feature.search.SearchKey
+import io.github.alokdebnath.parlo.feature.search.SearchScreen
 import io.github.alokdebnath.parlo.feature.settings.SettingsKey
 import io.github.alokdebnath.parlo.feature.settings.SettingsNavigator
 import io.github.alokdebnath.parlo.feature.settings.SettingsPage
@@ -152,8 +165,10 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                             onOpenSpeedDial = { backStack.add(SpeedDialKey) },
                             onAddContact = { number -> contactsNavigator.editContact(ContactEditKey(phone = number)) },
                             onOpenContact = contactsNavigator::openContact,
+                            onOpenSearch = { backStack.add(SearchKey) },
                         )
                     }
+                    entry<SearchKey> { SearchScreen(onBack = goBack, onOpenContact = contactsNavigator::openContact) }
                     entry<SpeedDialKey> { SpeedDialScreen(onBack = goBack) }
                     entry<RecentsKey>(metadata = ScreenTransitions.tab) {
                         RecentsScreen(
@@ -207,6 +222,28 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
             )
 
             val current = TopLevelDestination.of(backStack.lastOrNull())
+            // A soft fade behind the floating bar, so the list dissolves under it instead of
+            // running into it.
+            AnimatedVisibility(
+                visible = current != null,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(ParloMotion.standard()),
+                exit = fadeOut(ParloMotion.standard()),
+            ) {
+                val page = MaterialTheme.colorScheme.background
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(BOTTOM_FADE + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                        .background(
+                            Brush.verticalGradient(
+                                0f to page.copy(alpha = 0f),
+                                0.45f to page.copy(alpha = 0.85f),
+                                1f to page,
+                            ),
+                        ),
+                )
+            }
             if (current != null) {
                 BottomTabs(
                     current = current,
@@ -239,3 +276,5 @@ private fun NavBackStack<NavKey>.showTopLevel(key: NavKey) {
     clear()
     add(key)
 }
+
+private val BOTTOM_FADE = 112.dp

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,6 +92,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
@@ -110,6 +112,7 @@ fun DialerScreen(
     onOpenSpeedDial: () -> Unit,
     onAddContact: (String) -> Unit,
     onOpenContact: (Long) -> Unit,
+    onOpenSearch: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DialerViewModel = hiltViewModel(),
 ) {
@@ -150,7 +153,16 @@ fun DialerScreen(
         // Everything but the keys has a fixed height; the keys shrink to fit short screens.
         val keySize = ((maxHeight - FIXED_HEIGHT) / 4 - 10.dp).coerceIn(48.dp, KEY_SIZE)
         Column(Modifier.fillMaxSize().padding(bottom = TAB_BAR_ROOM)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                val haptics = rememberHaptics()
+                IconButton(
+                    onClick = {
+                        haptics.tap()
+                        onOpenSearch()
+                    },
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.feature_dialer_search))
+                }
                 KeypadMenu(
                     hasNumber = state.number.isNotEmpty(),
                     onPause = { viewModel.type(',') },

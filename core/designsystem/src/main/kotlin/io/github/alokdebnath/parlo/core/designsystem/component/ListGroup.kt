@@ -1,6 +1,12 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.InteractionSource
@@ -80,7 +86,10 @@ internal fun Modifier.pressTint(interaction: InteractionSource, enabled: Boolean
     return drawBehind { drawRect(tint) }
 }
 
-/** One row: optional leading content, a title and subtitle, and optional trailing content. */
+/**
+ * One row: optional leading content, a title, an optional subtitle and an optional current [value] in the accent
+ * colour (as One UI shows a setting's choice), and optional trailing content.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ParloRow(
@@ -93,6 +102,7 @@ fun ParloRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
     subtitleContent: (@Composable () -> Unit)? = null,
+    value: String? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptics = rememberHaptics()
@@ -118,6 +128,7 @@ fun ParloRow(
         modifier = modifier
             .fillMaxWidth()
             .then(clickable)
+            .animateContentSize(ParloMotion.standard())
             .heightIn(min = 64.dp)
             .padding(horizontal = ROW_PADDING, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -132,16 +143,33 @@ fun ParloRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            when {
-                subtitleContent != null -> subtitleContent()
-
-                subtitle != null -> Text(
-                    text = subtitle,
-                    style = rowSummaryStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (subtitleContent != null) {
+                subtitleContent()
+            } else {
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = rowSummaryStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (value != null) {
+                    AnimatedContent(
+                        targetState = value,
+                        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) },
+                        label = "row value",
+                    ) { current ->
+                        Text(
+                            text = current,
+                            style = rowSummaryStyle(),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
         trailing?.invoke(this)

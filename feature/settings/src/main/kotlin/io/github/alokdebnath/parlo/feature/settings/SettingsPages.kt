@@ -5,7 +5,6 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,8 +48,8 @@ import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
-import io.github.alokdebnath.parlo.core.model.CallBackground
 import io.github.alokdebnath.parlo.core.model.CallDisplay
+import io.github.alokdebnath.parlo.core.model.CallStyle
 import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
 import kotlinx.coroutines.launch
@@ -218,25 +217,21 @@ private fun CallDisplayPage(navigator: SettingsNavigator, viewModel: SettingsVie
             ) { option -> CallDisplayPreview(option) }
         }
         item(key = "display-gap") { Spacer(Modifier.height(16.dp)) }
-        item(key = "background") {
+        item(key = "style") {
             IllustratedChoice(
-                options = CallBackground.entries,
-                selected = state.call.callBackground,
-                onSelect = { background -> viewModel.updateCall { it.copy(callBackground = background) } },
-                label = { background -> stringResource(background.label()) },
-                description = stringResource(R.string.feature_settings_background_title),
-            ) { background -> CallBackgroundPreview(background) }
+                options = CallStyle.entries,
+                selected = state.call.callStyle,
+                onSelect = { style -> viewModel.updateCall { it.copy(callStyle = style) } },
+                label = { style -> stringResource(style.label()) },
+                description = stringResource(R.string.feature_settings_style_title),
+            ) { style -> CallStylePreview(style) }
         }
     }
 }
 
-private fun CallBackground.label() = when (this) {
-    CallBackground.Aurora -> R.string.feature_settings_background_aurora
-    CallBackground.Plain -> R.string.feature_settings_background_plain
-    CallBackground.Dusk -> R.string.feature_settings_background_dusk
-    CallBackground.Ocean -> R.string.feature_settings_background_ocean
-    CallBackground.Forest -> R.string.feature_settings_background_forest
-    CallBackground.Ember -> R.string.feature_settings_background_ember
+internal fun CallStyle.label() = when (this) {
+    CallStyle.OneUi -> R.string.feature_settings_style_oneui
+    CallStyle.Classic -> R.string.feature_settings_style_classic
 }
 
 @Composable
@@ -645,6 +640,6 @@ private fun AboutPage(navigator: SettingsNavigator) {
     }
 }
 
-private fun pick(condition: Boolean, whenTrue: Int, whenFalse: Int) = if (condition) whenTrue else whenFalse
+internal fun pick(condition: Boolean, whenTrue: Int, whenFalse: Int) = if (condition) whenTrue else whenFalse
 
 private const val SOURCE_URL = "https://github.com/alok-debnath/Parlo"

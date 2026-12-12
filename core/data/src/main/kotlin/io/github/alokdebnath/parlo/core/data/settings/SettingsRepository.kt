@@ -12,9 +12,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
-import io.github.alokdebnath.parlo.core.model.CallBackground
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallSettings
+import io.github.alokdebnath.parlo.core.model.CallStyle
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.DarkMode
@@ -221,7 +221,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             prefs[Keys.blockUnknown] = next.blockUnknown
             prefs[Keys.blockHidden] = next.blockHidden
             prefs[Keys.callDisplay] = next.callDisplay.name
-            prefs[Keys.callBackground] = next.callBackground.name
+            prefs[Keys.callStyle] = next.callStyle.name
         }
     }
 
@@ -250,8 +250,8 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             callDisplay =
                 this[Keys.callDisplay]?.let { runCatching { CallDisplay.valueOf(it) }.getOrNull() }
                     ?: defaults.callDisplay,
-            callBackground = this[Keys.callBackground]?.let { runCatching { CallBackground.valueOf(it) }.getOrNull() }
-                ?: defaults.callBackground,
+            callStyle = this[Keys.callStyle]?.let { runCatching { CallStyle.valueOf(it) }.getOrNull() }
+                ?: defaults.callStyle,
         )
     }
 
@@ -273,7 +273,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val blockUnknown = booleanPreferencesKey("block_unknown")
         val blockHidden = booleanPreferencesKey("block_hidden")
         val callDisplay = stringPreferencesKey("call_display")
-        val callBackground = stringPreferencesKey("call_background")
+        val callStyle = stringPreferencesKey("call_style")
         val themeStyle = stringPreferencesKey("theme_style")
         val darkMode = stringPreferencesKey("dark_mode")
         val sortByFamily = booleanPreferencesKey("contacts_sort_by_family")

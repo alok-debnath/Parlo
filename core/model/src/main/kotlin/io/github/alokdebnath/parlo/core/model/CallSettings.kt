@@ -18,7 +18,7 @@ data class CallSettings(
     val blockHidden: Boolean = false,
     // Call display
     val callDisplay: CallDisplay = CallDisplay.PopUp,
-    val callBackground: CallBackground = CallBackground.Aurora,
+    val callStyle: CallStyle = CallStyle.OneUi,
 ) {
     companion object {
         val DEFAULT_QUICK_DECLINE_MESSAGES = listOf(
@@ -33,5 +33,9 @@ data class CallSettings(
 /** How an incoming call shows while the phone is in use. Locked phones always show it full screen. */
 enum class CallDisplay { FullScreen, PopUp }
 
-/** What is drawn behind the call screen. */
-enum class CallBackground { Aurora, Plain, Dusk, Ocean, Forest, Ember }
+/**
+ * How the call screens are laid out. [OneUi] centres the caller and answers with two circles
+ * dragged outwards; [Classic] is the old OnePlus look: the name large on the left and a single
+ * button swiped up to answer or down to decline.
+ */
+enum class CallStyle { OneUi, Classic }

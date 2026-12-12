@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -14,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 
@@ -65,7 +69,7 @@ private val SPLIT_GAP = 12.dp
  */
 fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Composable () -> Unit>) {
     if (rows.isEmpty()) return
-    if (header != null) item(key = "$key-header") { SectionHeader(header) }
+    if (header != null) stickySection(key = "$key-header") { header }
     rows.forEachIndexed { index, row ->
         item(key = "$key-$index") {
             Column(Modifier.groupedItem(index, rows.size)) {
@@ -83,3 +87,51 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Com
 }
 
 private val CARD_GAP = 16.dp
+
+/**
+ * A section caption that pins under the bar while its rows scroll beneath it, as One UI's do.
+ * Under itself it paints the page colour into the two top corners of the card below, so a card
+ * passing under the caption stays rounded instead of being cut straight.
+ */
+fun LazyListScope.stickySection(key: Any, text: @Composable () -> String) {
+    stickyHeader(key = key, contentType = "section") {
+        // Fades in and out when a section comes or goes; its position is the pinning's business.
+        PinnedCaption(text(), Modifier.animateItem(placementSpec = null))
+    }
+}
+
+@Composable
+private fun PinnedCaption(text: String, modifier: Modifier) {
+    val page = MaterialTheme.colorScheme.background
+    SectionHeader(
+        text,
+        modifier
+            .fillMaxWidth()
+            .background(page)
+            .drawWithCache {
+                val margin = CARD_MARGIN.toPx()
+                val radius = CARD_RADIUS.toPx()
+                val top = size.height
+                // Page-coloured fillets just below the caption, over the card's top corners.
+                val fillets = Path().apply {
+                    moveTo(margin, top)
+                    lineTo(margin + radius, top)
+                    arcTo(Rect(margin, top, margin + radius * 2, top + radius * 2), 270f, -90f, false)
+                    close()
+                    moveTo(size.width - margin, top)
+                    lineTo(size.width - margin - radius, top)
+                    arcTo(
+                        Rect(size.width - margin - radius * 2, top, size.width - margin, top + radius * 2),
+                        270f,
+                        90f,
+                        false,
+                    )
+                    close()
+                }
+                onDrawWithContent {
+                    drawContent()
+                    drawPath(fillets, page)
+                }
+            },
+    )
+}

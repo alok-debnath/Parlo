@@ -52,5 +52,6 @@ include(":feature:recordings")
 include(":feature:settings")
 include(":feature:incall")
 include(":feature:recorder")
+include(":feature:search")
 
 include(":recorder:daemon")

@@ -65,7 +65,11 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
             val pillOffset by animateDpAsState(tabWidth * selected, ParloMotion.bouncy(), label = "pill")
             Box(
                 Modifier
-                    .offset { IntOffset(pillOffset.roundToPx(), 0) }
+                    .offset {
+                        // Springy, but never past the bar's ends, where it would be cut off.
+                        val max = (maxWidth - tabWidth).roundToPx()
+                        IntOffset(pillOffset.roundToPx().coerceIn(0, max), 0)
+                    }
                     .width(tabWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(26.dp))

@@ -68,8 +68,8 @@ import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
-import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
@@ -236,9 +236,7 @@ private fun RecentsList(
             }
         }
         if (state.unmatchedVoiceMessages.isNotEmpty()) {
-            item(key = "vm-header", contentType = "day") {
-                SectionHeader(stringResource(R.string.feature_recents_voice_messages))
-            }
+            stickySection(key = "vm-header") { stringResource(R.string.feature_recents_voice_messages) }
             state.unmatchedVoiceMessages.forEachIndexed { index, message ->
                 item(key = "vm-${message.id}", contentType = "voice-message") {
                     VoiceMessageRow(
@@ -265,9 +263,7 @@ private fun RecentsList(
             }
         }
         state.sections.forEach { section ->
-            item(key = "day-${section.day}", contentType = "day") {
-                SectionHeader(dayLabel(section.day))
-            }
+            stickySection(key = "day-${section.day}") { dayLabel(section.day) }
             // The expanded call lifts out of its day's card into a card of its own, as on One UI.
             val open = if (state.selecting) -1 else section.groups.indexOfFirst { it.key == state.expandedKey }
             val last = section.groups.size - 1

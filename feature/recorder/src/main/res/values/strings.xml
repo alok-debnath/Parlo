@@ -33,9 +33,12 @@
     <string name="feature_recorder_add">Add</string>
     <string name="feature_recorder_phone_number">Phone number</string>
     <string name="feature_recorder_assistant">Call assistant</string>
-    <string name="feature_recorder_assistant_on">On</string>
     <string name="feature_recorder_assistant_off">Off</string>
-    <string name="feature_recorder_assistant_row_summary">Answers calls you miss and takes a message · %1$s</string>
+    <string name="feature_recorder_assistant_row_summary">Answers calls you miss and takes a message</string>
+    <plurals name="feature_recorder_assistant_on_ring">
+        <item quantity="one">On, after %1$d second</item>
+        <item quantity="other">On, after %1$d seconds</item>
+    </plurals>
     <string name="feature_recorder_assistant_enable">Answer unanswered calls</string>
     <string name="feature_recorder_assistant_enable_summary">When a call rings out, Parlo picks up, plays a greeting and records the caller\'s message.</string>
     <string name="feature_recorder_assistant_ring">Ring for</string>

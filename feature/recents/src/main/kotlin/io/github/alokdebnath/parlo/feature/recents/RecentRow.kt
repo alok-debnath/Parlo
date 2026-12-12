@@ -12,12 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
@@ -229,7 +229,7 @@ internal fun RecentRow(
                 exit = shrinkVertically(ParloMotion.standard()) + fadeOut(),
             ) {
                 Column(
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     voiceMessages.forEach { message ->
@@ -289,7 +289,7 @@ private fun ExpandedHeader(call: CallLogEntry, title: String, name: String?, rec
         modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 20.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
@@ -305,45 +305,56 @@ private fun ExpandedHeader(call: CallLogEntry, title: String, name: String?, rec
             if (!numberLine.isNullOrEmpty()) {
                 Text(
                     numberLine,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(call.type.icon, contentDescription = null, tint = typeColor, modifier = Modifier.size(16.dp))
                 val kind = call.type.callKind()
                 Text(
                     if (call.durationSeconds > 0) "$kind, ${formatDuration(call.durationSeconds)}" else kind,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
                     color = typeColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).padding(start = 6.dp),
+                    modifier = Modifier.padding(start = 6.dp),
                 )
-                // The call's recording as one small icon at the end of the line: tap to play.
-                recordings.forEach { recording ->
-                    key(recording.id) {
-                        ClipPlayButton(
-                            location = recording.location,
-                            durationMillis = recording.duration.inWholeMilliseconds,
-                            idleIcon = Icons.Filled.Mic,
-                            playLabel = stringResource(R.string.feature_recents_play_recording),
-                            pauseLabel = stringResource(R.string.feature_recents_pause_recording),
-                            unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
-                            modifier = Modifier.padding(start = 2.dp),
-                        )
-                    }
-                }
             }
             Text(
                 timeOfDay(call.dateMillis),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Avatar(name = name ?: call.cachedName, photoUri = call.cachedPhotoUri, size = 60.dp)
+        // The picture, and under it the call's recordings as small round play buttons.
+        Column(horizontalAlignment = Alignment.End) {
+            Avatar(name = name ?: call.cachedName, photoUri = call.cachedPhotoUri, size = 60.dp)
+            if (recordings.isNotEmpty()) {
+                // Two per line at most, so several recordings wrap instead of crowding the name.
+                FlowRow(Modifier.padding(top = 10.dp).widthIn(max = 96.dp), maxItemsInEachRow = 2) {
+                    recordings.forEach { recording ->
+                        key(recording.id) {
+                            ClipPlayButton(
+                                location = recording.location,
+                                durationMillis = recording.duration.inWholeMilliseconds,
+                                idleIcon = Icons.Filled.Mic,
+                                playLabel = stringResource(R.string.feature_recents_play_recording),
+                                pauseLabel = stringResource(R.string.feature_recents_pause_recording),
+                                unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
+                                idleTint = MaterialTheme.colorScheme.onSurface,
+                                container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

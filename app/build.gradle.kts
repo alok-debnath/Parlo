@@ -61,6 +61,7 @@ dependencies {
     implementation(projects.feature.dialer)
     implementation(projects.feature.recents)
     implementation(projects.feature.contacts)
+    implementation(projects.feature.search)
     implementation(projects.feature.recordings)
     implementation(projects.feature.settings)
     implementation(projects.feature.incall)
