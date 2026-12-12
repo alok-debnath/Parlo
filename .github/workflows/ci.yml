@@ -30,13 +30,24 @@ jobs:
         run: ./gradlew testDebugUnitTest
 
       - name: Lint
-        run: ./gradlew :app:lintDebug
+        run: ./gradlew :app:lintFullDebug :app:lintPlayDebug
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+      # Both builds: full (GitHub, F-Droid) and play (Google Play, without the call recorder).
+      # The release builds run R8, which catches missing keep rules.
+      - name: Build
+        run: ./gradlew :app:assembleFullDebug :app:assembleFullRelease :app:assemblePlayRelease
+
+      # The play build must not contain the recorder's code.
+      - name: Check the play build has no recorder
+        run: |
+          apk=$(ls app/build/outputs/apk/play/release/*.apk | head -1)
+          if unzip -p "$apk" 'classes*.dex' | grep -a -q -E 'parlo/core/adb|parlo/recorder/daemon|parlo/core/recorder/'; then
+            echo "The play build contains recorder code" >&2
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
-          name: parlo-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: parlo-full-debug-apk
+          path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error

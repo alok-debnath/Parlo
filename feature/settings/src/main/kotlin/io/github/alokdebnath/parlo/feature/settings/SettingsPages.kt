@@ -64,7 +64,6 @@ fun SettingsPageScreen(
 ) {
     when (page) {
         SettingsPage.BlockNumbers -> BlockNumbersPage(navigator, viewModel)
-        SettingsPage.Recording -> RecordingSettingsPage(navigator)
         SettingsPage.CallDisplay -> CallDisplayPage(navigator, viewModel)
         SettingsPage.CallAlerts -> CallAlertsPage(navigator, viewModel)
         SettingsPage.Answering -> AnsweringPage(navigator, viewModel)

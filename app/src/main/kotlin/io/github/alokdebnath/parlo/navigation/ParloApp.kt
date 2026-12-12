@@ -57,6 +57,8 @@ import io.github.alokdebnath.parlo.feature.settings.SettingsPage
 import io.github.alokdebnath.parlo.feature.settings.SettingsPageKey
 import io.github.alokdebnath.parlo.feature.settings.SettingsPageScreen
 import io.github.alokdebnath.parlo.feature.settings.SettingsScreen
+import io.github.alokdebnath.parlo.flavor.FlavorFeatures
+import io.github.alokdebnath.parlo.flavor.FlavorFeatures.flavorEntries
 
 /** Where an intent asked the app to open. */
 sealed interface StartDestination {
@@ -92,8 +94,11 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                 backStack.add(SettingsPageKey(page))
             }
 
-            // Recording setup arrives with the recorder; until then this opens the Recordings tab.
-            override fun openRecording() = backStack.showTopLevel(RecordingsKey)
+            override val recordingAvailable = FlavorFeatures.RECORDING
+
+            override fun openRecordingSettings() {
+                FlavorFeatures.recorderSettingsKey?.let(backStack::add)
+            }
 
             override fun back() = goBack()
         }
@@ -189,6 +194,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                     entry<RecordingsKey> { RecordingsScreen() }
                     entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }
                     entry<SettingsPageKey> { key -> SettingsPageScreen(page = key.page, navigator = settingsNavigator) }
+                    flavorEntries(onBack = goBack, onOpenRecordings = { backStack.showTopLevel(RecordingsKey) })
                 },
             )
 

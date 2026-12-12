@@ -9,21 +9,28 @@ Parlo is a GPL-3.0 Android phone app: dialer, contacts and two-way call recordin
 ## Commands
 
 ```bash
-./gradlew :app:assembleDebug     # build
-./gradlew :app:installDebug      # install on a connected phone
+./gradlew :app:assembleFullDebug # build (full flavor; :app:assemblePlayDebug for Play)
+./gradlew :app:installFullDebug  # install on a connected phone
 ./gradlew :app:runDebug -t       # install, open, and repeat after every saved change
 ./gradlew testDebugUnitTest      # unit tests
-./gradlew :app:lintDebug         # Android Lint (errors fail the build)
+./gradlew :app:lintFullDebug     # Android Lint (errors fail the build)
 ./gradlew spotlessApply          # format; CI runs spotlessCheck
 ```
 
 Before calling work done, run the same checks CI runs:
 
 ```bash
-./gradlew spotlessCheck testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+./gradlew spotlessCheck testDebugUnitTest :app:lintFullDebug :app:lintPlayDebug :app:assembleFullRelease :app:assemblePlayRelease
 ```
 
 The release build runs R8, so it catches missing keep rules that the debug build does not.
+
+## Build flavors
+
+- `full` (default; GitHub releases and F-Droid) has everything. `play` (Google Play) has no call recorder.
+- The recorder pairs with wireless debugging and runs code as the shell user, which Play's policies don't allow. So `core:adb`, `core:recorder`, `recorder:daemon` and `feature:recorder` are `fullImplementation` dependencies of `app` only.
+- Everything else reaches recording through `core:recording`'s `CallRecording` interface. `full` binds `core:recorder`'s `CallRecorder`; `play` binds `NoCallRecording` in `app/src/play`. Flavor-specific navigation lives in `app/src/<flavor>/.../flavor/FlavorFeatures.kt`.
+- Never make a shared module depend on a full-only module. CI fails if the play APK contains recorder classes.
 
 ## Module rules
 
@@ -72,7 +79,7 @@ The release build runs R8, so it catches missing keep rules that the debug build
 - Git hooks live in `.githooks/`. Any app build runs `:installGitHooks`, which points `core.hooksPath` there.
   - `pre-commit`: `spotlessCheck`, when a file Spotless formats is staged.
   - `commit-msg`: rejects messages that mention AI tools or agents, including co-author lines for them.
-  - `pre-push`: `testDebugUnitTest` and `:app:lintDebug`.
+  - `pre-push`: `testDebugUnitTest` and `:app:lintFullDebug`.
 - Don't bypass hooks with `--no-verify`. Fix the cause instead.
 - Commit as `Alok Debnath <alokdebnath.in@gmail.com>`.
 - Never mention AI tools or agents in commit messages, pull requests or code comments, and never add a `Co-Authored-By` line for one. Co-author lines for people are fine.

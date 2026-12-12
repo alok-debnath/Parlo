@@ -1,4 +1,4 @@
-package io.github.alokdebnath.parlo.feature.settings
+package io.github.alokdebnath.parlo.feature.recorder
 
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -7,10 +7,13 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -37,9 +40,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.ListGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
@@ -59,6 +65,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 
 data class RecordingSettingsUiState(
     val recorder: RecorderState = RecorderState(),
@@ -106,9 +113,14 @@ class RecordingSettingsViewModel @Inject constructor(
         Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
 }
 
+@Serializable
+data object RecorderSettingsKey : NavKey
+
+/** Settings → Record calls. */
 @Composable
-internal fun RecordingSettingsPage(
-    navigator: SettingsNavigator,
+fun RecorderSettingsScreen(
+    onBack: () -> Unit,
+    onOpenRecordings: () -> Unit,
     viewModel: RecordingSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -118,11 +130,21 @@ internal fun RecordingSettingsPage(
         viewModel.refresh()
         onPauseOrDispose {}
     }
-    Page(R.string.feature_settings_record_calls, navigator) {
+    LargeHeaderList(
+        title = stringResource(R.string.feature_recorder_record_calls),
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.feature_recorder_back),
+                )
+            }
+        },
+    ) {
         item(key = "status") { RecorderStatusCard(state, viewModel, context) }
         cardGroup(
             "auto",
-            header = resources.getString(R.string.feature_settings_record_auto),
+            header = resources.getString(R.string.feature_recorder_record_auto),
             rows = AutoRecord.entries.map { rule ->
                 {
                     RadioRow(
@@ -138,7 +160,7 @@ internal fun RecordingSettingsPage(
         }
         cardGroup(
             "mode",
-            header = resources.getString(R.string.feature_settings_record_mode),
+            header = resources.getString(R.string.feature_recorder_record_mode),
             rows = RecorderMode.entries.map { mode ->
                 {
                     RadioRow(
@@ -153,10 +175,10 @@ internal fun RecordingSettingsPage(
         cardGroup(
             "library",
             rows = listOf(
-                { Link(R.string.feature_settings_recordings, onClick = navigator::openRecording) },
+                { ParloRow(title = stringResource(R.string.feature_recorder_recordings), onClick = onOpenRecordings) },
                 {
                     ParloRow(
-                        title = stringResource(R.string.feature_settings_record_developer_options),
+                        title = stringResource(R.string.feature_recorder_record_developer_options),
                         onClick = { context.openDeveloperOptions() },
                     )
                 },
@@ -164,12 +186,13 @@ internal fun RecordingSettingsPage(
         )
         item(key = "consent") {
             Text(
-                text = stringResource(R.string.feature_settings_record_consent),
+                text = stringResource(R.string.feature_recorder_record_consent),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
             )
         }
+        item(key = "bottom") { Spacer(Modifier.height(32.dp)) }
     }
 }
 
@@ -180,7 +203,7 @@ private fun RecorderStatusCard(
     context: Context,
 ) {
     val recorder = state.recorder
-    io.github.alokdebnath.parlo.core.designsystem.component.ListGroup(Modifier.padding(bottom = 12.dp)) {
+    ListGroup(Modifier.padding(bottom = 12.dp)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(recorder.availability.title()), style = MaterialTheme.typography.titleLarge)
             val explanation = recorder.problem?.let { stringResource(it.message()) }
@@ -195,27 +218,27 @@ private fun RecorderStatusCard(
                     RecorderAvailability.NotPaired -> Button(onClick = {
                         PairingService.start(context)
                         context.openDeveloperOptions()
-                    }) { Text(stringResource(R.string.feature_settings_record_set_up)) }
+                    }) { Text(stringResource(R.string.feature_recorder_record_set_up)) }
 
                     RecorderAvailability.Stopped -> {
                         Button(onClick = viewModel::startRecorder) {
-                            Text(stringResource(R.string.feature_settings_record_start))
+                            Text(stringResource(R.string.feature_recorder_record_start))
                         }
                         TextButton(onClick = {
                             PairingService.start(context)
                             context.openDeveloperOptions()
-                        }) { Text(stringResource(R.string.feature_settings_record_pair_again)) }
+                        }) { Text(stringResource(R.string.feature_recorder_record_pair_again)) }
                     }
 
                     RecorderAvailability.Starting -> Unit
 
                     RecorderAvailability.Running -> OutlinedButton(onClick = viewModel::stopRecorder) {
-                        Text(stringResource(R.string.feature_settings_record_stop))
+                        Text(stringResource(R.string.feature_recorder_record_stop))
                     }
                 }
                 if (recorder.availability != RecorderAvailability.NotPaired) {
                     TextButton(onClick = viewModel::unpair) {
-                        Text(stringResource(R.string.feature_settings_record_unpair))
+                        Text(stringResource(R.string.feature_recorder_record_unpair))
                     }
                 }
             }
@@ -226,7 +249,7 @@ private fun RecorderStatusCard(
 @Composable
 private fun SelectedNumbers(numbers: Set<String>, viewModel: RecordingSettingsViewModel) {
     var input by rememberSaveable { mutableStateOf("") }
-    io.github.alokdebnath.parlo.core.designsystem.component.ListGroup(Modifier.padding(bottom = 12.dp)) {
+    ListGroup(Modifier.padding(bottom = 12.dp)) {
         numbers.sorted().forEach { number ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -234,7 +257,7 @@ private fun SelectedNumbers(numbers: Set<String>, viewModel: RecordingSettingsVi
             ) {
                 Text(number, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 IconButton(onClick = { viewModel.update { it.copy(selectedNumbers = it.selectedNumbers - number) } }) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.feature_settings_remove))
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.feature_recorder_remove))
                 }
             }
         }
@@ -242,7 +265,7 @@ private fun SelectedNumbers(numbers: Set<String>, viewModel: RecordingSettingsVi
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                label = { Text(stringResource(R.string.feature_settings_phone_number)) },
+                label = { Text(stringResource(R.string.feature_recorder_phone_number)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.weight(1f),
@@ -254,7 +277,7 @@ private fun SelectedNumbers(numbers: Set<String>, viewModel: RecordingSettingsVi
                     viewModel.update { it.copy(selectedNumbers = it.selectedNumbers + number) }
                     input = ""
                 },
-            ) { Text(stringResource(R.string.feature_settings_add)) }
+            ) { Text(stringResource(R.string.feature_recorder_add)) }
         }
     }
 }
@@ -269,39 +292,39 @@ private fun Context.openDeveloperOptions() {
 }
 
 private fun RecorderAvailability.title() = when (this) {
-    RecorderAvailability.NotPaired -> R.string.feature_settings_record_state_not_set_up
-    RecorderAvailability.Stopped -> R.string.feature_settings_record_state_stopped
-    RecorderAvailability.Starting -> R.string.feature_settings_record_state_starting
-    RecorderAvailability.Running -> R.string.feature_settings_record_state_running
+    RecorderAvailability.NotPaired -> R.string.feature_recorder_record_state_not_set_up
+    RecorderAvailability.Stopped -> R.string.feature_recorder_record_state_stopped
+    RecorderAvailability.Starting -> R.string.feature_recorder_record_state_starting
+    RecorderAvailability.Running -> R.string.feature_recorder_record_state_running
 }
 
 private fun RecorderAvailability.summary(developerOptionsOn: Boolean) = when (this) {
     RecorderAvailability.NotPaired -> if (developerOptionsOn) {
-        R.string.feature_settings_record_setup_steps
+        R.string.feature_recorder_record_setup_steps
     } else {
-        R.string.feature_settings_record_setup_developer
+        R.string.feature_recorder_record_setup_developer
     }
 
-    RecorderAvailability.Stopped -> R.string.feature_settings_record_stopped_summary
+    RecorderAvailability.Stopped -> R.string.feature_recorder_record_stopped_summary
 
-    RecorderAvailability.Starting -> R.string.feature_settings_record_starting_summary
+    RecorderAvailability.Starting -> R.string.feature_recorder_record_starting_summary
 
-    RecorderAvailability.Running -> R.string.feature_settings_record_running_summary
+    RecorderAvailability.Running -> R.string.feature_recorder_record_running_summary
 }
 
 private fun AutoRecord.label() = when (this) {
-    AutoRecord.Off -> R.string.feature_settings_record_auto_off
-    AutoRecord.AllCalls -> R.string.feature_settings_record_auto_all
-    AutoRecord.UnsavedNumbers -> R.string.feature_settings_record_auto_unsaved
-    AutoRecord.SelectedNumbers -> R.string.feature_settings_record_auto_selected
+    AutoRecord.Off -> R.string.feature_recorder_record_auto_off
+    AutoRecord.AllCalls -> R.string.feature_recorder_record_auto_all
+    AutoRecord.UnsavedNumbers -> R.string.feature_recorder_record_auto_unsaved
+    AutoRecord.SelectedNumbers -> R.string.feature_recorder_record_auto_selected
 }
 
 private fun RecorderMode.label() = when (this) {
-    RecorderMode.KeepRunning -> R.string.feature_settings_record_mode_keep
-    RecorderMode.PerCall -> R.string.feature_settings_record_mode_per_call
+    RecorderMode.KeepRunning -> R.string.feature_recorder_record_mode_keep
+    RecorderMode.PerCall -> R.string.feature_recorder_record_mode_per_call
 }
 
 private fun RecorderMode.summary() = when (this) {
-    RecorderMode.KeepRunning -> R.string.feature_settings_record_mode_keep_summary
-    RecorderMode.PerCall -> R.string.feature_settings_record_mode_per_call_summary
+    RecorderMode.KeepRunning -> R.string.feature_recorder_record_mode_keep_summary
+    RecorderMode.PerCall -> R.string.feature_recorder_record_mode_per_call_summary
 }

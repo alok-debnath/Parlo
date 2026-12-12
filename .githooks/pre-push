@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs unit tests and Android Lint before pushing, so CI doesn't fail on them.
 
-if ! ./gradlew --quiet testDebugUnitTest :app:lintDebug; then
+if ! ./gradlew --quiet testDebugUnitTest :app:lintFullDebug; then
     echo >&2
     echo >&2 "pre-push: unit tests or lint failed. Fix them before pushing."
     exit 1

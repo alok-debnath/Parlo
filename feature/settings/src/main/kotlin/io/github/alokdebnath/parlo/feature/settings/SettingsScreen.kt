@@ -61,13 +61,18 @@ fun SettingsScreen(navigator: SettingsNavigator, viewModel: SettingsViewModel = 
         }
         cardGroup(
             "calls",
-            rows = listOf(
+            rows = listOfNotNull<@Composable () -> Unit>(
                 { Link(R.string.feature_settings_block_numbers) { navigator.open(SettingsPage.BlockNumbers) } },
-                {
-                    Link(
-                        R.string.feature_settings_record_calls,
-                        R.string.feature_settings_record_calls_summary,
-                    ) { navigator.open(SettingsPage.Recording) }
+                if (navigator.recordingAvailable) {
+                    {
+                        Link(
+                            R.string.feature_settings_record_calls,
+                            R.string.feature_settings_record_calls_summary,
+                            navigator::openRecordingSettings,
+                        )
+                    }
+                } else {
+                    null
                 },
             ),
         )

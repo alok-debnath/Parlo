@@ -11,7 +11,7 @@ import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
-import io.github.alokdebnath.parlo.core.recorder.CallRecorder
+import io.github.alokdebnath.parlo.core.recording.CallRecording
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.core.telecom.PhoneAccounts
@@ -33,6 +33,8 @@ data class InCallUiState(
     val lastCall: OngoingCall? = null,
     /** The call being recorded, if any. */
     val recordingCallId: String? = null,
+    /** False in builds without the recorder. */
+    val canRecord: Boolean = false,
 ) {
     fun caller(call: OngoingCall): CallerInfo = callers[call.number] ?: CallerInfo.unknown(call.number)
 }
@@ -43,7 +45,7 @@ class InCallViewModel @Inject constructor(
     private val callerInfo: CallerInfoRepository,
     settings: SettingsRepository,
     private val phoneAccounts: PhoneAccounts,
-    private val callRecorder: CallRecorder,
+    private val callRecorder: CallRecording,
 ) : ViewModel() {
     private val callers = MutableStateFlow<Map<String, CallerInfo>>(emptyMap())
     private val lastCall = MutableStateFlow<OngoingCall?>(null)
@@ -56,7 +58,7 @@ class InCallViewModel @Inject constructor(
         combine(accounts, callRecorder.active, ::Pair),
         lastCall,
     ) { calls, callers, settings, (accounts, recording), last ->
-        InCallUiState(calls, callers, settings, accounts, last, recording?.callId)
+        InCallUiState(calls, callers, settings, accounts, last, recording?.callId, callRecorder.isSupported)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InCallUiState())
 
     init {

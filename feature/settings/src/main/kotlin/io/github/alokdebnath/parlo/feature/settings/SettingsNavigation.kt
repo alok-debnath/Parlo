@@ -10,7 +10,6 @@ data object SettingsKey : NavKey
 @Serializable
 enum class SettingsPage : NavKey {
     BlockNumbers,
-    Recording,
     CallDisplay,
     CallAlerts,
     Answering,
@@ -25,7 +24,10 @@ enum class SettingsPage : NavKey {
 data class SettingsPageKey(val page: SettingsPage) : NavKey
 
 interface SettingsNavigator {
+    /** False in builds without call recording; Settings then leaves "Record calls" out. */
+    val recordingAvailable: Boolean
+
     fun open(page: SettingsPage)
-    fun openRecording()
+    fun openRecordingSettings()
     fun back()
 }

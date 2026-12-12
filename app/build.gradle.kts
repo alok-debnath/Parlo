@@ -14,6 +14,21 @@ android {
         versionName = "0.1.0"
     }
 
+    // Where the build goes. "full" (GitHub releases, F-Droid) has everything; "play" (Google Play)
+    // leaves out the call recorder, whose wireless-debugging pairing and shell-user daemon Play's
+    // policies don't allow. The recorder's modules are full-only dependencies, so none of that code
+    // is in the play build.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("full") {
+            dimension = "distribution"
+            isDefault = true
+        }
+        create("play") {
+            dimension = "distribution"
+        }
+    }
+
     buildTypes {
         debug {
             // Lets a debug build sit next to a release build on the same phone.
@@ -42,14 +57,17 @@ dependencies {
     implementation(projects.core.data)
     implementation(projects.core.designsystem)
     implementation(projects.core.telecom)
-    implementation(projects.core.recorder)
+    implementation(projects.core.recording)
     implementation(projects.feature.dialer)
     implementation(projects.feature.recents)
     implementation(projects.feature.contacts)
     implementation(projects.feature.recordings)
     implementation(projects.feature.settings)
     implementation(projects.feature.incall)
-    implementation(projects.recorder.daemon)
+
+    "fullImplementation"(projects.core.recorder)
+    "fullImplementation"(projects.feature.recorder)
+    "fullImplementation"(projects.recorder.daemon)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
@@ -67,15 +85,15 @@ tasks.named("preBuild") {
     dependsOn(":installGitHooks")
 }
 
-// ./gradlew :app:runDebug               install the debug build and open it
+// ./gradlew :app:runDebug               install the full debug build and open it
 // ./gradlew :app:runDebug --continuous  do that again after every saved change
 // With several devices connected, pick one with ANDROID_SERIAL=<serial>.
 val adbExecutable = androidComponents.sdkComponents.adb
 val debugComponent = "io.github.alokdebnath.parlo.debug/io.github.alokdebnath.parlo.MainActivity"
 tasks.register<Exec>("runDebug") {
-    description = "Installs the debug build and opens it."
+    description = "Installs the full debug build and opens it."
     group = "install"
-    dependsOn("installDebug")
+    dependsOn("installFullDebug")
     val adb = adbExecutable
     val component = debugComponent
     doFirst { executable = adb.get().asFile.absolutePath }

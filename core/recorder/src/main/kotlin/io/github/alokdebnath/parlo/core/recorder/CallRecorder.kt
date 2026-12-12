@@ -14,6 +14,8 @@ import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.Recording
 import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.model.isLive
+import io.github.alokdebnath.parlo.core.recording.ActiveRecording
+import io.github.alokdebnath.parlo.core.recording.CallRecording
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import java.io.File
@@ -33,9 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** The call being recorded right now. */
-data class ActiveRecording(val callId: String, val startedAtMillis: Long)
-
 /**
  * Records calls: starts the daemon recording when a call connects and the user's rules (or the
  * Record button) say so, stops when that call ends, then collects the file into app storage and
@@ -51,14 +50,16 @@ class CallRecorder @Inject constructor(
     private val settings: SettingsRepository,
     private val callerInfo: CallerInfoRepository,
     private val recordings: RecordingsRepository,
-) {
+) : CallRecording {
+    override val isSupported = true
+
     private val _active = MutableStateFlow<ActiveRecording?>(null)
-    val active: StateFlow<ActiveRecording?> = _active.asStateFlow()
+    override val active: StateFlow<ActiveRecording?> = _active.asStateFlow()
 
     private val _lastError = MutableStateFlow<String?>(null)
 
     /** Why the last recording could not start or be saved; null once one succeeds. */
-    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+    override val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     private val lock = Mutex()
     private var recordedCall: OngoingCall? = null
@@ -70,14 +71,14 @@ class CallRecorder @Inject constructor(
     private val directory get() = File(context.filesDir, "recordings").apply { mkdirs() }
 
     /** Starts following calls in [scope]; call from the InCallService. */
-    fun attach(scope: CoroutineScope) {
+    override fun attach(scope: CoroutineScope) {
         this.scope = scope
         scope.launch { collectLeftovers() }
         scope.launch { calls.state.collect(::onCallsChanged) }
     }
 
     /** The Record button: starts or stops recording [callId]. */
-    fun toggle(callId: String) {
+    override fun toggle(callId: String) {
         scope.launch {
             if (_active.value?.callId == callId) {
                 stop()

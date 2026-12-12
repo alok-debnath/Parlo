@@ -354,16 +354,18 @@ private fun ControlsPanel(
         ) {
             ControlRow {
                 val recording = state.recordingCallId == call.id
-                RoundAction(
-                    icon = Icons.Filled.FiberManualRecord,
-                    label = stringResource(
-                        if (recording) R.string.feature_incall_recording else R.string.feature_incall_record,
-                    ),
-                    onClick = { viewModel.toggleRecording(call) },
-                    checked = recording,
-                    contentColor = if (recording) ParloRed else null,
-                    stateDescription = if (recording) on else off,
-                )
+                if (state.canRecord) {
+                    RoundAction(
+                        icon = Icons.Filled.FiberManualRecord,
+                        label = stringResource(
+                            if (recording) R.string.feature_incall_recording else R.string.feature_incall_record,
+                        ),
+                        onClick = { viewModel.toggleRecording(call) },
+                        checked = recording,
+                        contentColor = if (recording) ParloRed else null,
+                        stateDescription = if (recording) on else off,
+                    )
+                }
                 when {
                     canMerge -> RoundAction(
                         Icons.AutoMirrored.Filled.CallMerge,

@@ -122,34 +122,4 @@
         <item quantity="one">%d contact</item>
         <item quantity="other">%d contacts</item>
     </plurals>
-    <string name="feature_settings_record_auto">Record automatically</string>
-    <string name="feature_settings_record_auto_off">Off</string>
-    <string name="feature_settings_record_auto_all">All calls</string>
-    <string name="feature_settings_record_auto_unsaved">Calls with unsaved numbers</string>
-    <string name="feature_settings_record_auto_selected">Calls with selected numbers</string>
-    <string name="feature_settings_record_mode">Keep the recorder ready</string>
-    <string name="feature_settings_record_mode_keep">Keep running</string>
-    <string name="feature_settings_record_mode_keep_summary">Started once, then works on every call until the phone restarts. Needs USB debugging left on; some banking apps refuse to open while it is.</string>
-    <string name="feature_settings_record_mode_per_call">Start for each call</string>
-    <string name="feature_settings_record_mode_per_call_summary">Started at the beginning of each call. Needs wireless debugging left on, so it only works on Wi-Fi.</string>
-    <string name="feature_settings_recordings">Recordings</string>
-    <string name="feature_settings_record_developer_options">Open Developer options</string>
-    <string name="feature_settings_record_consent">Recording a call without telling the other person is illegal in some places. Check the law where you and they are.</string>
-    <string name="feature_settings_record_set_up">Set up</string>
-    <string name="feature_settings_record_start">Start</string>
-    <string name="feature_settings_record_stop">Stop recorder</string>
-    <string name="feature_settings_record_pair_again">Pair again</string>
-    <string name="feature_settings_record_unpair">Forget pairing</string>
-    <string name="feature_settings_record_state_not_set_up">Not set up</string>
-    <string name="feature_settings_record_state_stopped">Recorder stopped</string>
-    <string name="feature_settings_record_state_starting">Starting…</string>
-    <string name="feature_settings_record_state_running">Ready to record</string>
-    <string name="feature_settings_record_setup_developer">Parlo records calls without root through the phone\'s wireless debugging. First turn on Developer options: in Settings → About phone, tap Build number 7 times. Then come back and tap Set up.</string>
-    <string name="feature_settings_record_setup_steps">Tap Set up. In Developer options, turn on Wireless debugging, then tap Pair device with pairing code. Pull down the notification shade and type the code into Parlo\'s notification.</string>
-    <string name="feature_settings_record_stopped_summary">The recorder stops when the phone restarts. Turn on Wireless debugging, then tap Start.</string>
-    <string name="feature_settings_record_starting_summary">Connecting to wireless debugging.</string>
-    <string name="feature_settings_record_running_summary">Calls are recorded by the rules below, or with the Record button during a call.</string>
-    <string name="feature_settings_remove">Remove</string>
-    <string name="feature_settings_add">Add</string>
-    <string name="feature_settings_phone_number">Phone number</string>
 </resources>

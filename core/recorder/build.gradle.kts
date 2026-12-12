@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     api(projects.core.model)
+    api(projects.core.recording)
     implementation(projects.core.adb)
     implementation(projects.core.data)
     implementation(projects.core.telecom)

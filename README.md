@@ -46,12 +46,12 @@ What to expect:
 You need JDK 17 and the Android SDK with platform 37.2.
 
 ```bash
-./gradlew :app:assembleDebug     # build a debug APK
-./gradlew :app:installDebug      # install it on a connected phone
+./gradlew :app:assembleFullDebug # build a debug APK
+./gradlew :app:installFullDebug  # install it on a connected phone
 ./gradlew :app:runDebug          # install it and open it
 ./gradlew :app:runDebug -t       # same, again after every saved change
 ./gradlew testDebugUnitTest      # unit tests
-./gradlew :app:lintDebug         # Android Lint
+./gradlew :app:lintFullDebug     # Android Lint
 ./gradlew spotlessApply          # format the code
 ```
 
@@ -85,7 +85,7 @@ Issues and pull requests are welcome. Your first build turns on the project's gi
 Before you open a pull request, run:
 
 ```bash
-./gradlew spotlessApply testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew spotlessApply testDebugUnitTest :app:lintFullDebug :app:assembleFullDebug
 ```
 
 ## Thanks
