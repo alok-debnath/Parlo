@@ -1,0 +1,78 @@
+# AGENTS.md
+
+Instructions for coding agents working on Parlo. Read [README.md](README.md) first for what the app is.
+
+## Project
+
+Parlo is a GPL-3.0 Android phone app: dialer, contacts and two-way call recording without root. It becomes the default phone app (dialer role) and handles calls through an `InCallService`. Recording will run in a separate process as the shell user (UID 2000), started over the phone's own wireless debugging, because only the shell user holds `CAPTURE_AUDIO_OUTPUT` for `AudioSource.VOICE_CALL`.
+
+## Commands
+
+```bash
+./gradlew :app:assembleDebug     # build
+./gradlew :app:installDebug      # install on a connected phone
+./gradlew testDebugUnitTest      # unit tests
+./gradlew :app:lintDebug         # Android Lint (errors fail the build)
+./gradlew spotlessApply          # format; CI runs spotlessCheck
+```
+
+Before calling work done, run the same checks CI runs:
+
+```bash
+./gradlew spotlessCheck testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+```
+
+The release build runs R8, so it catches missing keep rules that the debug build does not.
+
+## Module rules
+
+- `app` wires everything together. It is the only module that depends on feature modules.
+- `feature:*` modules never depend on each other. Each exposes a `@Serializable` `NavKey` and a screen composable; `app/navigation/ParloApp.kt` registers them.
+- `core:*` modules never depend on `feature:*` or `app`.
+- `recorder:daemon` runs outside the app process, as the shell user. Keep it free of Hilt, Compose and app classes. Its entry point is kept by `recorder/daemon/consumer-rules.pro`.
+- A new module gets a convention plugin from `build-logic` (`parlo.android.library`, `parlo.android.feature`, `parlo.hilt`, `parlo.room`) instead of repeating Android config. Namespaces come from the module path.
+- Add every dependency to `gradle/libs.versions.toml` first, then refer to it as `libs.…`.
+
+## Code conventions
+
+- Kotlin only. UI in Jetpack Compose with Material 3; no XML layouts.
+- State flows one way: a `@HiltViewModel` exposes `StateFlow` UI state, and screens collect it with `collectAsStateWithLifecycle()`.
+- All user-facing text goes in `res/values/strings.xml` of the module that shows it, prefixed with the module name (`feature_dialer_…`).
+- Check `Build.VERSION.SDK_INT` before any API above `minSdk` 29. Lint fails the build on `NewApi`.
+- Room schemas are exported to `core/database/schemas/`. Bump the database version and add a migration for every schema change, and commit the new schema file.
+- No Google Play Services, Firebase, analytics or ads. F-Droid must be able to build Parlo.
+
+## Pinned versions: don't "fix" these
+
+- **Kotlin stays on 2.4.x** until Hilt reads Kotlin 2.5 metadata. Hilt 2.61 fails with "Provided Metadata instance has version 2.5.0".
+- **`ksp.incremental=false`** in `gradle.properties`. KSP 2.3.15's incremental snapshots fail with "Number of loaded files in snapshots differs" after an upstream module changes.
+- **compileSdk is 37.2** (`compileSdk { version = release(37) { minorApiLevel = 2 } }`), because the current Compose libraries require it.
+
+## Calls and ringing
+
+- Telecom plays the ringtone and vibration. The manifest deliberately omits `android.telecom.IN_CALL_SERVICE_RINGING`. Don't add it back until Parlo has its own ringer that also handles silent mode, vibrate mode and Do Not Disturb, or incoming calls will ring silently.
+- Incoming calls show through `app/telecom/CallNotifier.kt` (a CallStyle notification with a full-screen intent), not by starting an activity from the service.
+- Notification actions must not start activities from a `BroadcastReceiver` (Android blocks notification trampolines). Answer opens `InCallActivity` directly; Decline and Hang up go to `CallActionReceiver`.
+
+## Testing on a phone
+
+- Call features need a real phone with a SIM. The emulator has no real telephony or microphone.
+- Setting Parlo as the default phone app on someone's everyday phone can make them miss calls. Switch the default back after testing.
+- Call recording tests record real people. Call a number that is automated, or someone who has agreed to it.
+
+## Reusing other projects' code
+
+- `kitsumed/ShizuCallRecorder` is GPL-3.0, so its code may be copied into Parlo.
+- `jemcik/JemRec`, `MuntashirAkon/libadb-android` (Apache-2.0 option) and `Genymobile/scrcpy` are Apache-2.0. Their code may be copied too, but keep their copyright notices and list them in a NOTICE file.
+- Never copy code from closed-source apps.
+
+## Git
+
+- Git hooks live in `.githooks/`. Any app build runs `:installGitHooks`, which points `core.hooksPath` there.
+  - `pre-commit`: `spotlessCheck`, when a file Spotless formats is staged.
+  - `commit-msg`: rejects messages that mention AI tools or agents, including co-author lines for them.
+  - `pre-push`: `testDebugUnitTest` and `:app:lintDebug`.
+- Don't bypass hooks with `--no-verify`. Fix the cause instead.
+- Commit as `Alok Debnath <alokdebnath.in@gmail.com>`.
+- Never mention AI tools or agents in commit messages, pull requests or code comments, and never add a `Co-Authored-By` line for one. Co-author lines for people are fine.
+- Commit or push only when asked.

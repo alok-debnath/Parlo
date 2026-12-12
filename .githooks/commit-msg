@@ -1,0 +1,13 @@
+#!/bin/sh
+# Rejects commit messages that mention AI tools or agents, including co-author lines for them.
+# Co-author lines for people are fine. The file names AGENTS.md and CLAUDE.md are allowed.
+
+message=$(grep -v '^#' "$1" | sed -E 's/(AGENTS|CLAUDE)\.md//g')
+
+pattern='claude|anthropic|openai|chatgpt|codex|copilot|gemini|generated (by|with)'
+
+if printf '%s\n' "$message" | grep -qiE "$pattern" || printf '%s\n' "$message" | grep -qE '\b(AI|LLM)\b'; then
+    echo >&2 "commit-msg: remove mentions of AI tools or agents from the commit message:"
+    printf '%s\n' "$message" | grep -nE "$(printf '%s' "$pattern")|\b(AI|LLM)\b" -i | sed 's/^/  /' >&2
+    exit 1
+fi

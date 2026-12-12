@@ -27,3 +27,13 @@ spotless {
         endWithNewline()
     }
 }
+
+// Points git at the tracked hooks in .githooks. Runs with every app build, so a fresh clone
+// gets the hooks on its first build.
+tasks.register<Exec>("installGitHooks") {
+    description = "Uses the git hooks in .githooks for this clone."
+    group = "git hooks"
+    val gitDir = layout.projectDirectory.dir(".git").asFile
+    onlyIf { gitDir.exists() }
+    commandLine("git", "config", "core.hooksPath", ".githooks")
+}

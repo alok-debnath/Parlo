@@ -60,3 +60,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
 }
+
+tasks.named("preBuild") {
+    dependsOn(":installGitHooks")
+}

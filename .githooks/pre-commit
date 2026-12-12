@@ -1,0 +1,13 @@
+#!/bin/sh
+# Checks formatting before each commit. Fix failures with: ./gradlew spotlessApply
+
+# Nothing Spotless formats is staged: skip the Gradle run.
+git diff --cached --name-only --diff-filter=ACMR |
+    grep -qE '\.(kt|kts|md|xml|toml)$|(^|/)\.(gitignore|editorconfig)$' || exit 0
+
+if ! ./gradlew --quiet spotlessCheck; then
+    echo >&2
+    echo >&2 "pre-commit: formatting check failed."
+    echo >&2 "Run ./gradlew spotlessApply, stage the changes, and commit again."
+    exit 1
+fi
