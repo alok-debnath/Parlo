@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,9 +76,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -323,8 +327,29 @@ private fun NumberDisplay(number: String, name: String?, onName: () -> Unit, onA
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        // A new digit rises and fades in where it lands, instead of just appearing.
+        // Decided while composing, so the new digit's very first frame is already hidden.
+        val lastLength = remember { intArrayOf(formatted.length) }
+        val grew = formatted.length > lastLength[0]
+        lastLength[0] = formatted.length
+        val appear = remember(formatted) { Animatable(if (grew) 0f else 1f) }
+        LaunchedEffect(appear) { appear.animateTo(1f, ParloMotion.standard()) }
+        val ink = LocalContentColor.current
+        val shown = if (formatted.isEmpty() || appear.value >= 1f) {
+            AnnotatedString(formatted)
+        } else {
+            buildAnnotatedString {
+                append(formatted.dropLast(1))
+                withStyle(
+                    SpanStyle(
+                        color = ink.copy(alpha = ink.alpha * appear.value),
+                        baselineShift = BaselineShift(-DIGIT_RISE * (1f - appear.value)),
+                    ),
+                ) { append(formatted.last()) }
+            }
+        }
         Text(
-            text = formatted,
+            text = shown,
             // Numbers read left to right in every language.
             style = ParloThemeExtras.typography.numberLarge.copy(
                 fontSize = fontSize.sp,
@@ -758,3 +783,6 @@ private suspend fun readNumber(context: Context, uri: Uri): String? = withContex
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
     }.getOrNull()
 }
+
+/** How far below the line a new digit starts, as a fraction of the text size. */
+private const val DIGIT_RISE = 0.25f
