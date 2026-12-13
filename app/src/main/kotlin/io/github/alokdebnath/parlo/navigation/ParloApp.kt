@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -238,7 +240,11 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
     // (onBackground) instead of defaulting to black.
     val tabBar = remember { TabBarState() }
     val gestureScope = rememberCoroutineScope()
-    val back = remember(gestureScope) { CrossActivityBack(gestureScope) }
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val back = remember(gestureScope, view, density) {
+        CrossActivityBack(gestureScope, cornerRadius = { view.windowCornerRadius(density) })
+    }
     val messages = remember { MessageHostState() }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalTabBarState provides tabBar, LocalMessenger provides messages) {
@@ -347,6 +353,8 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                         val sceneStrategies = remember(back) { listOf(ScreenStackSceneStrategy<NavKey>(back)) }
                         val sceneState = rememberSceneState(entries, sceneStrategies, onBack = goBack)
                         val scene by rememberUpdatedState(sceneState.currentScene)
+                        // A gesture lets go if the screen it is moving is replaced under it.
+                        LaunchedEffect(sceneState.currentScene.key) { back.onTopChanged(sceneState.currentScene.key) }
                         PredictiveBackHandler(
                             enabled = sceneState.currentScene.previousEntries.isNotEmpty(),
                         ) { events ->

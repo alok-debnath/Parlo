@@ -19,6 +19,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 
 /** Finds the contact behind a phone number: name, photo and the number's label. */
@@ -27,6 +31,12 @@ interface CallerInfoRepository {
 
     /** Forgets cached results, after contacts change. */
     fun invalidate()
+
+    /**
+     * Emits whenever contacts change (a rename, a new photo, a new number), once a lookup has
+     * started watching them: answers given before may be out of date.
+     */
+    val changes: Flow<Unit>
 }
 
 @Singleton
@@ -67,9 +77,14 @@ internal class ContactsCallerInfoRepository @Inject constructor(@ApplicationCont
         }
     }
 
+    private val changed =
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val changes: Flow<Unit> = changed.asSharedFlow()
+
     override fun invalidate() {
         generation.incrementAndGet()
         if (cache.size() > 0) cache.evictAll()
+        changed.tryEmit(Unit)
     }
 
     private fun canReadContacts() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==

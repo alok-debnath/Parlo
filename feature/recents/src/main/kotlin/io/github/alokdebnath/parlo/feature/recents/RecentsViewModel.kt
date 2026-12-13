@@ -151,8 +151,16 @@ class RecentsViewModel @Inject constructor(
     private val searching = MutableStateFlow(false)
     private val expanded = MutableStateFlow<Long?>(null)
     private val selected = MutableStateFlow<Set<Long>>(emptySet())
-    private val names = MutableStateFlow<Map<String, String?>>(emptyMap())
-    private val photos = MutableStateFlow<Map<String, String?>>(emptyMap())
+
+    /**
+     * The current contact behind each number, fresher than the call log's cached name and photo.
+     * Names and photos are kept together, so a change to either reaches the list in one update.
+     */
+    private val callers = MutableStateFlow<Map<String, Caller>>(emptyMap())
+
+    /** The calls last listed, so their callers can be looked up again when contacts change. */
+    @Volatile private var latestCalls: List<CallLogEntry> = emptyList()
+    private var refresh: Job? = null
 
     /**
      * Calls hidden from the list because they were deleted: the undoable batch and any batch
@@ -166,7 +174,10 @@ class RecentsViewModel @Inject constructor(
 
     private val calls = permission.flatMapLatest { granted ->
         if (granted) callLog.observeCalls() else flowOf(emptyList())
-    }.onEach(::resolveNames)
+    }.onEach { calls ->
+        latestCalls = calls
+        lookUpCallers(calls)
+    }
 
     private val resuming = MutableStateFlow(false)
     private val _needsUser = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -234,7 +245,14 @@ class RecentsViewModel @Inject constructor(
         if (hidden.isEmpty()) calls else calls.filterNot { it.id in hidden }
     }
 
-    private val list = combine(shownCalls, filter, query, names, attachments) { calls, filter, query, names, attached ->
+    private val list = combine(shownCalls, filter, query, callers, attachments) {
+            calls,
+            filter,
+            query,
+            callers,
+            attached,
+        ->
+        val names = callers.mapValues { (_, caller) -> caller.name }
         val groups = groupCalls(calls.filter { it.matches(filter, attached.voiceMessages) })
         val parsed = SearchQuery.parse(query)
         val sections: List<RecentSection>
@@ -247,7 +265,15 @@ class RecentsViewModel @Inject constructor(
             sections = emptyList()
             results = matchGroups(groups, names, parsed).map { (group, match) -> group.toItem(names, attached, match) }
         }
-        Listed(calls, sections, results, attached, newMissed = calls.count { it.isNew && it.type == CallType.Missed })
+        Listed(
+            calls,
+            sections,
+            results,
+            attached,
+            newMissed = calls.count { it.isNew && it.type == CallType.Missed },
+            names = names,
+            photos = callers.mapValues { (_, caller) -> caller.photoUri },
+        )
     }.flowOn(Dispatchers.Default)
 
     private data class Listed(
@@ -256,7 +282,13 @@ class RecentsViewModel @Inject constructor(
         val results: List<RecentItem>,
         val attached: Attachments,
         val newMissed: Int,
+        /** From the same lookups as the rows' names, so names and photos always agree. */
+        val names: Map<String, String?>,
+        val photos: Map<String, String?>,
     )
+
+    /** A number's current contact name and photo. */
+    private data class Caller(val name: String?, val photoUri: String?)
 
     private fun CallLogGroup.toItem(names: Map<String, String?>, attached: Attachments, match: CallMatch? = null) =
         RecentItem(
@@ -283,10 +315,8 @@ class RecentsViewModel @Inject constructor(
     val uiState: StateFlow<RecentsUiState> = combine(
         list,
         view,
-        names,
         permission,
-        photos,
-    ) { listed, options, names, granted, photos ->
+    ) { listed, options, granted ->
         val attached = listed.attached
         RecentsUiState(
             loading = false,
@@ -305,8 +335,8 @@ class RecentsViewModel @Inject constructor(
             searching = options.searching,
             expandedKey = options.expanded,
             selected = options.selected,
-            names = names,
-            photos = photos,
+            names = listed.names,
+            photos = listed.photos,
             recordings = attached.recordings,
             voiceMessages = attached.voiceMessages,
             unmatchedVoiceMessages = if (options.query.isBlank() &&
@@ -359,6 +389,8 @@ class RecentsViewModel @Inject constructor(
     private var resumedThisPause = false
 
     init {
+        // A photo or name changed in Contacts reaches the list without leaving it.
+        viewModelScope.launch { callerInfo.changes.collect { lookUpAgain() } }
         // Root (and Shizuku while it runs) bring the recorder back with no tap: the card only shows
         // it starting, and offers the tap if that fails.
         viewModelScope.launch {
@@ -513,23 +545,46 @@ class RecentsViewModel @Inject constructor(
         if (number.isNotEmpty()) callPlacer.placeCall(number)
     }
 
-    private fun resolveNames(calls: List<CallLogEntry>) {
-        val missing = calls.asSequence().map {
-            it.number
-        }.filter { it.isNotEmpty() && it !in names.value }.distinct().take(MAX_LOOKUPS)
-            .toList()
+    /** Looks up the callers of [calls] not looked up yet. */
+    private fun lookUpCallers(calls: List<CallLogEntry>) {
+        val known = callers.value
+        val missing = numbersOf(calls).filter { it !in known }
         if (missing.isEmpty()) return
         // One lookup pass and a few batched updates, so a long call log rebuilds the list a
         // handful of times instead of once per number.
         viewModelScope.launch(Dispatchers.IO) {
             missing.chunked(LOOKUP_BATCH).forEach { batch ->
-                val found = coroutineScope {
-                    batch.map { number -> async { number to callerInfo.lookup(number) } }.awaitAll()
-                }
-                names.update { it + found.map { (number, info) -> number to info.name } }
-                photos.update { it + found.map { (number, info) -> number to info.photoUri } }
+                val found = lookUp(batch)
+                callers.update { it + found }
             }
         }
+    }
+
+    /**
+     * Contacts changed: looks every listed caller up again (a new photo, a rename, a number now
+     * saved), once the changes settle, and updates them all at once.
+     */
+    private fun lookUpAgain() {
+        refresh?.cancel()
+        refresh = viewModelScope.launch(Dispatchers.IO) {
+            delay(CONTACTS_SETTLE_MILLIS)
+            val numbers = numbersOf(latestCalls)
+            if (numbers.isEmpty()) return@launch
+            val found = numbers.chunked(LOOKUP_BATCH).flatMap { lookUp(it) }
+            callers.update { it + found }
+        }
+    }
+
+    private fun numbersOf(calls: List<CallLogEntry>): List<String> =
+        calls.asSequence().map { it.number }.filter { it.isNotEmpty() }.distinct().take(MAX_LOOKUPS).toList()
+
+    private suspend fun lookUp(numbers: List<String>): List<Pair<String, Caller>> = coroutineScope {
+        numbers.map { number ->
+            async {
+                val info = callerInfo.lookup(number)
+                number to Caller(info.name, info.photoUri)
+            }
+        }.awaitAll()
     }
 
     private fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) ==
@@ -546,6 +601,9 @@ class RecentsViewModel @Inject constructor(
 
         const val MAX_LOOKUPS = 300
         const val LOOKUP_BATCH = 50
+
+        /** Contacts often change in bursts (a sync, a merge): one look-up after they settle. */
+        const val CONTACTS_SETTLE_MILLIS = 500L
     }
 }
 

@@ -28,7 +28,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntryDecorator
@@ -82,8 +84,9 @@ private const val DURATION = 400
 
 /**
  * How long the screen a gesture leaves stays drawn after the pop: past the point where the
- * gesture has faded it out (about 135 of its 450 ms, see CrossActivityBackMotion), with a few
- * frames to spare.
+ * gesture has faded it out, with a few frames to spare. It fades as the release's fraction goes
+ * from 0 to 0.2, and the release is paced by an accelerate-decelerate curve
+ * (CrossActivityBackMotion.postCommitEasing), so that is 0.295 of its 450 ms: about 133 ms.
  */
 private const val GESTURE_EXIT_DELAY = 200
 
@@ -106,7 +109,9 @@ internal fun <T : Any> rememberScreenCardDecorator(back: CrossActivityBack): Nav
             val background = MaterialTheme.colorScheme.background
             // The system dims the screen returned to more in the dark, where a light dim wouldn't show.
             val scrim = if (background.luminance() < 0.5f) DARK_SCRIM else LIGHT_SCRIM
-            val view = LocalView.current
+            // The screen beneath shows through while a gesture moves it, but isn't there yet: no
+            // touches reach it, and TalkBack doesn't read it.
+            val onlyShown = back.shows(key)
             Box(
                 Modifier
                     .fillMaxSize()
@@ -140,14 +145,15 @@ internal fun <T : Any> rememberScreenCardDecorator(back: CrossActivityBack): Nav
                                 translationY = rect.top
                                 alpha = if (closing) frame.closingAlpha else 1f
                                 clip = true
-                                shape = RoundedCornerShape(view.windowCornerRadius(this))
+                                shape = back.cornerShape
                             } else {
                                 val radius = corner.value
                                 clip = radius > 0.dp
                                 shape = if (radius > 0.dp) RoundedCornerShape(radius) else RectangleShape
                             }
                         }
-                        .background(background),
+                        .background(background)
+                        .then(if (onlyShown) Modifier.clearAndSetSemantics {} else Modifier),
                 ) {
                     // Shared elements stay put while a gesture moves the screens: Android's own back
                     // gesture slides whole screens, and a piece flying between them would leave
@@ -156,9 +162,17 @@ internal fun <T : Any> rememberScreenCardDecorator(back: CrossActivityBack): Nav
                         LocalScreenVisibility provides screenScope.takeUnless { back.moves(key) },
                     ) { entry.Content() }
                 }
+                if (onlyShown) Box(Modifier.matchParentSize().pointerInput(Unit) { swallowTouches() })
             }
         },
     )
+}
+
+/** Takes every touch, so none reaches what lies under it. */
+private suspend fun PointerInputScope.swallowTouches() {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+    }
 }
 
 private const val LIGHT_SCRIM = 0.2f

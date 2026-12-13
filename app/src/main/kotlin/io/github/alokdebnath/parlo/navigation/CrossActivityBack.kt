@@ -9,6 +9,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -16,6 +17,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.util.VelocityTracker1D
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -42,7 +45,11 @@ import kotlinx.coroutines.launch
  * no motion of its own.
  */
 @Stable
-internal class CrossActivityBack(private val scope: CoroutineScope) {
+internal class CrossActivityBack(
+    private val scope: CoroutineScope,
+    /** The radius, in pixels, the moving screens' corners take; read once per gesture. */
+    private val cornerRadius: () -> Float,
+) {
     private var phase by mutableStateOf(Phase.Idle)
 
     /** The screen being left, while a gesture runs or settles. */
@@ -53,15 +60,40 @@ internal class CrossActivityBack(private val scope: CoroutineScope) {
     var enteringKey: Any? by mutableStateOf(null)
         private set
 
+    /** The outline of the moving screens: the display's own rounded corners. */
+    var cornerShape: Shape = RectangleShape
+        private set
+
     private var swipeEdge = BackEventCompat.EDGE_LEFT
     private val fromRightEdge get() = swipeEdge == BackEventCompat.EDGE_RIGHT
     private var touchStartY = 0f
-    private var progress by mutableFloatStateOf(0f)
+
+    // The eased progress the finger gives, plus what is left of the difference to where the screens
+    // were when a gesture picks up one that was still springing back.
+    private var gestureProgress by mutableFloatStateOf(0f)
+    private var carry by mutableFloatStateOf(0f)
+    private val progress get() = (gestureProgress + carry).coerceIn(0f, 1f)
     private var dragY by mutableFloatStateOf(0f)
     private var time by mutableFloatStateOf(0f)
     private var flingScale by mutableFloatStateOf(1f)
     private val velocity = VelocityTracker1D(isDataDifferential = false)
     private var animation: Job? = null
+
+    /** Set while the current gesture is not followed: it began while a release was still playing, or the screens changed under it. */
+    private var ignoring = false
+
+    /** A back that arrived while a release was still playing, carried out once it ends. */
+    private var queuedPop: (() -> Unit)? = null
+
+    // The last frame worked out, reused by everything that draws it in the same frame.
+    private var cached: BackFrame? = null
+    private var cachedPhase = Phase.Idle
+    private var cachedBounds = Size.Zero
+    private var cachedDensity = 0f
+    private var cachedProgress = 0f
+    private var cachedDragY = 0f
+    private var cachedTime = 0f
+    private var cachedFling = 0f
 
     /** Whether the screen with [key] is being swiped away, so the one beneath it must be drawn. */
     fun reveals(key: Any): Boolean = phase != Phase.Idle && key == closingKey
@@ -69,20 +101,35 @@ internal class CrossActivityBack(private val scope: CoroutineScope) {
     /** Whether the screen with [key] is one of the two a gesture is moving. */
     fun moves(key: Any): Boolean = phase != Phase.Idle && (key == closingKey || key == enteringKey)
 
+    /**
+     * Whether the screen with [key] is only being shown under a gesture, not yet returned to, so it
+     * must take no touches and stay hidden from TalkBack.
+     */
+    fun shows(key: Any): Boolean = (phase == Phase.Gesture || phase == Phase.Settling) && key == enteringKey
+
     /** Whether the screen with [key] was just let go of, and is being popped by the gesture. */
     fun isLeaving(key: Any): Boolean = phase == Phase.Leaving && key == closingKey
 
     /** Where the screens are this frame, or null when no gesture is running. */
     fun frame(bounds: Size, density: Density): BackFrame? {
+        val phase = phase
+        // Every input is read on each call, so whoever draws with it redraws when one changes.
+        val progress = progress
+        val dragY = dragY
+        val time = time
+        val flingScale = flingScale
+        if (phase == Phase.Idle) return null
+        val cachedFrame = cached
+        if (cachedFrame != null && phase == cachedPhase && bounds == cachedBounds &&
+            density.density == cachedDensity && progress == cachedProgress && dragY == cachedDragY &&
+            time == cachedTime && flingScale == cachedFling
+        ) {
+            return cachedFrame
+        }
         val margin = with(density) { EDGE_MARGIN.toPx() }
         val enteringOffset = with(density) { ENTERING_OFFSET.toPx() }
-        return when (phase) {
-            Phase.Idle -> null
-
-            Phase.Gesture, Phase.Settling ->
-                CrossActivityBackMotion.gesture(bounds, fromRightEdge, progress, dragY, margin, enteringOffset)
-
-            Phase.Leaving -> CrossActivityBackMotion.committed(
+        val frame = if (phase == Phase.Leaving) {
+            CrossActivityBackMotion.committed(
                 bounds,
                 fromRightEdge,
                 progress,
@@ -92,12 +139,26 @@ internal class CrossActivityBack(private val scope: CoroutineScope) {
                 time,
                 flingScale,
             )
+        } else {
+            CrossActivityBackMotion.gesture(bounds, fromRightEdge, progress, dragY, margin, enteringOffset)
         }
+        cached = frame
+        cachedPhase = phase
+        cachedBounds = bounds
+        cachedDensity = density.density
+        cachedProgress = progress
+        cachedDragY = dragY
+        cachedTime = time
+        cachedFling = flingScale
+        return frame
     }
 
-    /** A back gesture or press is starting: whatever the last gesture was still doing ends. */
+    /**
+     * A back gesture or press is starting. One that starts while the last release is still playing
+     * is not followed (its back is carried out once the release ends), so the screens never jump.
+     */
     fun prepare() {
-        finish()
+        ignoring = phase == Phase.Leaving
     }
 
     /**
@@ -105,9 +166,9 @@ internal class CrossActivityBack(private val scope: CoroutineScope) {
      * there is none, when the gesture only plays the plain pop).
      */
     fun move(event: BackEventCompat, closing: Any, entering: Any?) {
-        if (entering == null) return
+        if (ignoring || entering == null) return
         if (phase != Phase.Gesture) start(event, closing, entering)
-        progress = CrossActivityBackMotion.gestureEasing.transform(event.progress.coerceIn(0f, 1f))
+        gestureProgress = eased(event)
         dragY = event.touchY - touchStartY
         val at = event.frameTimeMillis.takeIf { it > 0L } ?: SystemClock.uptimeMillis()
         velocity.addDataPoint(at, progress)
@@ -115,46 +176,87 @@ internal class CrossActivityBack(private val scope: CoroutineScope) {
 
     /** The gesture was cancelled: the screens spring back into place. */
     fun cancel() {
-        if (phase != Phase.Gesture) return
+        if (ignoring || phase != Phase.Gesture) return
+        settleFromHere()
         phase = Phase.Settling
         animation = scope.launch {
-            animate(progress, 0f, animationSpec = settleSpring) { value, _ -> progress = value }
+            animate(gestureProgress, 0f, animationSpec = settleSpring) { value, _ -> gestureProgress = value }
             finish()
         }
     }
 
     /**
      * The back gesture completed, or a back press (with no gesture) happened: [pop] now, and play
-     * the rest of a gesture's motion over the pop.
+     * the rest of a gesture's motion over the pop. A back that arrives while a release is still
+     * playing waits for it.
      */
     fun complete(pop: () -> Unit) {
-        if (phase != Phase.Gesture) {
-            pop()
-            return
+        when {
+            ignoring && phase == Phase.Leaving -> queuedPop = pop
+
+            // A press while the screens spring back sends them on from where they are.
+            !ignoring && (phase == Phase.Gesture || phase == Phase.Settling) -> leave(pop)
+
+            else -> pop()
         }
-        leave(pop)
+    }
+
+    /**
+     * The screen on top is now [key]: if the back stack changed under a gesture (a screen closed
+     * itself, say), the gesture lets go of the screens at once and isn't followed any further.
+     */
+    fun onTopChanged(key: Any) {
+        if ((phase == Phase.Gesture || phase == Phase.Settling) && key != closingKey) {
+            ignoring = phase == Phase.Gesture
+            finish()
+        }
     }
 
     private fun start(event: BackEventCompat, closing: Any, entering: Any) {
-        swipeEdge = event.swipeEdge
-        touchStartY = event.touchY
+        val resuming = phase == Phase.Settling && closing == closingKey && entering == enteringKey
+        animation?.cancel()
+        animation = null
         velocity.resetTracking()
-        progress = 0f
-        dragY = 0f
+        if (resuming) {
+            // Picks up the screens where the spring back has got to, rather than snapping them to
+            // where the new gesture's own progress would put them, and eases into it.
+            carry = progress - eased(event)
+            touchStartY = event.touchY - dragY
+            animation = scope.launch {
+                animate(carry, 0f, animationSpec = settleSpring) { value, _ -> carry = value }
+            }
+        } else {
+            swipeEdge = event.swipeEdge
+            touchStartY = event.touchY
+            gestureProgress = 0f
+            carry = 0f
+            dragY = 0f
+            cornerShape = RoundedCornerShape(cornerRadius())
+            closingKey = closing
+            enteringKey = entering
+        }
         time = 0f
         flingScale = 1f
-        closingKey = closing
-        enteringKey = entering
         phase = Phase.Gesture
+    }
+
+    /** Folds what is left of a carried difference into the progress, and stops easing it out. */
+    private fun settleFromHere() {
+        animation?.cancel()
+        animation = null
+        gestureProgress = progress
+        carry = 0f
     }
 
     /** The finger let go to go back: pop now, and play the rest of the motion over the pop. */
     private fun leave(pop: () -> Unit) {
+        settleFromHere()
         // A quick flick shrinks both screens a little further, and they bounce back as they settle.
         val edgeSwipe = swipeEdge == BackEventCompat.EDGE_LEFT || swipeEdge == BackEventCompat.EDGE_RIGHT
         var flingVelocity = runCatching { velocity.calculateVelocity() }.getOrDefault(0f) *
             SPRING_SCALE * (1f - CrossActivityBackMotion.MAX_SCALE) * if (edgeSwipe) EDGE_FLING_FACTOR else 1f
-        if (progress < LOW_PROGRESS) flingVelocity = max(flingVelocity, DEFAULT_FLING_VELOCITY)
+        if (phase == Phase.Settling) flingVelocity = 0f
+        if (gestureProgress < LOW_PROGRESS) flingVelocity = max(flingVelocity, DEFAULT_FLING_VELOCITY)
         flingVelocity = flingVelocity.coerceIn(0f, MAX_FLING_VELOCITY)
         phase = Phase.Leaving
         pop()
@@ -169,6 +271,10 @@ internal class CrossActivityBack(private val scope: CoroutineScope) {
             }
             animate(0f, 1f, animationSpec = postCommit) { value, _ -> time = value }
             finish()
+            queuedPop?.let { queued ->
+                queuedPop = null
+                queued()
+            }
         }
     }
 
@@ -179,7 +285,11 @@ internal class CrossActivityBack(private val scope: CoroutineScope) {
         phase = Phase.Idle
         closingKey = null
         enteringKey = null
+        cached = null
     }
+
+    private fun eased(event: BackEventCompat): Float =
+        CrossActivityBackMotion.gestureEasing.transform(event.progress.coerceIn(0f, 1f))
 
     private enum class Phase { Idle, Gesture, Settling, Leaving }
 }
