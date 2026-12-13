@@ -8,8 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +37,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.SliderRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
+import io.github.alokdebnath.parlo.core.designsystem.component.cardItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
@@ -52,7 +51,7 @@ import io.github.alokdebnath.parlo.core.model.CallStyle
 internal fun CallDisplayPage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     Page(R.string.feature_settings_call_display, navigator, loaded = state.loaded) {
-        item(key = "display") {
+        cardItem("display") {
             IllustratedChoice(
                 options = CallDisplay.entries,
                 selected = state.call.callDisplay,
@@ -63,8 +62,7 @@ internal fun CallDisplayPage(navigator: SettingsNavigator, viewModel: SettingsVi
                 description = stringResource(R.string.feature_settings_display_summary),
             ) { option -> CallDisplayPreview(option) }
         }
-        item(key = "display-gap") { Spacer(Modifier.height(16.dp)) }
-        item(key = "style") {
+        cardItem("style") {
             IllustratedChoice(
                 options = CallStyle.entries,
                 selected = state.call.callStyle,

@@ -35,6 +35,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
+import io.github.alokdebnath.parlo.core.designsystem.component.cardItem
 import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -63,13 +64,12 @@ internal fun LazyListScope.greetingSection(
     actions: GreetingActions,
 ) {
     val greeting = state.settings.greeting(slot)
-    item(key = "$slot-kind") {
+    cardItem("$slot-kind") {
         IllustratedChoice(
             options = GreetingChoice.entries,
             selected = greeting.kind,
             onSelect = { kind -> actions.viewModel.update { it.withGreeting(slot) { g -> g.copy(kind = kind) } } },
             label = { stringResource(it.label()) },
-            modifier = Modifier.animateItem(),
             description = title,
         ) { kind -> GreetingPreview(kind) }
     }

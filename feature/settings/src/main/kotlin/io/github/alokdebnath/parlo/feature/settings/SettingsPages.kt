@@ -19,6 +19,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.BottomActionBar
 import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
+import io.github.alokdebnath.parlo.core.designsystem.component.cardItem
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.DarkMode
@@ -70,25 +71,22 @@ internal fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsVie
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     Page(R.string.feature_settings_appearance, navigator, loaded = state.loaded) {
-        item(key = "theme") {
+        cardItem("theme") {
             IllustratedChoice(
                 options = ThemeStyle.entries,
                 selected = state.appearance.themeStyle,
                 onSelect = { style -> viewModel.updateAppearance { it.copy(themeStyle = style) } },
                 label = { style -> stringResource(style.label()) },
                 description = resources.getString(R.string.feature_settings_theme),
-                modifier = Modifier.animateItem(),
             ) { style -> ThemeStylePreview(style) }
         }
-        item(key = "theme-gap") { Spacer(Modifier.height(16.dp)) }
-        item(key = "dark") {
+        cardItem("dark") {
             IllustratedChoice(
                 options = DarkMode.entries,
                 selected = state.appearance.darkMode,
                 onSelect = { mode -> viewModel.updateAppearance { it.copy(darkMode = mode) } },
                 label = { mode -> stringResource(mode.label()) },
                 description = resources.getString(R.string.feature_settings_dark_mode),
-                modifier = Modifier.animateItem(),
             ) { mode -> DarkModePreview(mode) }
         }
     }

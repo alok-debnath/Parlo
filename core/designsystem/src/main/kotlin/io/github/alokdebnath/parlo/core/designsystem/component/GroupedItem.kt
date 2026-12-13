@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -221,7 +222,8 @@ fun LazyListScope.singleCard(key: String, content: @Composable ColumnScope.() ->
     }
 }
 
-private val CARD_GAP = 16.dp
+/** The space between consecutive cards in a list. */
+internal val CARD_GAP = 16.dp
 
 /**
  * The content type of the last row of a card. The list uses it to round its top edge no more than
@@ -300,3 +302,13 @@ private fun PinnedCaption(text: String, modifier: Modifier) {
 }
 
 private const val PINNED_SLOP = 1f
+
+/**
+ * A list item that is a card of its own, such as an [IllustratedChoice] picker, with the same gap
+ * below it as every other card, so the next card never touches it.
+ */
+fun LazyListScope.cardItem(key: String, content: @Composable () -> Unit) {
+    item(key = key, contentType = CARD_END) {
+        Box(Modifier.animateItem().padding(bottom = CARD_GAP)) { content() }
+    }
+}
