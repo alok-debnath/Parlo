@@ -10,9 +10,14 @@ sealed interface RecentsNotice {
 
     /**
      * Recording was set up but the recorder is stopped. [voicemailToo] when the call assistant is on,
-     * which stops with it. [starting] while "Turn on" is working.
+     * which stops with it; [noCarrierBackup] when the carrier's own voicemail is off too, so callers
+     * can't leave a message anywhere. [starting] while "Turn on" is working.
      */
-    data class RecordingPaused(val voicemailToo: Boolean, val starting: Boolean) : RecentsNotice {
+    data class RecordingPaused(
+        val voicemailToo: Boolean,
+        val starting: Boolean,
+        val noCarrierBackup: Boolean = false,
+    ) : RecentsNotice {
         override val key get() = KEY
 
         companion object {
@@ -51,6 +56,8 @@ data class RecentsNoticeInput(
     val recorderStopped: Boolean = false,
     val resuming: Boolean = false,
     val assistantEnabled: Boolean = false,
+    /** The carrier's no-answer forwarding was switched off through Parlo. */
+    val carrierBackupOff: Boolean = false,
     /** Ids of voice messages not heard yet. */
     val newVoiceMessageIds: List<Long> = emptyList(),
     val dismissals: Dismissals = Dismissals(),
@@ -61,7 +68,13 @@ fun recentsNotices(input: RecentsNoticeInput): List<RecentsNotice> = buildList {
     // Stays while starting, even though the recorder is then no longer "stopped".
     val pausedShown = input.recorderStopped || input.resuming
     if (pausedShown && (!input.dismissals.recordingPaused || input.resuming)) {
-        add(RecentsNotice.RecordingPaused(voicemailToo = input.assistantEnabled, starting = input.resuming))
+        add(
+            RecentsNotice.RecordingPaused(
+                voicemailToo = input.assistantEnabled,
+                starting = input.resuming,
+                noCarrierBackup = input.assistantEnabled && input.carrierBackupOff,
+            ),
+        )
     }
     val latest = input.newVoiceMessageIds.maxOrNull()
     if (latest != null && latest > input.dismissals.voiceMessageId) {

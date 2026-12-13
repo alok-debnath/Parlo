@@ -122,6 +122,7 @@ class CallAssistant @Inject constructor(
 
     override val isSupported = true
     override val enabled: Flow<Boolean> = settings.callAssistantSettings.map { it.enabled }.distinctUntilChanged()
+    override val carrierBackupOff: Flow<Boolean> = recorder.carrierBackupOff
     override val active: StateFlow<ActiveAssistance?> get() = engine.active
     override val lastError: StateFlow<String?> get() = engine.lastError
     override val lastResult: StateFlow<AssistanceResult?> get() = engine.lastResult

@@ -12,6 +12,8 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -243,23 +246,7 @@ internal fun RecentRow(
                                 if (recordings.isNotEmpty() || voiceMessages.isNotEmpty()) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if (voiceMessages.isNotEmpty()) {
-                                            val unheard = voiceMessages.any { it.isNew }
-                                            Icon(
-                                                ParloIcons.Voicemail,
-                                                contentDescription = stringResource(
-                                                    if (unheard) {
-                                                        R.string.feature_recents_new_voice_message
-                                                    } else {
-                                                        R.string.feature_recents_voice_message
-                                                    },
-                                                ),
-                                                tint = if (unheard) {
-                                                    MaterialTheme.colorScheme.error
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                modifier = Modifier.size(16.dp),
-                                            )
+                                            VoiceMessageMark(unheard = voiceMessages.any { it.isNew })
                                         }
                                         if (recordings.isNotEmpty()) {
                                             Icon(
@@ -289,6 +276,8 @@ internal fun RecentRow(
                 ) {
                     voiceMessages.forEach { message ->
                         key("vm", message.id) {
+                            // Several messages on one row each say when they came, so they can be told apart.
+                            if (voiceMessages.size > 1) VoiceMessageLabel(message)
                             AudioClipPlayer(
                                 location = message.location,
                                 durationMillis = message.duration.inWholeMilliseconds,
@@ -585,3 +574,59 @@ private fun Modifier.morph(morph: RowMorph, key: MorphKey): Modifier = with(morp
 private val MorphBounds = BoundsTransform { _, _ -> ParloMotion.standard() }
 
 private const val MORPH_FADE_MILLIS = 120
+
+/**
+ * The voicemail mark under a call's time: a grey icon, with a small accent dot while a message
+ * is unheard. The dot fades and shrinks away once it has been played.
+ */
+@Composable
+private fun VoiceMessageMark(unheard: Boolean) {
+    Box {
+        Icon(
+            ParloIcons.Voicemail,
+            contentDescription = stringResource(
+                if (unheard) R.string.feature_recents_new_voice_message else R.string.feature_recents_voice_message,
+            ),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        AnimatedVisibility(
+            visible = unheard,
+            modifier = Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp),
+            enter = fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.bouncy()),
+            exit = fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard()),
+        ) {
+            // A thin ring in the card's colour keeps the dot clear against any accent.
+            Box(
+                Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(1.5.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+    }
+}
+
+/**
+ * Above one of several voice messages on a row: the voicemail mark and when it came, clear but
+ * small, with the same unheard dot as the row. The length is already in the player.
+ */
+@Composable
+private fun VoiceMessageLabel(message: VoiceMessage) {
+    Row(
+        // One TalkBack stop: "New voice message, 6:22 AM".
+        modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        VoiceMessageMark(unheard = message.isNew)
+        Text(
+            rememberTimeOfDay(message.receivedAt.toEpochMilliseconds()),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}

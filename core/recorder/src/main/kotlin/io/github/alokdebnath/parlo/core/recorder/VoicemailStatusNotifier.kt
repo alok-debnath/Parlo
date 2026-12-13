@@ -103,8 +103,17 @@ class VoicemailStatusNotifier @Inject constructor(
             return
         }
         if (ringing) Log.w(TAG, "A call is ringing and the recorder is not running; the carrier will answer it")
-        if (!dismissed) post(context.getString(R.string.core_recorder_paused_text), actions = true)
+        if (!dismissed) post(pausedText(), actions = true)
     }
+
+    /** What happens to a call nobody answers while the recorder is stopped. */
+    private fun pausedText(): String = context.getString(
+        if (recorder.carrierBackupOff.value) {
+            R.string.core_recorder_paused_text_no_backup
+        } else {
+            R.string.core_recorder_paused_text
+        },
+    )
 
     private fun clear() {
         dismissed = false

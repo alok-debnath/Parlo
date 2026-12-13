@@ -43,6 +43,12 @@ interface CallAssistance {
     /** Whether the user has turned the assistant on. */
     val enabled: Flow<Boolean>
 
+    /**
+     * True while the user has switched the carrier's no-answer forwarding off through Parlo. Then,
+     * with the recorder stopped, a caller nobody answers cannot leave a message anywhere.
+     */
+    val carrierBackupOff: Flow<Boolean>
+
     /** The call being handled, or null. The call screen should show it as the assistant's, not the user's. */
     val active: StateFlow<ActiveAssistance?>
 

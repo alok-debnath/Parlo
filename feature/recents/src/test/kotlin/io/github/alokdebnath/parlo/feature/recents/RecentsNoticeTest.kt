@@ -27,6 +27,20 @@ class RecentsNoticeTest {
     }
 
     @Test
+    fun `carrier voicemail off is flagged only with the assistant on`() {
+        assertEquals(
+            listOf(RecentsNotice.RecordingPaused(voicemailToo = true, starting = false, noCarrierBackup = true)),
+            recentsNotices(
+                RecentsNoticeInput(recorderStopped = true, assistantEnabled = true, carrierBackupOff = true),
+            ),
+        )
+        assertEquals(
+            listOf(RecentsNotice.RecordingPaused(voicemailToo = false, starting = false)),
+            recentsNotices(RecentsNoticeInput(recorderStopped = true, carrierBackupOff = true)),
+        )
+    }
+
+    @Test
     fun `card stays while starting even though the recorder is no longer stopped`() {
         assertEquals(
             listOf(RecentsNotice.RecordingPaused(voicemailToo = false, starting = true)),

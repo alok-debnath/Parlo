@@ -204,8 +204,14 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             onSuccess = { reply ->
                 when (reply.status) {
                     ForwardingStatus.Unsupported -> ForwardingState.Unsupported
+
                     ForwardingStatus.NotActive -> ForwardingState.NotActive
-                    ForwardingStatus.Active -> ForwardingState.Active(reply.number, reply.timerSeconds)
+
+                    ForwardingStatus.Active -> {
+                        // Switched back on, by Parlo or by the user.
+                        setCarrierBackupOff(false)
+                        ForwardingState.Active(reply.number, reply.timerSeconds)
+                    }
                 }
             },
             onFailure = { ForwardingState.Unavailable },
@@ -214,13 +220,40 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
 
     /** Sets how long the carrier lets a call ring before forwarding it; [seconds] is 5 to 30 in steps of 5. */
     suspend fun setNoReplyTimer(seconds: Int): Boolean = io {
-        seconds in CarrierVoicemail.TIMER_SECONDS &&
+        val done = seconds in CarrierVoicemail.TIMER_SECONDS &&
             runCatching { client.setForwarding(seconds).ok }.getOrDefault(false)
+        if (done) setCarrierBackupOff(false)
+        done
     }
 
     /** Switches off the carrier's forwarding of unanswered calls. */
     suspend fun disableNoReplyForwarding(): Boolean = io {
-        runCatching { client.setForwarding(0).ok }.getOrDefault(false)
+        val done = runCatching { client.setForwarding(0).ok }.getOrDefault(false)
+        if (done) setCarrierBackupOff(true)
+        done
+    }
+
+    private val _carrierBackupOff = MutableStateFlow(File(directory, CARRIER_OFF_MARKER).isFile)
+
+    /**
+     * True once the user switched the carrier's no-answer forwarding off through Parlo, until it is
+     * back on. Then a call nobody answers while the recorder is stopped is not answered by anyone.
+     */
+    val carrierBackupOff: StateFlow<Boolean> = _carrierBackupOff.asStateFlow()
+
+    private fun setCarrierBackupOff(off: Boolean) {
+        // The carrier has already changed, so the in-memory value follows it even if the marker
+        // can't be written; it would only be stale after a restart.
+        runCatching {
+            val marker = File(directory, CARRIER_OFF_MARKER)
+            if (off) {
+                directory.mkdirs()
+                marker.writeText(System.currentTimeMillis().toString())
+            } else {
+                marker.delete()
+            }
+        }.onFailure { Log.w(TAG, "Could not save the carrier voicemail marker", it) }
+        _carrierBackupOff.value = off
     }
 
     /** Whether the user switched the recorder off on purpose, so it being down is not a problem. */
@@ -339,6 +372,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         const val LOOPBACK = "127.0.0.1"
         const val PAIRED_MARKER = "paired"
         const val STOPPED_MARKER = "stopped"
+        const val CARRIER_OFF_MARKER = "carrier_off"
         const val START_POLLS = 20
         const val START_POLL_MILLIS = 250L
         const val WATCH_FIRST_POLL_MILLIS = 1_000L

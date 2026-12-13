@@ -73,6 +73,7 @@
     <string name="feature_recents_notice_paused_summary">Calls are not being recorded</string>
     <string name="feature_recents_notice_paused_both">Recording and voicemail paused</string>
     <string name="feature_recents_notice_paused_both_summary">Calls are not recorded or answered</string>
+    <string name="feature_recents_notice_paused_no_backup_summary">Calls are not recorded, and callers can\'t leave a message</string>
     <string name="feature_recents_notice_starting">Starting…</string>
     <string name="feature_recents_notice_turn_on">Turn on</string>
     <plurals name="feature_recents_notice_voice_messages">

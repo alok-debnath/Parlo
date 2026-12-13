@@ -72,7 +72,12 @@ internal fun NoticeCard(
                 ),
                 when {
                     notice.starting -> stringResource(R.string.feature_recents_notice_starting)
+
+                    both && notice.noCarrierBackup ->
+                        stringResource(R.string.feature_recents_notice_paused_no_backup_summary)
+
                     both -> stringResource(R.string.feature_recents_notice_paused_both_summary)
+
                     else -> stringResource(R.string.feature_recents_notice_paused_summary)
                 },
                 stringResource(R.string.feature_recents_notice_turn_on),

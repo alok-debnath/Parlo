@@ -113,7 +113,7 @@
     <string name="feature_recorder_carrier_answer_sooner">Have Parlo answer sooner (%1$d s)</string>
     <string name="feature_recorder_carrier_turn_off">Turn off carrier voicemail on no answer</string>
     <string name="feature_recorder_carrier_turn_off_title">Turn off carrier voicemail?</string>
-    <string name="feature_recorder_carrier_turn_off_text">Unanswered calls will no longer go to your carrier\'s voicemail. If Parlo\'s recorder isn\'t running, they just keep ringing until the caller gives up. To turn it back on, dial **61*&lt;voicemail number&gt;**20# or use your phone\'s call forwarding settings.</string>
+    <string name="feature_recorder_carrier_turn_off_text">Unanswered calls will no longer go to your carrier\'s voicemail. While Parlo\'s recorder is stopped (for example after the phone restarts, until you start it again), callers you don\'t answer can\'t leave a message anywhere. Waiting longer before the carrier answers avoids this. To turn it back on, dial **61*&lt;voicemail number&gt;**20# or use your phone\'s call forwarding settings.</string>
     <string name="feature_recorder_carrier_turn_off_confirm">Turn off</string>
     <string name="feature_recorder_carrier_failed">Your carrier or phone didn\'t accept the change. Try again.</string>
     <string name="feature_recorder_computer">Start from a computer</string>

@@ -153,16 +153,17 @@ class RecentsViewModel @Inject constructor(
     /** The cards worth a look above the list; empty when nothing needs the user. */
     val notices: StateFlow<List<RecentsNotice>> = combine(
         callRecording.paused.onEach(dismissals::recorderPausedChanged),
-        callAssistance.enabled,
+        combine(callAssistance.enabled, callAssistance.carrierBackupOff, ::Pair),
         voiceMessagesRepository.observeMessages().map { messages -> messages.filter { it.isNew }.map { it.id } },
         resuming,
         dismissals.state,
-    ) { paused, assistant, newIds, starting, dismissed ->
+    ) { paused, (assistant, carrierOff), newIds, starting, dismissed ->
         recentsNotices(
             RecentsNoticeInput(
                 recorderStopped = paused,
                 resuming = starting,
                 assistantEnabled = assistant,
+                carrierBackupOff = carrierOff,
                 newVoiceMessageIds = if (voicemailSupported) newIds else emptyList(),
                 dismissals = dismissed,
             ),

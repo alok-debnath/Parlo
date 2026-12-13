@@ -1,6 +1,5 @@
 package io.github.alokdebnath.parlo.core.recorder
 
-import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 
 /** What the carrier does with a call nobody answers, as far as the phone can tell. */
@@ -27,9 +26,6 @@ sealed interface CarrierAdvice {
 
     /** The carrier's timer cannot go high enough, so have the assistant answer after [seconds]. */
     data class LowerRing(val seconds: Int) : CarrierAdvice
-
-    /** The timer is so short that the assistant cannot beat it; switch the carrier's forwarding off. */
-    data object TurnOff : CarrierAdvice
 }
 
 /**
@@ -53,13 +49,10 @@ object CarrierVoicemail {
             return CarrierAdvice.Fine
         }
         val longest = TIMER_SECONDS.last
-        if (longest > ringSeconds + MARGIN_SECONDS) return CarrierAdvice.RaiseTimer(longest)
+        // Raising the timer is offered only when the longest timer really lets Parlo answer
+        // first; otherwise Parlo's own ring time has to come down.
+        if (state.timerSeconds < longest && !carrierWins(longest, ringSeconds)) return CarrierAdvice.RaiseTimer(longest)
         // Rounded down to the ring slider's steps of 5.
-        val lowered = (state.timerSeconds - MARGIN_SECONDS) / TIMER_SECONDS.step * TIMER_SECONDS.step
-        return if (lowered >= CallAssistantSettings.MIN_RING_SECONDS) {
-            CarrierAdvice.LowerRing(lowered)
-        } else {
-            CarrierAdvice.TurnOff
-        }
+        return CarrierAdvice.LowerRing((longest - MARGIN_SECONDS) / TIMER_SECONDS.step * TIMER_SECONDS.step)
     }
 }

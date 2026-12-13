@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flowOf
 internal class NoCallAssistance @Inject constructor() : CallAssistance {
     override val isSupported = false
     override val enabled: Flow<Boolean> = flowOf(false)
+    override val carrierBackupOff: Flow<Boolean> = flowOf(false)
     override val active: StateFlow<ActiveAssistance?> = MutableStateFlow(null)
     override val lastError: StateFlow<String?> = MutableStateFlow(null)
     override val lastResult: StateFlow<AssistanceResult?> = MutableStateFlow(null)

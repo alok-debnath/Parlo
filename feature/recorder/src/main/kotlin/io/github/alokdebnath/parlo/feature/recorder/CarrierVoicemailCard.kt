@@ -90,6 +90,7 @@ fun CarrierVoicemailCard(
                 Kind.Race -> {
                     val timer = (forwarding as ForwardingState.Active).timerSeconds
                     Body(R.string.feature_recorder_carrier_race, timer, ringSeconds) {
+                        // The recommended fix comes first and filled; switching the carrier off is the quiet last resort.
                         when (advice) {
                             is CarrierAdvice.RaiseTimer -> ParloButton(
                                 text = stringResource(R.string.feature_recorder_carrier_wait_longer, advice.seconds),
@@ -103,12 +104,12 @@ fun CarrierVoicemailCard(
                                 enabled = !state.busy,
                             )
 
-                            else -> Unit
+                            CarrierAdvice.Fine -> Unit
                         }
                         ParloButton(
                             text = stringResource(R.string.feature_recorder_carrier_turn_off),
                             onClick = { confirmTurnOff = true },
-                            style = ButtonStyle.Tonal,
+                            style = ButtonStyle.Text,
                             enabled = !state.busy,
                         )
                     }
