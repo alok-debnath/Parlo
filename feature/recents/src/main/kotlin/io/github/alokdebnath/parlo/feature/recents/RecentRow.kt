@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +45,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
-import io.github.alokdebnath.parlo.core.designsystem.component.ClipPlayButton
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectableLeading
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
@@ -362,63 +366,37 @@ private fun ExpandedHeader(
     morph: RowMorph,
 ) {
     val typeColor = call.type.tint()
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 20.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.morph(morph, MorphKey.Title),
-            )
-            val numberLine = if (name != null || call.cachedName != null) {
-                listOfNotNull(call.cachedNumberLabel, call.number.ifEmpty { null }).joinToString(" ")
-            } else {
-                call.location
-            }
-            if (!numberLine.isNullOrEmpty()) {
+    // The recording being played, if any: its player takes the whole width below the name.
+    // Kept by id, so a recording removed meanwhile falls back to the pills. Collapsing the row
+    // disposes the player, which stops the audio.
+    var playingId by remember(call.id) { mutableStateOf<Long?>(null) }
+    val playing = recordings.firstOrNull { it.id == playingId }
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 20.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    numberLine,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp).morph(morph, MorphKey.Detail),
-                )
-            }
-            Row(
-                modifier = Modifier.padding(top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    call.type.icon,
-                    contentDescription = null,
-                    tint = typeColor,
-                    modifier = Modifier.morph(morph, MorphKey.Icon).size(16.dp),
-                )
-                val kind = call.type.callKind()
-                val duration = rememberDuration(call.durationSeconds)
-                Text(
-                    if (call.durationSeconds > 0) "$kind, $duration" else kind,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                    color = typeColor,
-                    maxLines = 1,
+                    title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 6.dp),
+                    modifier = Modifier.morph(morph, MorphKey.Title),
                 )
+                val numberLine = if (name != null || call.cachedName != null) {
+                    listOfNotNull(call.cachedNumberLabel, call.number.ifEmpty { null }).joinToString(" ")
+                } else {
+                    call.location
+                }
+                if (!numberLine.isNullOrEmpty()) {
+                    Text(
+                        numberLine,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp).morph(morph, MorphKey.Detail),
+                    )
+                }
             }
-            Text(
-                rememberTimeOfDay(call.dateMillis),
-                style = ParloThemeExtras.typography.listCaption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.morph(morph, MorphKey.Time),
-            )
-        }
-        // The picture, and under it the call's recordings as small round play buttons.
-        Column(horizontalAlignment = Alignment.End) {
             Avatar(
                 name = name ?: call.cachedName,
                 photoUri = call.cachedPhotoUri,
@@ -426,30 +404,131 @@ private fun ExpandedHeader(
                 // Flies into the call details' large picture when Details opens.
                 modifier = Modifier.sharedTextAcrossScreens(SharedKeys.avatar(call.number)),
             )
-            if (recordings.isNotEmpty()) {
-                // One labelled pill per recording, stacked, so each reads as a button.
-                Column(
-                    Modifier.padding(top = 10.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    recordings.forEach { recording ->
-                        key(recording.id) {
-                            ClipPlayButton(
-                                location = recording.location,
-                                durationMillis = recording.duration.inWholeMilliseconds,
-                                idleIcon = ParloIcons.Microphone,
-                                playLabel = stringResource(R.string.feature_recents_play_recording),
-                                pauseLabel = stringResource(R.string.feature_recents_pause_recording),
-                                unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
-                                idleTint = MaterialTheme.colorScheme.onSurface,
-                                container = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                text = stringResource(R.string.feature_recents_recording),
+        }
+        // The call's details with its recordings' Play pills, or, while one plays, a full-width
+        // player to scrub through it. It folds back into the pill when the recording ends.
+        AnimatedContent(
+            targetState = playing,
+            transitionSpec = {
+                // The player grows out of the pill at the end, and shrinks back into it.
+                (
+                    fadeIn(
+                        ParloMotion.standard(),
+                    ) + expandHorizontally(ParloMotion.standard(), expandFrom = Alignment.End)
+                    )
+                    .togetherWith(
+                        fadeOut(ParloMotion.standard()) +
+                            shrinkHorizontally(ParloMotion.standard(), shrinkTowards = Alignment.End),
+                    )
+                    .using(SizeTransform(clip = false))
+            },
+            contentAlignment = Alignment.CenterEnd,
+            label = "recording player",
+        ) { recording ->
+            if (recording != null) {
+                AudioClipPlayer(
+                    location = recording.location,
+                    durationMillis = recording.duration.inWholeMilliseconds,
+                    playLabel = stringResource(R.string.feature_recents_play_recording),
+                    pauseLabel = stringResource(R.string.feature_recents_pause_recording),
+                    unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
+                    positionLabel = stringResource(R.string.feature_recents_recording_position),
+                    autoPlay = true,
+                    onFinished = { playingId = null },
+                    onClose = { playingId = null },
+                    closeLabel = stringResource(R.string.feature_recents_close_player),
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            } else {
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                call.type.icon,
+                                contentDescription = null,
+                                tint = typeColor,
+                                modifier = Modifier.morph(morph, MorphKey.Icon).size(16.dp),
                             )
+                            val kind = call.type.callKind()
+                            val duration = rememberDuration(call.durationSeconds)
+                            Text(
+                                if (call.durationSeconds > 0) "$kind, $duration" else kind,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                                color = typeColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                        Text(
+                            rememberTimeOfDay(call.dateMillis),
+                            style = ParloThemeExtras.typography.listCaption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.morph(morph, MorphKey.Time),
+                        )
+                    }
+                    if (recordings.isNotEmpty()) {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            recordings.forEachIndexed { index, recording ->
+                                key(recording.id) {
+                                    PlayPill(
+                                        text = if (recordings.size == 1) {
+                                            stringResource(R.string.feature_recents_play)
+                                        } else {
+                                            stringResource(R.string.feature_recents_play_numbered, index + 1)
+                                        },
+                                        description = if (recordings.size == 1) {
+                                            stringResource(R.string.feature_recents_play_recording)
+                                        } else {
+                                            stringResource(
+                                                R.string.feature_recents_play_recording_of,
+                                                index + 1,
+                                                recordings.size,
+                                            )
+                                        },
+                                        onClick = { playingId = recording.id },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** "Play": a slim pill that opens a recording's player in place; the touch area stays 48dp tall. */
+@Composable
+private fun PlayPill(text: String, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .pressable(onClick = onClick, role = Role.Button, pressedScale = PressScale.Button)
+            .semantics(mergeDescendants = true) { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .height(32.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(start = 10.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                ParloIcons.PlayFill,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                modifier = Modifier.clearAndSetSemantics {},
+            )
         }
     }
 }

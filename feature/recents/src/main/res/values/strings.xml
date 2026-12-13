@@ -75,5 +75,8 @@
     </plurals>
     <string name="feature_recents_open_keypad">Open keypad</string>
     <string name="feature_recents_close">Close</string>
-    <string name="feature_recents_recording">Recording</string>
+    <string name="feature_recents_play">Play</string>
+    <string name="feature_recents_play_numbered">Play %1$d</string>
+    <string name="feature_recents_play_recording_of">Play recording %1$d of %2$d</string>
+    <string name="feature_recents_close_player">Close player</string>
 </resources>

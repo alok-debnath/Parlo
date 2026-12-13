@@ -7,7 +7,6 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -21,16 +20,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,21 +51,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import io.github.alokdebnath.parlo.core.designsystem.R
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
@@ -100,6 +92,13 @@ fun AudioClipPlayer(
     positionLabel: String = "",
     /** Called each time playback starts. */
     onPlay: () -> Unit = {},
+    /** Starts playing as soon as it appears, for a player opened by a Play button. */
+    autoPlay: Boolean = false,
+    /** Called when the recording plays to its end. */
+    onFinished: () -> Unit = {},
+    /** Shows a close button at the end, for a player opened in place of something else. */
+    onClose: (() -> Unit)? = null,
+    closeLabel: String = "",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -111,12 +110,23 @@ fun AudioClipPlayer(
     val total = durationMillis.toInt().coerceAtLeast(1)
 
     DisposableEffect(player) { onDispose { player.release() } }
+    if (autoPlay) {
+        LaunchedEffect(player) {
+            val result = player.play()
+            failed = result == PlayResult.Failed
+            playing = result == PlayResult.Started
+            if (playing) onPlay()
+        }
+    }
     LaunchedEffect(playing) {
         while (playing) {
             position = player.position
             if (!player.isPlaying) {
                 playing = false
-                if (player.completed) position = 0
+                if (player.completed) {
+                    position = 0
+                    onFinished()
+                }
             }
             delay(TICK_MILLIS)
         }
@@ -129,15 +139,16 @@ fun AudioClipPlayer(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .height(48.dp)
+            // A pill, like the Play button it grows from.
+            .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(start = 2.dp, end = 14.dp),
+            .padding(start = 2.dp, end = if (onClose != null) 2.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .pressable(onClick = {
                     if (playing) {
                         player.pause()
@@ -216,6 +227,18 @@ fun AudioClipPlayer(
             style = ParloThemeExtras.typography.number,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (onClose != null) {
+            ParloIconButton(
+                ParloIcons.X,
+                closeLabel,
+                onClick = {
+                    player.pause()
+                    playing = false
+                    onClose()
+                },
+                modifier = Modifier.padding(start = 2.dp),
+            )
+        }
     }
 }
 
@@ -237,11 +260,6 @@ fun ClipPlayButton(
     /** A soft round fill behind the icon; transparent for a bare icon. */
     container: Color = Color.Transparent,
     unavailableLabel: String = "",
-    /**
-     * Text beside the icon ("Recording"): the button becomes a pill that reads as a button and is
-     * easier to hit, shows the length, then the time played, and fills as it plays.
-     */
-    text: String? = null,
     onPlay: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -283,67 +301,6 @@ fun ClipPlayButton(
                 if (playing) onPlay()
             }
         }
-    }
-    if (text != null) {
-        val iconState = when {
-            failed -> 2
-            playing -> 1
-            else -> 0
-        }
-        val fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        val length = clock(durationMillis)
-        val label = if (active) {
-            stringResource(R.string.core_designsystem_clip_played, clock(position.toLong()), length)
-        } else {
-            stringResource(R.string.core_designsystem_clip_text, text, length)
-        }
-        Row(
-            modifier = modifier
-                .heightIn(min = 48.dp)
-                .clip(CircleShape)
-                .background(container.takeOrElse { MaterialTheme.colorScheme.surfaceContainerHigh })
-                // The pill fills from the start as the recording plays, and empties smoothly after.
-                .drawBehind { if (progress > 0f) drawRect(fill, size = Size(size.width * progress, size.height)) }
-                .pressable(onClick = toggle, pressedScale = PressScale.Button, highlight = true)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = if (playing) pauseLabel else playLabel
-                    stateDescription = if (failed) unavailableLabel else label
-                }
-                // Its width eases between the length and the time played instead of jumping.
-                .animateContentSize(ParloMotion.standard())
-                .padding(start = 14.dp, end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            AnimatedContent(
-                targetState = iconState,
-                transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
-                label = "clip pill icon",
-            ) { state ->
-                Icon(
-                    when (state) {
-                        2 -> ParloIcons.WarningCircle
-                        1 -> ParloIcons.PauseFill
-                        else -> idleIcon
-                    },
-                    contentDescription = null,
-                    tint = when (state) {
-                        2 -> MaterialTheme.colorScheme.error
-                        1 -> MaterialTheme.colorScheme.primary
-                        else -> idleTint
-                    },
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier.clearAndSetSemantics {},
-            )
-        }
-        return
     }
     Box(
         modifier = modifier
