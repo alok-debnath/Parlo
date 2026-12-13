@@ -52,6 +52,10 @@ internal object Tls {
         override fun chooseServerAlias(keyType: String?, issuers: Array<out Principal>?, socket: Socket?) = null
     }
 
+    // adbd uses a self-signed certificate, so there is nothing to verify it against. Parlo only
+    // connects to wireless debugging on this phone's own addresses (AdbDiscovery keeps only
+    // services on them), and adbd accepts Parlo only because the user paired it with the code
+    // shown on screen.
     @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
     private object AcceptAnyServer : X509TrustManager {
         override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit

@@ -195,6 +195,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             prefs[Keys.vibrateOnEnd] = next.vibrateOnEnd
             prefs[Keys.endTone] = next.endTone
             prefs[Keys.proximity] = next.proximityScreenOff
+            prefs[Keys.keepTypedDigits] = next.keepTypedDigits
             prefs[Keys.blockUnknown] = next.blockUnknown
             prefs[Keys.blockHidden] = next.blockHidden
             prefs[Keys.callDisplay] = next.callDisplay.name
@@ -222,6 +223,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             vibrateOnEnd = this[Keys.vibrateOnEnd] ?: defaults.vibrateOnEnd,
             endTone = this[Keys.endTone] ?: defaults.endTone,
             proximityScreenOff = this[Keys.proximity] ?: defaults.proximityScreenOff,
+            keepTypedDigits = this[Keys.keepTypedDigits] ?: defaults.keepTypedDigits,
             blockUnknown = this[Keys.blockUnknown] ?: defaults.blockUnknown,
             blockHidden = this[Keys.blockHidden] ?: defaults.blockHidden,
             callDisplay =
@@ -247,6 +249,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val vibrateOnEnd = booleanPreferencesKey("vibrate_on_end")
         val endTone = booleanPreferencesKey("end_tone")
         val proximity = booleanPreferencesKey("proximity_screen_off")
+        val keepTypedDigits = booleanPreferencesKey("keep_typed_digits")
         val blockUnknown = booleanPreferencesKey("block_unknown")
         val blockHidden = booleanPreferencesKey("block_hidden")
         val callDisplay = stringPreferencesKey("call_display")

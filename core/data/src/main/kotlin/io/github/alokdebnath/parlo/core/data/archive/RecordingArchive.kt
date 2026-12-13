@@ -170,7 +170,8 @@ class RecordingArchive @Inject constructor(@ApplicationContext private val conte
             retriever.setDataSource(context, uri)
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.milliseconds
                 ?: Duration.ZERO
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the length of a recording", e)
             Duration.ZERO
         } finally {
             retriever.release()

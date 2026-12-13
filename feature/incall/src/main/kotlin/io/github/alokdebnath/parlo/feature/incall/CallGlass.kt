@@ -20,7 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -117,8 +119,13 @@ internal fun CallFoot(hazeState: HazeState?, style: FootStyle, modifier: Modifie
             blurRadius(style.blur)
             noiseFactor(0f)
             if (CanProgressiveBlur) {
+                // The same ramp as over the whole foot, picked up where the blur starts to show.
                 progressive(
-                    HazeProgressive.verticalGradient(easing = SoftStart, startIntensity = 0f, endIntensity = 1f),
+                    HazeProgressive.verticalGradient(
+                        easing = { fraction -> SoftStart.transform(lerp(BLUR_START, 1f, fraction)) },
+                        startIntensity = 0f,
+                        endIntensity = 1f,
+                    ),
                 )
             } else {
                 // Android 12: a plain blur fades in under a mask instead.
@@ -145,11 +152,31 @@ internal fun CallFoot(hazeState: HazeState?, style: FootStyle, modifier: Modifie
     }
     Box(modifier.fillMaxWidth().fillMaxHeight(style.heightFraction)) {
         if (hazeState != null && CanBlur && style.blur > 0.dp) {
-            Box(Modifier.matchParentSize().hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle))
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    // The progressive blur starts where it can be seen; above that it would only
+                    // copy the photo unchanged, at full cost.
+                    .fillMaxHeight(if (CanProgressiveBlur) 1f - BLUR_START else 1f)
+                    // Half-resolution input: a blur this soft looks the same and costs a
+                    // fraction as much, which matters for the largest blur on any screen.
+                    .hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = blurStyle,
+                        performanceMode = HazePerformanceMode.Performance,
+                    ),
+            )
         }
         Box(Modifier.matchParentSize().background(tint))
     }
 }
+
+/**
+ * How far down the foot its progressive blur begins: above this the [SoftStart] ramp is under 2% of
+ * the full blur, too little to change a pixel.
+ */
+private const val BLUR_START = 0.1f
 
 /** The Aurora behind the One UI and Classic designs, with its tinted foot. */
 @Composable

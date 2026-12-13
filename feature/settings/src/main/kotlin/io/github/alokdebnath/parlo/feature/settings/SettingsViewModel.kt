@@ -14,6 +14,7 @@ import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.CallSettings
@@ -59,6 +60,7 @@ class SettingsViewModel @Inject constructor(
     private val blocked: BlockedNumbersRepository,
     private val contacts: ContactsRepository,
     private val appIcons: AppIconSwitcher,
+    private val typedDigits: TypedDigitsRepository,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val isDefault = MutableStateFlow(DialerRole.isHeld(context))
@@ -110,6 +112,15 @@ class SettingsViewModel @Inject constructor(
 
     fun updateCall(transform: (CallSettings) -> CallSettings) {
         viewModelScope.launch { settings.updateCallSettings(transform) }
+    }
+
+    /** Turning this off also forgets what was already kept: it is what the user asked not to have. */
+    fun setKeepTypedDigits(keep: Boolean) {
+        // One job: the setting is written before the digits go, so no save sneaks in between.
+        appScope.launch {
+            settings.updateCallSettings { it.copy(keepTypedDigits = keep) }
+            if (!keep) typedDigits.deleteAll()
+        }
     }
 
     fun updateContacts(transform: (ContactSettings) -> ContactSettings) {

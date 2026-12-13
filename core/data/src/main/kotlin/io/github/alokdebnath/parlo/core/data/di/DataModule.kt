@@ -22,6 +22,8 @@ import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.data.settings.DataStoreSettingsRepository
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.data.typed.RoomTypedDigitsRepository
+import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -52,4 +54,7 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindSettingsRepository(impl: DataStoreSettingsRepository): SettingsRepository
+
+    @Binds
+    abstract fun bindTypedDigitsRepository(impl: RoomTypedDigitsRepository): TypedDigitsRepository
 }

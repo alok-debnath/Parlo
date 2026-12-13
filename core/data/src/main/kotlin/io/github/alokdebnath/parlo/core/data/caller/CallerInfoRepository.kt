@@ -83,6 +83,7 @@ internal class ContactsCallerInfoRepository @Inject constructor(@ApplicationCont
             PhoneLookup.PHOTO_THUMBNAIL_URI,
             PhoneLookup.TYPE,
             PhoneLookup.LABEL,
+            PhoneLookup.PHOTO_FILE_ID,
         )
         return runCatching {
             resolver.query(uri, projection, null, null, null)?.use { cursor ->
@@ -95,6 +96,8 @@ internal class ContactsCallerInfoRepository @Inject constructor(@ApplicationCont
                     name = cursor.getString(1),
                     photoUri = cursor.getString(2)?.takeIf { it.isNotBlank() },
                     numberLabel = Phone.getTypeLabel(context.resources, type, customLabel)?.toString(),
+                    // Every new full-size photo is stored as a new file with a new id.
+                    photoVersion = if (cursor.isNull(5)) null else cursor.getLong(5).toString(),
                 )
             }
         }.getOrNull()

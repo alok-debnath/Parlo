@@ -45,14 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -64,7 +60,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -247,13 +242,13 @@ private fun LargeHeaderContent(
             LazyColumn(
                 state = state,
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + navigationBar),
+                // A plain rectangle: the rounded corners are painted over it below, which costs
+                // nothing while scrolling, where clipping to a rounded outline would mask the whole
+                // list on every frame.
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = statusBar + BAR_HEIGHT)
-                    .graphicsLayer {
-                        clip = true
-                        shape = CardTopEdge(marginPx, edgeRadius)
-                    },
+                    .clipToBounds(),
             ) {
                 if (!hero) {
                     item(key = "large-header", contentType = "large-header") {
@@ -263,6 +258,17 @@ private fun LargeHeaderContent(
                 content()
             }
         }
+        // The list's rounded top edge: page-coloured wedges in its top corners, outside the cards'
+        // margins and round their corners, the same trick the pinned captions use under themselves.
+        // The list sits in its own layer, so a changing radius redraws only the wedges, never the list.
+        val page = MaterialTheme.colorScheme.background
+        Spacer(
+            Modifier
+                .padding(top = statusBar + BAR_HEIGHT)
+                .fillMaxWidth()
+                .height(CARD_RADIUS)
+                .drawBehind { drawPath(cardTopEdge(size.width, marginPx, edgeRadius), page) },
+        )
 
         if (!hero) {
             Column(
@@ -383,23 +389,22 @@ private val TITLE_BOTTOM = 16.dp
 private const val SMALL_TITLE_SIZE = 20f
 
 /**
- * The list's outline: full width, except for the top [radius] band, which is inset by [margin]
- * with rounded corners, matching the top of a card at the list's edge.
+ * What lies outside the list's rounded top edge: the top [radius] band beyond the cards' [margin]
+ * on both sides, with a rounded corner cut into it at each margin, matching the top of a card at
+ * the list's edge. Painted in the page colour over the list.
  */
-private class CardTopEdge(private val margin: Float, private val radius: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val path = Path().apply {
-            addRect(Rect(0f, radius, size.width, size.height))
-            addRoundRect(
-                RoundRect(
-                    Rect(margin, 0f, size.width - margin, radius * 2),
-                    topLeft = CornerRadius(radius),
-                    topRight = CornerRadius(radius),
-                ),
-            )
-        }
-        return Outline.Generic(path)
-    }
+private fun cardTopEdge(width: Float, margin: Float, radius: Float): Path = Path().apply {
+    if (radius <= 0f) return@apply
+    moveTo(0f, 0f)
+    lineTo(margin + radius, 0f)
+    arcTo(Rect(margin, 0f, margin + radius * 2, radius * 2), 270f, -90f, false)
+    lineTo(0f, radius)
+    close()
+    moveTo(width, 0f)
+    lineTo(width - margin - radius, 0f)
+    arcTo(Rect(width - margin - radius * 2, 0f, width - margin, radius * 2), 270f, 90f, false)
+    lineTo(width, radius)
+    close()
 }
 
 /** A small caption above a group of rows. */

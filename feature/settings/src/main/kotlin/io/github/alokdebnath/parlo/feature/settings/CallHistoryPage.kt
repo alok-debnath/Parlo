@@ -21,9 +21,11 @@ import io.github.alokdebnath.parlo.core.data.archive.CallHistoryCsv
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
+import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberDeviceAuth
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import javax.inject.Inject
@@ -52,6 +54,8 @@ internal fun CallHistoryPage(navigator: SettingsNavigator, viewModel: CallHistor
     val deleted = stringResource(R.string.feature_settings_history_deleted)
     val exporting by viewModel.exporting.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val auth = rememberDeviceAuth()
+    val authTitle = stringResource(R.string.feature_settings_history_delete_all_auth)
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         uri?.let { scope.launch { messenger.show(if (viewModel.export(it)) exported else exportFailed) } }
     }
@@ -87,9 +91,12 @@ internal fun CallHistoryPage(navigator: SettingsNavigator, viewModel: CallHistor
         text = stringResource(R.string.feature_settings_history_delete_all_message),
         confirmLabel = stringResource(R.string.feature_settings_delete),
         destructive = true,
+        // Wiping every call can't be undone, so it also takes the phone's screen lock.
         onConfirm = {
-            viewModel.deleteAll()
-            messenger.show(deleted)
+            auth.confirm(authTitle) {
+                viewModel.deleteAll()
+                messenger.show(deleted)
+            }
         },
         onDismiss = { confirmDelete = false },
     )
@@ -100,6 +107,7 @@ internal class CallHistoryViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val callLog: CallLogRepository,
     private val callerInfo: CallerInfoRepository,
+    private val typedDigits: TypedDigitsRepository,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val _exporting = MutableStateFlow(false)
@@ -129,9 +137,15 @@ internal class CallHistoryViewModel @Inject constructor(
         }
     }.await()
 
-    /** Deletes every call; runs on the app's scope, so leaving the page can't cut it short. */
+    /**
+     * Deletes every call, and what was typed during them; runs on the app's scope, so leaving the
+     * page can't cut it short.
+     */
     fun deleteAll() {
-        appScope.launch(Dispatchers.IO) { callLog.deleteAll() }
+        appScope.launch(Dispatchers.IO) {
+            callLog.deleteAll()
+            typedDigits.deleteAll()
+        }
     }
 
     private companion object {

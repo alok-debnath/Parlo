@@ -56,6 +56,14 @@
     <string name="feature_recents_duration_none">Not connected</string>
     <string name="feature_recents_recordings">Call recordings</string>
     <string name="feature_recents_has_recording">Recorded</string>
+    <string name="feature_recents_typed_label">Typed during call</string>
+    <string name="feature_recents_typed_copied">Copied</string>
+    <string name="feature_recents_typed_copy">Copy what was typed</string>
+    <string name="feature_recents_typed_call">Call what was typed</string>
+    <string name="feature_recents_typed_message">Message what was typed</string>
+    <string name="feature_recents_typed_add_contact">Add what was typed to contacts</string>
+    <string name="feature_recents_typed_forgotten">Typed digits forgotten</string>
+    <string name="feature_recents_typed_delete">Forget what was typed</string>
     <string name="feature_recents_play_recording">Play recording</string>
     <string name="feature_recents_pause_recording">Pause recording</string>
     <string name="feature_recents_recording_unavailable">Can\'t play this recording</string>

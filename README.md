@@ -1,6 +1,6 @@
 # Parlo
 
-A free and open-source phone app for Android. Parlo replaces your phone and contacts apps, and records both sides of a call without root and without speakerphone.
+A free and open-source phone app for Android. Parlo replaces your phone and contacts apps, and records both sides of a call without speakerphone, with or without root.
 
 > [!NOTE]
 > Parlo is in early development and is not ready for everyday use. If you set it as your default phone app to try it, switch back to your usual phone app afterwards so you don't miss calls.
@@ -13,42 +13,43 @@ The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 |---|---|
 | Default phone app (dialer role) | Works |
 | Keypad with T9 contact search, speed dial, `tel:` links | Works |
+| In-call keypad that keeps what you typed, with Copy and Call after the call | Works |
 | Incoming and outgoing calls, hold, mute, speaker, Bluetooth, conference | Works |
-| Call screen designs: One UI or Classic, full screen or pop-up | Works |
+| Call screen designs: One UI, Classic or Poster (the caller's photo full screen), with frosted glass controls | Works |
 | Ringtone and vibration | Works. Android plays them, so silent mode, Do Not Disturb and contact ringtones apply |
 | Recents: grouped history, filters, search, expandable rows, undoable deletes | Works |
 | Contacts: favourites, frequently contacted, groups, editor, trash, duplicates, import and export | Works |
 | Search across contacts and call history, typo tolerant | Works |
 | Block numbers and quick decline messages | Works |
-| Two-way call recording, without root | Works on phones whose audio supports it |
+| Two-way call recording: root, Shizuku, wireless debugging or a computer, with a guided setup | Works on phones whose audio supports it |
 | Automatic recording rules | Works |
 | Call recordings library with waveform player | Works |
 | Call assistant: answers and takes a voice message | Works; needs testing on more phones |
-| One UI design: fluid motion, haptics, Material You accents, light and dark | Works |
+| Fluid motion, haptics, Material You accents, light and dark | Works |
+| Four app icon styles, each with a matching Contacts icon | Works |
 
 ## How call recording works
 
 Android keeps call audio (`MediaRecorder.AudioSource.VOICE_CALL`) behind the `CAPTURE_AUDIO_OUTPUT` permission, which normal apps cannot get. The shell user (UID 2000), which runs adb commands, does hold it.
 
-Parlo uses that:
+Parlo uses that: it starts a small recorder process that runs as the shell user, through `app_process`. The recorder records each call to a file and hands the file to Parlo. Record calls in Settings guides you through starting it in one of four ways, and recommends the easiest one your phone supports:
 
-1. Parlo pairs with the phone's own **wireless debugging**, once.
-2. Over that connection it starts a small recorder process as the shell user, through `app_process`, then switches wireless debugging off again.
-3. The recorder keeps running, records each call to a file, and hands the file to Parlo.
+| Way | Needs | After a restart |
+|---|---|---|
+| Root | A rooted phone (Magisk, KernelSU, APatch) | Starts by itself |
+| Shizuku | [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) or Shizuku running | Starts by itself while Shizuku runs; Shizuku-Next can start on boot |
+| Wireless debugging | Developer options once, Wi-Fi for a few seconds | Tap Turn on in Recents |
+| A computer | USB debugging and adb on a computer | Run the command again |
 
-What to expect:
+Recording works on Android 11 and newer, and fully on Android 14 and newer, on phones whose audio drivers support `VOICE_CALL`.
 
-- Works on Android 11 and newer, and fully on Android 14 and newer, on phones whose audio drivers support `VOICE_CALL`.
-- The recorder stops at every reboot. Starting it again needs Wi-Fi for a few seconds.
-- You need Developer options turned on once, for the pairing.
-
-Without Wi-Fi, you can start the recorder from a computer over USB instead. Turn on USB debugging, connect the phone, allow the prompt, then run (Record calls → Start from a computer shows this command for your install):
+The computer route uses this command, which Record calls shows for your install:
 
 ```bash
 adb shell "content read --uri content://<package name>.recorder.start/script | sh"
 ```
 
-Parlo serves that start script only to the shell user (or root), and each read creates a new token. The recorder keeps running after you unplug the cable while USB debugging stays on; run the command again after a restart.
+Parlo serves that start script only to the shell user (or root), and each read creates a new token. The recorder keeps running after you unplug the cable while USB debugging stays on.
 
 > [!WARNING]
 > Recording calls is illegal in some places without the consent of everyone on the call. Check the law where you live before you record.
@@ -67,6 +68,8 @@ You need JDK 17 and the Android SDK with platform 37.2.
 ./gradlew spotlessApply          # format the code
 ```
 
+Two flavors: `full` (GitHub and F-Droid) has everything; `play` (Google Play) leaves the call recorder out.
+
 The debug build installs as `io.github.alokdebnath.parlo.debug`, so it can sit next to a release build.
 
 ## Project layout
@@ -79,8 +82,11 @@ The debug build installs as `io.github.alokdebnath.parlo.debug`, so it can sit n
 | `core:database` | Room database |
 | `core:data` | Repositories |
 | `core:telecom` | Call registry, default-dialer role, placing calls |
-| `feature:dialer`, `recents`, `contacts`, `recordings`, `settings`, `incall` | One module per screen |
-| `recorder:daemon` | The recorder process that runs as the shell user |
+| `core:recording` | The recording interface every flavor uses |
+| `core:adb`, `core:recorder` | Wireless debugging pairing, and starting and talking to the recorder (full flavor only) |
+| `feature:dialer`, `recents`, `contacts`, `search`, `recordings`, `settings`, `incall` | One module per screen |
+| `feature:recorder` | Record calls and voicemail settings (full flavor only) |
+| `recorder:daemon` | The recorder process that runs as the shell user (full flavor only) |
 | `build-logic` | Gradle convention plugins shared by all modules |
 
 Built with Kotlin, Jetpack Compose with Material 3, Navigation 3, Hilt, Room, and Coroutines with Flow. Parlo uses no Google Play Services and no Firebase, so it can be published on F-Droid.
@@ -94,10 +100,11 @@ Built with Kotlin, Jetpack Compose with Material 3, Navigation 3, Hilt, Room, an
 
 Issues and pull requests are welcome. Your first build turns on the project's git hooks: a formatting check before each commit, and unit tests and lint before each push.
 
-Before you open a pull request, run:
+Before you open a pull request, run the same checks CI runs:
 
 ```bash
-./gradlew spotlessApply testDebugUnitTest :app:lintFullDebug :app:assembleFullDebug
+./gradlew spotlessCheck testDebugUnitTest :app:lintFullDebug :app:lintPlayDebug
+./gradlew :app:assembleFullRelease :app:assemblePlayRelease
 ```
 
 ## Thanks

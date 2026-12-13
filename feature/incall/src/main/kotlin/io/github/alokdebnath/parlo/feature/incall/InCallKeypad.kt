@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
@@ -310,9 +312,22 @@ internal fun KeypadVeil(progress: () -> Float, poster: Boolean) {
         haze != null -> 0.5f
         else -> 0.62f
     }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress().coerceIn(0f, 1f) }) {
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            alpha = progress().coerceIn(0f, 1f)
+            // The blur and the shade fade each on their own: no full-screen offscreen pass per frame.
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        },
+    ) {
         if (haze != null) {
-            Box(Modifier.fillMaxSize().hazeBlur(input = HazeInput.Sources(haze), style = style))
+            Box(
+                Modifier.fillMaxSize().hazeBlur(
+                    input = HazeInput.Sources(haze),
+                    style = style,
+                    // Half-resolution input: at this strength it looks the same for far less work.
+                    performanceMode = HazePerformanceMode.Performance,
+                ),
+            )
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
     }

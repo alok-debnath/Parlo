@@ -17,13 +17,16 @@ import io.github.alokdebnath.parlo.core.data.calllog.groupCalls
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
+import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.SavedTypedDigits
 import io.github.alokdebnath.parlo.core.model.SearchQuery
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.model.assignRecordings
+import io.github.alokdebnath.parlo.core.model.assignTypedDigits
 import io.github.alokdebnath.parlo.core.model.assignVoiceMessages
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.recording.CallAssistance
@@ -70,6 +73,8 @@ data class RecentItem(
     val name: String?,
     val recordings: List<Recording>,
     val voiceMessages: List<VoiceMessage>,
+    /** What was typed on the keypad during the latest of these calls that has something kept. */
+    val typedDigits: SavedTypedDigits? = null,
     /** Set while searching: how the call matched, for highlighting. */
     val match: CallMatch? = null,
 ) {
@@ -124,6 +129,7 @@ class RecentsViewModel @Inject constructor(
     private val blocking: BlockedNumbersRepository,
     recordingsRepository: RecordingsRepository,
     private val voiceMessagesRepository: VoiceMessagesRepository,
+    private val typedDigitsRepository: TypedDigitsRepository,
     callAssistance: CallAssistance,
     private val callRecording: CallRecording,
     private val dismissals: RecentsDismissals,
@@ -191,16 +197,23 @@ class RecentsViewModel @Inject constructor(
         calls,
         recordingsRepository.observeRecordings(),
         voiceMessagesRepository.observeMessages(),
-    ) { calls, recordings, messages ->
+        typedDigitsRepository.observe(),
+    ) { calls, recordings, messages, typed ->
         val byCall = assignVoiceMessages(calls, messages)
         val matched = byCall.values.flatten().map { it.id }.toSet()
-        Attachments(assignRecordings(calls, recordings), byCall, messages.filter { it.id !in matched })
+        Attachments(
+            assignRecordings(calls, recordings),
+            byCall,
+            messages.filter { it.id !in matched },
+            assignTypedDigits(calls, typed),
+        )
     }.flowOn(Dispatchers.Default)
 
     private data class Attachments(
         val recordings: Map<Long, List<Recording>>,
         val voiceMessages: Map<Long, List<VoiceMessage>>,
         val unmatched: List<VoiceMessage>,
+        val typedDigits: Map<Long, SavedTypedDigits>,
     )
 
     /**
@@ -249,6 +262,11 @@ class RecentsViewModel @Inject constructor(
             } else {
                 entries.flatMap { attached.voiceMessages[it.id].orEmpty() }
             },
+            typedDigits = if (attached.typedDigits.isEmpty()) {
+                null
+            } else {
+                entries.firstNotNullOfOrNull { attached.typedDigits[it.id] }
+            },
             match = match,
         )
 
@@ -258,7 +276,7 @@ class RecentsViewModel @Inject constructor(
         names,
         permission,
     ) { listed, options, names, granted ->
-        val (recordings, voiceMessages, unmatched) = listed.attached
+        val attached = listed.attached
         RecentsUiState(
             loading = false,
             hasPermission = granted,
@@ -277,12 +295,12 @@ class RecentsViewModel @Inject constructor(
             expandedKey = options.expanded,
             selected = options.selected,
             names = names,
-            recordings = recordings,
-            voiceMessages = voiceMessages,
+            recordings = attached.recordings,
+            voiceMessages = attached.voiceMessages,
             unmatchedVoiceMessages = if (options.query.isBlank() &&
                 (options.filter == RecentsFilter.All || options.filter == RecentsFilter.Voicemail)
             ) {
-                unmatched
+                attached.unmatched
             } else {
                 emptyList()
             },
@@ -390,6 +408,12 @@ class RecentsViewModel @Inject constructor(
 
     fun toggleExpanded(group: CallLogGroup) = expanded.update { if (it == group.key) null else group.key }
 
+    /**
+     * A tap on a row: picks it while selecting, otherwise opens or closes it. Decided here, so
+     * the rows' click handlers don't depend on the screen's state and stay the same between taps.
+     */
+    fun tap(group: CallLogGroup) = if (selected.value.isNotEmpty()) toggleSelected(group) else toggleExpanded(group)
+
     fun toggleSelected(group: CallLogGroup) = selected.update {
         if (group.key in it) it - group.key else it + group.key
     }
@@ -456,7 +480,15 @@ class RecentsViewModel @Inject constructor(
         return blocking.blockAll(numbers)
     }
 
-    fun deleteGroup(group: CallLogGroup) = scheduleDelete(group.entries.map { it.id })
+    /** Forgets the digits kept for one call. */
+    fun deleteTypedDigits(typed: SavedTypedDigits) {
+        committer.launch { typedDigitsRepository.delete(typed.id) }
+    }
+
+    /** Brings back digits just forgotten, from the message's Undo. */
+    fun restoreTypedDigits(typed: SavedTypedDigits) {
+        committer.launch { typedDigitsRepository.save(typed.phoneNumber, typed.callStartedAt, typed.digits) }
+    }
 
     @android.annotation.SuppressLint("MissingPermission") // The default dialer holds CALL_PHONE.
     fun call(number: String) {

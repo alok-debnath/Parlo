@@ -115,7 +115,8 @@ class DialerViewModel @Inject constructor(
 
     /** Called on resume: picks up a changed SIM setup and the phone's dial-tone setting. */
     fun refresh() {
-        accounts.value = dialableAccounts()
+        // Several calls to Telecom and the SIM service: kept off the main thread.
+        viewModelScope.launch(Dispatchers.IO) { accounts.value = dialableAccounts() }
         viewModelScope.launch(Dispatchers.Default) {
             tonesEnabled =
                 Settings.System.getInt(context.contentResolver, Settings.System.DTMF_TONE_WHEN_DIALING, 1) == 1

@@ -4,6 +4,8 @@ import android.content.ContentUris
 import android.net.Uri
 import android.provider.ContactsContract
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -37,9 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -99,6 +103,8 @@ internal fun Modifier.riseIn(index: Int): Modifier {
     return graphicsLayer {
         alpha = progress.value.coerceIn(0f, 1f)
         translationY = (1f - progress.value) * 48.dp.toPx()
+        // Each piece fades on its own instead of the button rendering offscreen while it rises.
+        compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 }
 
@@ -110,13 +116,20 @@ internal fun Modifier.riseIn(index: Int): Modifier {
 @Composable
 internal fun PosterBackdrop(callId: String?, caller: CallerInfo?, ending: Boolean, hazeState: HazeState) {
     val dim = animateFloatAsState(if (ending) 0.4f else 0f, ParloMotion.gentle(), label = "poster dim")
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B0D12))) {
+    Box(Modifier.fillMaxSize().background(PosterBase)) {
         // A new call's poster fades in over the last one; the same call keeps its poster through
-        // answer and end, with the caller's name or photo updating in place.
+        // answer and end, with the caller's name or photo updating in place. The first poster
+        // has nothing to cross-fade with: it makes its own entrance below.
         AnimatedContent(
             targetState = callId?.let { it to caller },
             contentKey = { it?.first },
-            transitionSpec = { fadeIn(ParloMotion.gentle()) togetherWith fadeOut(ParloMotion.gentle()) },
+            transitionSpec = {
+                if (initialState == null) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn(ParloMotion.gentle()) togetherWith fadeOut(ParloMotion.gentle())
+                }
+            },
             label = "poster",
         ) { target ->
             val shown = target?.second
@@ -124,14 +137,22 @@ internal fun PosterBackdrop(callId: String?, caller: CallerInfo?, ending: Boolea
                 val entrance = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { entrance.animateTo(1f, ParloMotion.gentle()) }
                 Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+                    // Settles from a little larger while it fades up from the base colour. The fade
+                    // paints the base over the poster instead of lowering the layer's alpha, which
+                    // would render the whole screen offscreen on every frame of it.
                     Box(
-                        Modifier.fillMaxSize().graphicsLayer {
-                            val t = entrance.value
-                            alpha = t.coerceIn(0f, 1f)
-                            val scale = 1.08f - 0.08f * t
-                            scaleX = scale
-                            scaleY = scale
-                        },
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scale = 1.08f - 0.08f * entrance.value
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                val veil = 1f - entrance.value.coerceIn(0f, 1f)
+                                if (veil > 0f) drawRect(PosterBase, alpha = veil)
+                            },
                     ) {
                         PosterFill(shown.name)
                         PosterPhoto(shown)
@@ -153,13 +174,21 @@ internal fun PosterBackdrop(callId: String?, caller: CallerInfo?, ending: Boolea
                             ),
                     )
                     // Darkens as the call ends; inside the source too, so glass darkens with it.
-                    Box(Modifier.matchParentSize().graphicsLayer { alpha = dim.value }.background(Color.Black))
+                    Box(
+                        Modifier.matchParentSize().drawBehind {
+                            val shade = dim.value.coerceIn(0f, 1f)
+                            if (shade > 0f) drawRect(Color.Black, alpha = shade)
+                        },
+                    )
                 }
             }
         }
         CallFoot(hazeState, FootStyle.Poster, Modifier.align(Alignment.BottomCenter))
     }
 }
+
+/** What shows before a poster has faded in, and around it while it settles. */
+private val PosterBase = Color(0xFF0B0D12)
 
 /** A colour poster for a caller with no photo: just colour and light, from the colour the avatar picks. */
 @Composable
@@ -204,12 +233,21 @@ private fun PosterPhoto(caller: CallerInfo) {
     var model by remember(thumbnail, full) { mutableStateOf(full ?: thumbnail) }
     var loaded by remember(model) { mutableStateOf(false) }
     val alpha by animateFloatAsState(if (loaded) 1f else 0f, ParloMotion.gentle(), label = "poster photo")
-    // Not cached: Coil keys by URI, and an edited contact photo keeps its URI.
+    // An edited contact photo keeps its URI, so the URI alone can't key a cached copy. The
+    // full-size photo is kept in memory under its version as well, which changes with the photo;
+    // anything without a version (the thumbnail) is read afresh every time.
     val context = LocalContext.current
-    val request = remember(model) {
+    val version = caller.photoVersion.takeIf { model == full }
+    val request = remember(model, version) {
         ImageRequest.Builder(context)
             .data(model)
-            .memoryCachePolicy(CachePolicy.DISABLED)
+            .apply {
+                if (version != null) {
+                    memoryCacheKey("poster:$model#$version")
+                } else {
+                    memoryCachePolicy(CachePolicy.DISABLED)
+                }
+            }
             .diskCachePolicy(CachePolicy.DISABLED)
             .build()
     }

@@ -25,6 +25,35 @@ fun assignRecordings(calls: List<CallLogEntry>, recordings: List<Recording>): Ma
 fun assignVoiceMessages(calls: List<CallLogEntry>, messages: List<VoiceMessage>): Map<Long, List<VoiceMessage>> =
     assignToCalls(calls, messages, { it.receivedAt.toEpochMilliseconds() }, VoiceMessage::phoneNumber)
 
+/** Digits typed on the in-call keypad of the call that connected at [callStartedAt], kept for Recents. */
+data class SavedTypedDigits(val id: Long, val phoneNumber: String, val callStartedAt: Long, val digits: String)
+
+/**
+ * The digits typed during each call, matched like [assignRecordings], by call id; the latest if a
+ * call has several. Digits saved without a number (a hidden caller) match no call: with no number
+ * to compare they could belong to any.
+ */
+fun assignTypedDigits(calls: List<CallLogEntry>, saved: List<SavedTypedDigits>): Map<Long, SavedTypedDigits> =
+    assignToCalls(
+        calls,
+        saved.filter { it.phoneNumber.isNotEmpty() },
+        SavedTypedDigits::callStartedAt,
+        SavedTypedDigits::phoneNumber,
+    )
+        .mapValues { (_, items) -> items.maxBy { it.callStartedAt } }
+
+/**
+ * Whether [digits] can be called or messaged: a + only at the start, no * or #, and either a
+ * leading + or at least five digits. Anything else (a menu choice, a code) can only be copied.
+ */
+fun looksLikePhoneNumber(digits: String): Boolean {
+    if (digits.any { it == '*' || it == '#' } || digits.lastIndexOf('+') > 0) return false
+    val count = digits.count(Char::isDigit)
+    return count > 0 && (digits.startsWith('+') || count >= MIN_PHONE_DIGITS)
+}
+
+private const val MIN_PHONE_DIGITS = 5
+
 private fun <T> assignToCalls(
     calls: List<CallLogEntry>,
     items: List<T>,

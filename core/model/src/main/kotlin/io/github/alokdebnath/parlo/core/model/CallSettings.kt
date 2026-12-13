@@ -13,6 +13,8 @@ data class CallSettings(
     val endTone: Boolean = false,
     // During calls
     val proximityScreenOff: Boolean = true,
+    /** Keep what was typed on the keypad during a call, with the call in Recents. */
+    val keepTypedDigits: Boolean = true,
     // Block numbers
     val blockUnknown: Boolean = false,
     val blockHidden: Boolean = false,

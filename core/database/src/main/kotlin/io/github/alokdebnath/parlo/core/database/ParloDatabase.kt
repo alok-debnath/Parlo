@@ -5,16 +5,27 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import io.github.alokdebnath.parlo.core.database.dao.RecordingDao
 import io.github.alokdebnath.parlo.core.database.dao.TrashedContactDao
+import io.github.alokdebnath.parlo.core.database.dao.TypedDigitsDao
 import io.github.alokdebnath.parlo.core.database.dao.VoiceMessageDao
 import io.github.alokdebnath.parlo.core.database.model.RecordingEntity
 import io.github.alokdebnath.parlo.core.database.model.TrashedContactEntity
+import io.github.alokdebnath.parlo.core.database.model.TypedDigitsEntity
 import io.github.alokdebnath.parlo.core.database.model.VoiceMessageEntity
 
 @Database(
-    entities = [RecordingEntity::class, TrashedContactEntity::class, VoiceMessageEntity::class],
-    version = 3,
+    entities = [
+        RecordingEntity::class,
+        TrashedContactEntity::class,
+        VoiceMessageEntity::class,
+        TypedDigitsEntity::class,
+    ],
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+    ],
 )
 abstract class ParloDatabase : RoomDatabase() {
     abstract fun recordingDao(): RecordingDao
@@ -22,4 +33,6 @@ abstract class ParloDatabase : RoomDatabase() {
     abstract fun trashedContactDao(): TrashedContactDao
 
     abstract fun voiceMessageDao(): VoiceMessageDao
+
+    abstract fun typedDigitsDao(): TypedDigitsDao
 }

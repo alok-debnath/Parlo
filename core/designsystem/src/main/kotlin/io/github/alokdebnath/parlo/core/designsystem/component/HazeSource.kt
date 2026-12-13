@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
@@ -77,7 +78,13 @@ fun rememberFrostedSurface(color: Color, surface: FrostedSurface = FrostedSurfac
             colorEffects(listOf(HazeColorEffect.tint(tint)))
         }
     }
-    return Modifier.hazeBlur(input = HazeInput.Sources(state), style = style)
+    // Half-resolution input: under a blur this strong and a tint this thick it looks the same,
+    // and the tab bar is redrawn on every frame the page under it scrolls.
+    return Modifier.hazeBlur(
+        input = HazeInput.Sources(state),
+        style = style,
+        performanceMode = HazePerformanceMode.Performance,
+    )
 }
 
 /**

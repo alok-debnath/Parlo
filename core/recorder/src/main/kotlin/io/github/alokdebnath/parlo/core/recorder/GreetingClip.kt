@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.core.recorder
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.model.GreetingSlot
 import java.io.File
@@ -83,8 +84,9 @@ class GreetingClip @Inject constructor(@ApplicationContext context: Context) {
         } catch (e: CancellationException) {
             player.release()
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // Any failure (a missing file, a bad source, a denied read) frees the player.
+            Log.w(TAG, "Could not play the greeting", e)
             player.release()
             null
         }
@@ -95,3 +97,5 @@ class GreetingClip @Inject constructor(@ApplicationContext context: Context) {
         fun release() = player.release()
     }
 }
+
+private const val TAG = "GreetingClip"

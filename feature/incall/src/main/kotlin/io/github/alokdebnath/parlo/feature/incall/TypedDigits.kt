@@ -21,16 +21,4 @@ internal object TypedDigits {
     /** Only what was typed during the calls in [kept]: those still known, and the one just ended. */
     fun prune(typed: Map<String, String>, kept: Set<String>): Map<String, String> =
         if (typed.keys.all { it in kept }) typed else typed.filterKeys { it in kept }
-
-    /**
-     * Whether [digits] can be called or messaged: a + only at the start, no * or #, and either a
-     * leading + or at least five digits. Anything else (a menu choice, a code) can only be copied.
-     */
-    fun looksLikeNumber(digits: String): Boolean {
-        if (digits.any { it == '*' || it == '#' } || digits.lastIndexOf('+') > 0) return false
-        val count = digits.count(Char::isDigit)
-        return count > 0 && (digits.startsWith('+') || count >= MIN_NUMBER_DIGITS)
-    }
-
-    private const val MIN_NUMBER_DIGITS = 5
 }

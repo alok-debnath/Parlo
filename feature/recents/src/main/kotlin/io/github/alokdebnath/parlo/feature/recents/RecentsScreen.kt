@@ -221,6 +221,9 @@ private fun RecentsList(
     menu: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val messenger = rememberMessenger()
+    val undoLabel = stringResource(R.string.feature_recents_undo)
+    val typedForgottenText = stringResource(R.string.feature_recents_typed_forgotten)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val resultsText = pluralStringResource(R.plurals.feature_recents_results, state.results.size, state.results.size)
@@ -373,19 +376,21 @@ private fun RecentsList(
                             match = item.match,
                             recordings = item.recordings,
                             voiceMessages = item.voiceMessages,
+                            typedDigits = item.typedDigits,
+                            onCallTyped = viewModel::call,
+                            onDeleteTyped = { typed ->
+                                viewModel.deleteTypedDigits(typed)
+                                messenger.show(typedForgottenText, undoLabel) {
+                                    viewModel.restoreTypedDigits(typed)
+                                }
+                            },
                             onPlayVoiceMessage = viewModel::markHeard,
                             expanded = state.expandedKey == group.key,
                             selecting = state.selecting,
                             selected = group.key in state.selected,
-                            onClick = {
-                                if (state.selecting) {
-                                    viewModel.toggleSelected(
-                                        group,
-                                    )
-                                } else {
-                                    viewModel.toggleExpanded(group)
-                                }
-                            },
+                            // Nothing here reads the screen's state, so a tap that opens one row
+                            // leaves every other row's handlers, and the row itself, unchanged.
+                            onClick = { viewModel.tap(group) },
                             onLongClick = { viewModel.toggleSelected(group) },
                             onCall = { viewModel.call(number) },
                             onMessage = { ExternalActions.message(context, number) },

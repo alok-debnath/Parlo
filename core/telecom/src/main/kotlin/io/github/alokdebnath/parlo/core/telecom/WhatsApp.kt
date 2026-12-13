@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.util.LruCache
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,8 +17,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.i18n.phonenumbers.NumberParseException
 import com.google.i18n.phonenumbers.PhoneNumberUtil
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Opens a WhatsApp chat with a phone number. Offered only when a WhatsApp app is installed and
@@ -33,14 +38,21 @@ object WhatsApp {
     /** True for WhatsApp Business, so a single button can name the app it opens. */
     fun isBusiness(pkg: String): Boolean = pkg == PACKAGES[1]
 
-    // One shared answer for every row and screen, refreshed at most once per resume burst. Used
-    // from the main thread only (composition, resume and click handlers).
+    // One shared answer for every row and screen, refreshed at most once per resume burst. Read
+    // and refreshed from the main thread (composition, resume and click handlers); the package
+    // manager is asked in the background.
     private val state = MutableStateFlow<List<String>?>(null)
     private var checkedAt = 0L
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The installed apps as a flow every screen shares; [refresh] keeps it current. */
     internal fun installedFlow(context: Context): StateFlow<List<String>?> {
-        if (state.value == null) refresh(context)
+        // The very first answer is worked out at once, so a button that belongs there never
+        // pops in a moment after its screen; later checks run in the background.
+        if (state.value == null) {
+            checkedAt = SystemClock.elapsedRealtime()
+            state.value = installed(context)
+        }
         return state
     }
 
@@ -49,8 +61,21 @@ object WhatsApp {
         val now = SystemClock.elapsedRealtime()
         if (state.value != null && now - checkedAt < REFRESH_GAP_MILLIS) return
         checkedAt = now
-        state.value = installed(context)
+        val app = context.applicationContext
+        background.launch { state.value = installed(app) }
     }
+
+    // Whether each number has an international form, by number: worked out once per number for
+    // the whole app instead of on every row that shows it. Main thread only.
+    private val chattable = LruCache<String, Boolean>(CHATTABLE_CACHE_SIZE)
+
+    /** True when [number] can open a chat; remembered per number. */
+    internal fun canChat(context: Context, number: String): Boolean {
+        chattable.get(number)?.let { return it }
+        return (chatNumber(number, phoneCountry(context)) != null).also { chattable.put(number, it) }
+    }
+
+    private const val CHATTABLE_CACHE_SIZE = 200
 
     // A disabled app counts as missing: it can't open a chat.
     private fun isInstalled(pm: PackageManager, pkg: String): Boolean = try {
@@ -138,6 +163,8 @@ fun rememberWhatsAppInstalled(): List<String> {
 fun rememberWhatsAppFor(number: String): List<String> {
     val context = LocalContext.current
     val installed = rememberWhatsAppInstalled()
-    val chattable = remember(number) { WhatsApp.chatNumber(number, phoneCountry(context)) != null }
+    // Without WhatsApp there is nothing to offer, so the number isn't even parsed.
+    if (installed.isEmpty()) return installed
+    val chattable = remember(number) { WhatsApp.canChat(context, number) }
     return if (chattable) installed else emptyList()
 }

@@ -10,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import io.github.alokdebnath.parlo.core.database.ParloDatabase
 import io.github.alokdebnath.parlo.core.database.dao.RecordingDao
 import io.github.alokdebnath.parlo.core.database.dao.TrashedContactDao
+import io.github.alokdebnath.parlo.core.database.dao.TypedDigitsDao
 import io.github.alokdebnath.parlo.core.database.dao.VoiceMessageDao
 import javax.inject.Singleton
 
@@ -29,4 +30,7 @@ internal object DatabaseModule {
 
     @Provides
     fun provideVoiceMessageDao(database: ParloDatabase): VoiceMessageDao = database.voiceMessageDao()
+
+    @Provides
+    fun provideTypedDigitsDao(database: ParloDatabase): TypedDigitsDao = database.typedDigitsDao()
 }

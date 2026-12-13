@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.core.model
 
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,21 +39,22 @@ class PhoneNumbersTest {
     private fun assignedTo(call: CallLogEntry, recording: Recording) =
         assignRecordings(listOf(call), listOf(recording))[call.id] == listOf(recording)
 
-    private fun entry(dateMillis: Long, durationSeconds: Long, id: Long = 1) = CallLogEntry(
-        id = id,
-        number = "5551234567",
-        presentation = NumberPresentation.Allowed,
-        type = CallType.Incoming,
-        dateMillis = dateMillis,
-        durationSeconds = durationSeconds,
-        account = null,
-        cachedName = null,
-        cachedNumberLabel = null,
-        cachedPhotoUri = null,
-        isNew = false,
-        isVideo = false,
-        location = null,
-    )
+    private fun entry(dateMillis: Long, durationSeconds: Long, id: Long = 1, number: String = "5551234567") =
+        CallLogEntry(
+            id = id,
+            number = number,
+            presentation = NumberPresentation.Allowed,
+            type = CallType.Incoming,
+            dateMillis = dateMillis,
+            durationSeconds = durationSeconds,
+            account = null,
+            cachedName = null,
+            cachedNumberLabel = null,
+            cachedPhotoUri = null,
+            isNew = false,
+            isVideo = false,
+            location = null,
+        )
 
     private fun recording(startMillis: Long, number: String = "+1 555 123 4567") = Recording(
         id = 1,
@@ -64,4 +66,46 @@ class PhoneNumbersTest {
         location = "/x.m4a",
         sizeBytes = 1,
     )
+
+    @Test
+    fun `typed digits belong to the call they were typed in`() {
+        val first = entry(1_000_000, 60, id = 1, number = "+91 98765 43210")
+        val second = entry(1_300_000, 60, id = 2, number = "+91 98765 43210")
+        val typed = SavedTypedDigits(1, "+91 98765 43210", callStartedAt = 1_020_000, digits = "1234")
+        val later = SavedTypedDigits(2, "09876543210", callStartedAt = 1_310_000, digits = "99")
+        assertEquals(mapOf(1L to typed, 2L to later), assignTypedDigits(listOf(second, first), listOf(typed, later)))
+    }
+
+    @Test
+    fun `typed digits need the same number and a call around that time`() {
+        val call = entry(1_000_000, 30, number = "+91 98765 43210")
+        // Connected a little after the log's start (ringing), within the ring allowance: matches.
+        val ringing = SavedTypedDigits(1, "+91 98765 43210", 1_000_000 + 100_000, "1")
+        // Long after the call ended, or another number: no match.
+        val late = SavedTypedDigits(2, "+91 98765 43210", 1_000_000 + 30_000 + 130_000, "2")
+        val other = SavedTypedDigits(3, "+91 11111 11111", 1_010_000, "3")
+        assertEquals(mapOf(1L to ringing), assignTypedDigits(listOf(call), listOf(ringing, late, other)))
+        assertTrue(assignTypedDigits(emptyList(), listOf(ringing)).isEmpty())
+    }
+
+    @Test
+    fun `the latest digits of a call win`() {
+        val call = entry(1_000_000, 60, number = "5551234567")
+        val early = SavedTypedDigits(1, "5551234567", 1_010_000, "1")
+        val late = SavedTypedDigits(2, "5551234567", 1_030_000, "2")
+        assertEquals(mapOf(1L to late), assignTypedDigits(listOf(call), listOf(early, late)))
+    }
+
+    @Test
+    fun `digits saved without a number attach to no call`() {
+        val call = entry(1_000_000, 60, number = "5551234567")
+        val hidden = SavedTypedDigits(1, "", 1_010_000, "1234")
+        assertTrue(assignTypedDigits(listOf(call), listOf(hidden)).isEmpty())
+    }
+
+    @Test
+    fun `phone numbers are told from codes`() {
+        listOf("+44", "+447700900123", "12345", "07700900123").forEach { assertTrue(it, looksLikePhoneNumber(it)) }
+        listOf("", "+", "1234", "123#", "*21*", "12+345", "1+").forEach { assertFalse(it, looksLikePhoneNumber(it)) }
+    }
 }

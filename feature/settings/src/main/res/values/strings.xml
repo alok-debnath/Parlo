@@ -80,6 +80,8 @@
     <string name="feature_settings_side_key_ends">Press Side key to end calls</string>
     <string name="feature_settings_side_key_summary">Set in Android\'s accessibility settings</string>
     <string name="feature_settings_proximity">Turn off screen during calls</string>
+    <string name="feature_settings_keep_typed">Keep numbers typed during calls</string>
+    <string name="feature_settings_keep_typed_summary">Codes and numbers you type during a call are kept with the call in Recents for 7 days</string>
     <string name="feature_settings_proximity_summary">When the phone is near your ear</string>
 
     <!-- Quick decline -->
@@ -162,4 +164,5 @@
     <string name="feature_settings_history_delete_all_title">Delete all call history?</string>
     <string name="feature_settings_history_delete_all_message">Every call is removed from your call history. This can\'t be undone.</string>
     <string name="feature_settings_history_deleted">Call history deleted</string>
+    <string name="feature_settings_history_delete_all_auth">Confirm it\'s you to delete all call history</string>
 </resources>

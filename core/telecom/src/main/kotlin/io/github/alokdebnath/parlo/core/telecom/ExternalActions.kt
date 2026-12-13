@@ -24,11 +24,6 @@ object ExternalActions {
         },
     )
 
-    fun viewContact(context: Context, contactId: Long) = start(
-        context,
-        Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId)),
-    )
-
     fun share(context: Context, text: String) = start(
         context,
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null),

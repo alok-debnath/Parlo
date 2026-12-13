@@ -68,6 +68,7 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.OngoingCall
+import io.github.alokdebnath.parlo.core.model.looksLikePhoneNumber
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
 import kotlinx.coroutines.delay
 
@@ -208,7 +209,7 @@ private fun TypedDuringCall(
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val locked = rememberKeyguardLocked()
-    val dialable = remember(digits) { TypedDigits.looksLikeNumber(digits) }
+    val dialable = remember(digits) { looksLikePhoneNumber(digits) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {

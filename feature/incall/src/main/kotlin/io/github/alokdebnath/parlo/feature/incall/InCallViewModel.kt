@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
+import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.CallState
@@ -20,7 +22,10 @@ import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.core.telecom.PhoneAccounts
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -65,6 +71,7 @@ data class InCallUiState(
 }
 
 private const val DIALING_TIMEOUT_MILLIS = 5_000L
+private const val WRITE_DEBOUNCE_MILLIS = 500L
 
 private data class Extras(
     val accounts: List<PhoneAccount>,
@@ -78,17 +85,28 @@ private data class Extras(
 class InCallViewModel @Inject constructor(
     private val controller: CallController,
     private val callerInfo: CallerInfoRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     private val phoneAccounts: PhoneAccounts,
     private val callRecorder: CallRecording,
     private val callAssistance: CallAssistance,
     private val callPlacer: CallPlacer,
+    private val savedDigits: TypedDigitsRepository,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val callers = MutableStateFlow<Map<String, CallerInfo>>(emptyMap())
     private val lastCall = MutableStateFlow<OngoingCall?>(null)
     private val accounts = MutableStateFlow<List<PhoneAccount>>(emptyList())
     private val dialing = MutableStateFlow(false)
     private val typedDigits = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** Every call seen, as it was last seen: what is kept of a call that Telecom has since dropped. */
+    private val lastSeen = ConcurrentHashMap<String, OngoingCall>()
+
+    /** The calls whose typed digits were handed to be kept, so none is kept twice. */
+    private val keptIds = mutableSetOf<String>()
+
+    /** The pending write of each call's typed digits. */
+    private val writes = ConcurrentHashMap<String, Job>()
 
     val uiState: StateFlow<InCallUiState> = combine(
         controller.state,
@@ -118,9 +136,12 @@ class InCallViewModel @Inject constructor(
             controller.state.collect { state ->
                 if (state.calls.any { it.isLive }) dialing.value = false
                 state.calls.lastOrNull { it.parentId == null }?.let { lastCall.value = it }
+                state.calls.forEach { lastSeen[it.id] = it }
+                keepTypedDigitsOfEndedCalls(state)
                 // What was typed lives as long as its call, and then while the ended screen shows it.
                 val kept = state.calls.mapTo(mutableSetOf()) { it.id } + listOfNotNull(lastCall.value?.id)
                 typedDigits.update { TypedDigits.prune(it, kept) }
+                forgetFinishedCalls(state)
                 state.calls.map { it.number }.distinct().filter { it !in callers.value }.forEach(::lookUp)
                 if (state.calls.any { it.state == CallState.SelectingAccount } &&
                     accounts.value.isEmpty()
@@ -130,6 +151,53 @@ class InCallViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Writes what was typed during [callId] to the call's row, a moment after the last key so a
+     * run of keys is one write. Runs on the application scope: if the screen closes or the
+     * process is about to die mid-call, what was typed is already kept.
+     */
+    private fun keepWhileTyping(callId: String) {
+        val call = lastSeen[callId] ?: return
+        writes.remove(callId)?.cancel()
+        writes[callId] = appScope.launch {
+            delay(WRITE_DEBOUNCE_MILLIS)
+            writes.remove(callId)
+            keep(call, typedDigits.value[callId].orEmpty())
+        }
+    }
+
+    /** Writes the [digits] typed during [call] to its row, unless the user asked not to keep them. */
+    private suspend fun keep(call: OngoingCall, digits: String) {
+        if (digits.isEmpty() || !settings.callSettings.first().keepTypedDigits) return
+        savedDigits.save(call.number, call.connectedAtMillis ?: System.currentTimeMillis(), digits)
+    }
+
+    /**
+     * Finishes what was typed during each call that has ended, with a last write. Calls whose
+     * digits are saved and gone are forgotten.
+     */
+    private fun keepTypedDigitsOfEndedCalls(state: CallsState) {
+        typedDigits.value.keys.forEach { id ->
+            val live = state.calls.firstOrNull { it.id == id }
+            if (id in keptIds || (live != null && !live.hasEnded())) return@forEach
+            val call = live ?: lastSeen[id] ?: return@forEach
+            val digits = typedDigits.value[id].orEmpty()
+            keptIds += id
+            writes.remove(id)?.cancel()
+            appScope.launch { keep(call, digits) }
+        }
+    }
+
+    /** Drops what is remembered of calls that are gone and no longer have typed digits shown. */
+    private fun forgetFinishedCalls(state: CallsState) {
+        val current = state.calls.mapTo(mutableSetOf()) { it.id }
+        val typed = typedDigits.value.keys
+        keptIds.retainAll(typed)
+        lastSeen.keys.retainAll { it in current || it in typed }
+    }
+
+    private fun OngoingCall.hasEnded() = state == CallState.Disconnected || state == CallState.Disconnecting
 
     private fun lookUp(number: String) {
         viewModelScope.launch {
@@ -192,6 +260,7 @@ class InCallViewModel @Inject constructor(
         if (current.state != CallState.Active) return
         stopTone()
         typedDigits.update { TypedDigits.type(it, call.id, digit) }
+        keepWhileTyping(call.id)
         controller.playDtmf(call.id, digit)
         toneCallId = call.id
     }
@@ -209,6 +278,7 @@ class InCallViewModel @Inject constructor(
     fun typePlus(call: OngoingCall) {
         stopTone()
         typedDigits.update { TypedDigits.plus(it, call.id) }
+        keepWhileTyping(call.id)
     }
 
     /** Forgets everything typed, once the ended screen that offers it has gone. */

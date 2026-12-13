@@ -1,14 +1,10 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -18,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 private val AuroraBase = Color(0xFF070A14)
 
@@ -35,28 +32,35 @@ private val AuroraGlows = listOf(
 private const val DRIFT_MILLIS = 24_000
 
 /**
+ * The pause between the glows' moves: with the frame each one waits for, about 18 steps a second.
+ * They drift a few pixels a second and are soft all over, so that looks as smooth as 60 steps
+ * while redrawing the full screen less than a third as often.
+ */
+private const val DRIFT_STEP_MILLIS = 40L
+
+/**
  * The call screen's background: a near-black base with slow-moving glows of blue, violet and
  * teal. The motion is read only while drawing, so it never recomposes. [animate] false draws it
  * still, for small previews.
  */
 @Composable
 fun Modifier.callBackdrop(animate: Boolean = true): Modifier {
-    val drift: State<Float> = if (animate) {
-        rememberInfiniteTransition(label = "aurora").animateFloat(
-            initialValue = 0f,
-            targetValue = (2 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(DRIFT_MILLIS, easing = LinearEasing), RepeatMode.Restart),
-            label = "drift",
-        )
-    } else {
-        remember { StillState }
+    val drift = remember { mutableFloatStateOf(0f) }
+    if (animate) {
+        LaunchedEffect(Unit) {
+            val start = withFrameMillis { it }
+            while (true) {
+                withFrameMillis { now ->
+                    drift.floatValue = ((now - start) % DRIFT_MILLIS) / DRIFT_MILLIS.toFloat() * FULL_TURN
+                }
+                delay(DRIFT_STEP_MILLIS)
+            }
+        }
     }
-    return drawBehind { drawAurora(drift.value) }
+    return drawBehind { drawAurora(drift.floatValue) }
 }
 
-private object StillState : State<Float> {
-    override val value: Float = 0f
-}
+private const val FULL_TURN = (2 * PI).toFloat()
 
 private fun DrawScope.drawAurora(t: Float) {
     drawRect(AuroraBase)

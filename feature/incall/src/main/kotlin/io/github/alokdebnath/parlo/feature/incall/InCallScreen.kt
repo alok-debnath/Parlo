@@ -308,8 +308,8 @@ private fun ActiveCall(
                 viewModel,
             )
             // The header: status row, then name and number, then the tones typed on the keypad.
-            // The button sits at its top end and the menu is anchored at its bottom end, so the
-            // popup opens under the header.
+            // The ⋮ button sits at its top end, and its menu opens over the button, as every menu
+            // in the app does.
             Box(Modifier.fillMaxWidth()) {
                 if (poster) {
                     PosterHeader(call, state, recordingSince, keypad = keypad, digits = typed, keypadShown = showKeypad)
@@ -328,13 +328,14 @@ private fun ActiveCall(
                 }
                 Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).height(48.dp)) {
                     CallMenuButton(menuEntries.isNotEmpty()) { showMenu = true }
-                }
-                Box(Modifier.align(Alignment.BottomEnd).padding(end = 4.dp)) {
                     ParloMenu(
                         expanded = showMenu,
                         onDismiss = { showMenu = false },
                         entries = menuEntries,
-                        // Opaque: the call screen's own surfaces are see-through.
+                        // Frosted, blurring the call screen behind it (InCallActivity marks the
+                        // screen as what pop-ups blur), with the theme's highest surface as its
+                        // tint: a stronger card than elsewhere, as the call screen's own surfaces
+                        // are see-through.
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
                 }

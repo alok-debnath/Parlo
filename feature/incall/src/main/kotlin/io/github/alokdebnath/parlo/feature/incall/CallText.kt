@@ -8,6 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.R as DesignR
 import io.github.alokdebnath.parlo.core.designsystem.format.formatElapsed
 import io.github.alokdebnath.parlo.core.model.CallState
@@ -68,10 +71,14 @@ internal fun callStatus(call: OngoingCall): String = when (call.state) {
 @Composable
 internal fun rememberElapsed(sinceMillis: Long): String {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(sinceMillis) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000 - now % 1_000)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Ticks only while the screen can be seen; it catches up at once when it comes back.
+    LaunchedEffect(sinceMillis, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(1_000 - now % 1_000)
+            }
         }
     }
     return formatElapsed(((now - sinceMillis) / 1_000).coerceAtLeast(0))

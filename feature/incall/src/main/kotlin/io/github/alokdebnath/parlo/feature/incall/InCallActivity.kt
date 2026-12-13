@@ -64,6 +64,7 @@ class InCallActivity : ComponentActivity() {
                 settingsRepository.appearance.collect { value = it }
             }.value
             ParloTheme(style = look.themeStyle, darkMode = DarkMode.Dark) {
+                // What the ⋮ menu blurs behind itself. It costs nothing while the menu is closed.
                 HazeSourceHost(Modifier.fillMaxSize()) {
                     KeyboardDismissOnTapOutside(Modifier.fillMaxSize()) {
                         InCallScreen(onFinished = ::finishAndRemoveTask, viewModel = viewModel)

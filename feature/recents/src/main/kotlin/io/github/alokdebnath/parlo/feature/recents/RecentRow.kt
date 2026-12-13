@@ -7,6 +7,8 @@ import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -83,6 +85,7 @@ import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.SavedTypedDigits
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.telecom.WhatsApp
@@ -108,6 +111,9 @@ internal fun RecentRow(
     name: String?,
     recordings: List<Recording>,
     voiceMessages: List<VoiceMessage>,
+    typedDigits: SavedTypedDigits?,
+    onCallTyped: (String) -> Unit,
+    onDeleteTyped: (SavedTypedDigits) -> Unit,
     onPlayVoiceMessage: (VoiceMessage) -> Unit,
     expanded: Boolean,
     selecting: Boolean,
@@ -126,7 +132,6 @@ internal fun RecentRow(
     val shownName = call.shownName(name)
     // A blank cached name is no name: the number or the reason there is none shows instead.
     val title = shownName ?: call.copy(cachedName = null).displayName()
-    val missed = call.type.isMissedKind
     val named = shownName != null
     val highlight = MaterialTheme.colorScheme.primary
     // The title is the name, or the number when there is no name: highlight whichever it is. An
@@ -177,115 +182,58 @@ internal fun RecentRow(
                 ),
         ) {
             // The row's own pieces (direction icon, name, number, time) move and resize into the
-            // expanded layout instead of being swapped for it; only new pieces fade in.
-            SharedTransitionLayout {
-                AnimatedContent(
-                    targetState = expanded && !selecting,
-                    transitionSpec = {
-                        fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) using
-                            SizeTransform(clip = false) { _, _ -> ParloMotion.standard() }
-                    },
-                    label = "row header",
-                ) { open ->
-                    val morph = RowMorph(this@SharedTransitionLayout, this)
-                    if (open) {
-                        ExpandedHeader(
-                            call = call,
-                            title = titleText,
-                            shownName = shownName,
-                            match = match,
-                            recordings = recordings,
-                            morph = morph,
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.padding(
-                                start = RECENT_ROW_START,
-                                end = 20.dp,
-                                top = 16.dp,
-                                bottom = 16.dp,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(RECENT_ROW_GAP),
-                        ) {
-                            // One UI leads with the call's direction, not a picture: quicker to scan.
-                            // Entering selection, the call's icon turns into its checkbox and back.
-                            SelectableLeading(selecting = selecting, selected = selected, size = RECENT_LEADING_SIZE) {
-                                Icon(
-                                    call.type.icon,
-                                    contentDescription = call.type.label(),
-                                    modifier = Modifier.morph(morph, MorphKey.Icon).size(18.dp),
-                                    tint = call.type.tint(),
-                                )
-                            }
-                            Column(Modifier.weight(1f)) {
-                                // The name alone is the shared piece, so it grows into the expanded title
-                                // as the same text; the count beside it just fades. TalkBack reads both
-                                // as one.
-                                Row(Modifier.semantics(mergeDescendants = true) {}) {
-                                    Text(
-                                        text = titleText,
-                                        style = ParloThemeExtras.typography.listTitle,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false).morph(morph, MorphKey.Title),
-                                    )
-                                    if (group.count > 1) {
-                                        Text(
-                                            text = " (${group.count})",
-                                            style = ParloThemeExtras.typography.listTitle,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                                if (detailText.isNotEmpty()) {
-                                    Text(
-                                        text = detailText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.morph(morph, MorphKey.Detail),
-                                    )
-                                }
-                            }
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = rememberTimeOfDay(call.dateMillis),
-                                    style = ParloThemeExtras.typography.listCaption,
-                                    modifier = Modifier.morph(morph, MorphKey.Time),
-                                    fontWeight = if (missed) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (missed) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                                // Small status marks under the time, as One UI shows them.
-                                if (recordings.isNotEmpty() || voiceMessages.isNotEmpty()) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        if (voiceMessages.isNotEmpty()) {
-                                            VoiceMessageMark(unheard = voiceMessages.any { it.isNew })
-                                        }
-                                        if (recordings.isNotEmpty()) {
-                                            Icon(
-                                                ParloIcons.Microphone,
-                                                contentDescription = stringResource(
-                                                    R.string.feature_recents_has_recording,
-                                                ),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+            // expanded layout instead of being swapped for it; only new pieces fade in. That
+            // machinery is only there while the row is open or moving: a closed row is the plain
+            // compact line, which keeps scrolling through a long list light.
+            val open = expanded && !selecting
+            val header = remember { MutableTransitionState(open) }
+            header.targetState = open
+            if (open || header.currentState || !header.isIdle) {
+                SharedTransitionLayout {
+                    rememberTransition(header, label = "row header").AnimatedContent(
+                        transitionSpec = {
+                            fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) using
+                                SizeTransform(clip = false) { _, _ -> ParloMotion.standard() }
+                        },
+                    ) { shown ->
+                        val morph = RowMorph(this@SharedTransitionLayout, this)
+                        if (shown) {
+                            ExpandedHeader(
+                                call = call,
+                                title = titleText,
+                                shownName = shownName,
+                                match = match,
+                                recordings = recordings,
+                                typedDigits = typedDigits,
+                                onCallTyped = onCallTyped,
+                                onDeleteTyped = onDeleteTyped,
+                                morph = morph,
+                            )
+                        } else {
+                            CompactHeader(
+                                group,
+                                titleText,
+                                detailText,
+                                selecting,
+                                selected,
+                                recordings,
+                                voiceMessages,
+                                morph,
+                            )
                         }
                     }
                 }
+            } else {
+                CompactHeader(
+                    group,
+                    titleText,
+                    detailText,
+                    selecting,
+                    selected,
+                    recordings,
+                    voiceMessages,
+                    morph = null,
+                )
             }
             AnimatedVisibility(
                 visible = expanded && !selecting,
@@ -376,6 +324,9 @@ private fun ExpandedHeader(
     shownName: String?,
     match: CallMatch?,
     recordings: List<Recording>,
+    typedDigits: SavedTypedDigits?,
+    onCallTyped: (String) -> Unit,
+    onDeleteTyped: (SavedTypedDigits) -> Unit,
     morph: RowMorph,
 ) {
     val typeColor = call.type.tint()
@@ -517,6 +468,7 @@ private fun ExpandedHeader(
                 }
             }
         }
+        TypedDigitsLine(typedDigits, onCall = onCallTyped, onDelete = onDeleteTyped)
     }
 }
 
@@ -579,6 +531,109 @@ internal fun CallType.tint(): Color = when {
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
+/** A closed row's line: the call's direction, the name and number, and the time. */
+@Composable
+private fun CompactHeader(
+    group: CallLogGroup,
+    titleText: AnnotatedString,
+    detailText: AnnotatedString,
+    selecting: Boolean,
+    selected: Boolean,
+    recordings: List<Recording>,
+    voiceMessages: List<VoiceMessage>,
+    /** Null when the row isn't open or moving, so there is nothing to morph with. */
+    morph: RowMorph?,
+) {
+    val call = group.latest
+    val missed = call.type.isMissedKind
+    Row(
+        modifier = Modifier.padding(
+            start = RECENT_ROW_START,
+            end = 20.dp,
+            top = 16.dp,
+            bottom = 16.dp,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RECENT_ROW_GAP),
+    ) {
+        // One UI leads with the call's direction, not a picture: quicker to scan.
+        // Entering selection, the call's icon turns into its checkbox and back.
+        SelectableLeading(selecting = selecting, selected = selected, size = RECENT_LEADING_SIZE) {
+            Icon(
+                call.type.icon,
+                contentDescription = call.type.label(),
+                modifier = Modifier.morph(morph, MorphKey.Icon).size(18.dp),
+                tint = call.type.tint(),
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            // The name alone is the shared piece, so it grows into the expanded title
+            // as the same text; the count beside it just fades. TalkBack reads both
+            // as one.
+            Row(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(
+                    text = titleText,
+                    style = ParloThemeExtras.typography.listTitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).morph(morph, MorphKey.Title),
+                )
+                if (group.count > 1) {
+                    Text(
+                        text = " (${group.count})",
+                        style = ParloThemeExtras.typography.listTitle,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (detailText.isNotEmpty()) {
+                Text(
+                    text = detailText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.morph(morph, MorphKey.Detail),
+                )
+            }
+        }
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = rememberTimeOfDay(call.dateMillis),
+                style = ParloThemeExtras.typography.listCaption,
+                modifier = Modifier.morph(morph, MorphKey.Time),
+                fontWeight = if (missed) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (missed) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            // Small status marks under the time, as One UI shows them.
+            if (recordings.isNotEmpty() || voiceMessages.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (voiceMessages.isNotEmpty()) {
+                        VoiceMessageMark(unheard = voiceMessages.any { it.isNew })
+                    }
+                    if (recordings.isNotEmpty()) {
+                        Icon(
+                            ParloIcons.Microphone,
+                            contentDescription = stringResource(
+                                R.string.feature_recents_has_recording,
+                            ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** The scopes a row's pieces need to move between its compact and expanded layouts. */
 private class RowMorph(val shared: SharedTransitionScope, val visibility: AnimatedVisibilityScope)
 
@@ -591,17 +646,23 @@ private enum class MorphKey { Icon, Title, Detail, Time }
  * after a name, a colour), they cross-fade while moving.
  */
 @Composable
-private fun Modifier.morph(morph: RowMorph, key: MorphKey): Modifier = with(morph.shared) {
-    sharedBounds(
-        sharedContentState = rememberSharedContentState(key),
-        animatedVisibilityScope = morph.visibility,
-        // Both versions sit in the same moving bounds, so a short cross-fade reads as one piece
-        // changing weight or colour, never as a gap or a double image.
-        enter = fadeIn(tween(durationMillis = MORPH_FADE_MILLIS)),
-        exit = fadeOut(tween(durationMillis = MORPH_FADE_MILLIS)),
-        boundsTransform = MorphBounds,
-        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Fit, Alignment.CenterStart),
-    )
+private fun Modifier.morph(morph: RowMorph?, key: MorphKey): Modifier = if (morph ==
+    null
+) {
+    this
+} else {
+    with(morph.shared) {
+        sharedBounds(
+            sharedContentState = rememberSharedContentState(key),
+            animatedVisibilityScope = morph.visibility,
+            // Both versions sit in the same moving bounds, so a short cross-fade reads as one piece
+            // changing weight or colour, never as a gap or a double image.
+            enter = fadeIn(tween(durationMillis = MORPH_FADE_MILLIS)),
+            exit = fadeOut(tween(durationMillis = MORPH_FADE_MILLIS)),
+            boundsTransform = MorphBounds,
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Fit, Alignment.CenterStart),
+        )
+    }
 }
 
 private val MorphBounds = BoundsTransform { _, _ -> ParloMotion.standard() }

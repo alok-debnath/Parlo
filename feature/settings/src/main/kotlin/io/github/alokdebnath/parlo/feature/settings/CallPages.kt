@@ -187,14 +187,24 @@ internal fun AnsweringPage(navigator: SettingsNavigator, viewModel: SettingsView
         cardGroup(
             "other",
             header = resources.getString(R.string.feature_settings_other),
-            rows = listOf {
-                SwitchRow(
-                    stringResource(R.string.feature_settings_proximity),
-                    state.call.proximityScreenOff,
-                    { on -> viewModel.updateCall { it.copy(proximityScreenOff = on) } },
-                    subtitle = stringResource(R.string.feature_settings_proximity_summary),
-                )
-            },
+            rows = listOf(
+                {
+                    SwitchRow(
+                        stringResource(R.string.feature_settings_proximity),
+                        state.call.proximityScreenOff,
+                        { on -> viewModel.updateCall { it.copy(proximityScreenOff = on) } },
+                        subtitle = stringResource(R.string.feature_settings_proximity_summary),
+                    )
+                },
+                {
+                    SwitchRow(
+                        stringResource(R.string.feature_settings_keep_typed),
+                        state.call.keepTypedDigits,
+                        viewModel::setKeepTypedDigits,
+                        subtitle = stringResource(R.string.feature_settings_keep_typed_summary),
+                    )
+                },
+            ),
         )
     }
 }

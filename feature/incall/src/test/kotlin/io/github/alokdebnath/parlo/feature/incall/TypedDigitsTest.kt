@@ -43,14 +43,4 @@ class TypedDigitsTest {
         assertEquals(TypedDigits.MAX_LENGTH, typed.getValue("a").length)
         assertTrue(typed.getValue("a").endsWith("19"))
     }
-
-    @Test
-    fun recognisesPhoneNumbers() {
-        listOf("+44", "+447700900123", "12345", "07700900123").forEach {
-            assertTrue(it, TypedDigits.looksLikeNumber(it))
-        }
-        listOf("", "+", "1234", "123#", "*21*", "12+345", "1+").forEach {
-            assertFalse(it, TypedDigits.looksLikeNumber(it))
-        }
-    }
 }
