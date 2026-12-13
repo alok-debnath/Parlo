@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.appicon.AppIcon
+import io.github.alokdebnath.parlo.core.data.appicon.AppIconSwitcher
 import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumber
 import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
@@ -33,6 +35,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** [loaded] is false until the saved settings have been read; pages show placeholders until then. */
@@ -54,10 +58,16 @@ class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val blocked: BlockedNumbersRepository,
     private val contacts: ContactsRepository,
+    private val appIcons: AppIconSwitcher,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val isDefault = MutableStateFlow(DialerRole.isHeld(context))
     private val accounts = MutableStateFlow<List<ContactAccount>>(emptyList())
+    private val appIconLock = Mutex()
+    private val _appIcon = MutableStateFlow(AppIcon.Cradle)
+
+    /** The launcher icon in use, read from the package manager. */
+    val appIcon: StateFlow<AppIcon> = _appIcon
 
     val uiState: StateFlow<SettingsUiState> = combine(
         settings.callSettings,
@@ -90,10 +100,12 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { accounts.value = contacts.writableAccounts() }
+        refreshAppIcon()
     }
 
     fun refreshRole() {
         isDefault.value = DialerRole.isHeld(context)
+        refreshAppIcon()
     }
 
     fun updateCall(transform: (CallSettings) -> CallSettings) {
@@ -106,6 +118,23 @@ class SettingsViewModel @Inject constructor(
 
     fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings) {
         viewModelScope.launch { settings.updateAppearance(transform) }
+    }
+
+    private fun refreshAppIcon() {
+        viewModelScope.launch { _appIcon.value = withContext(Dispatchers.IO) { appIcons.current() } }
+    }
+
+    /** Switches the launcher icon. One switch at a time; afterwards the UI shows what the system really has. */
+    fun selectAppIcon(icon: AppIcon) {
+        _appIcon.value = icon
+        viewModelScope.launch {
+            _appIcon.value = withContext(Dispatchers.IO) {
+                appIconLock.withLock {
+                    runCatching { appIcons.select(icon) }.onFailure { Log.e(TAG, "App icon not switched", it) }
+                    appIcons.current()
+                }
+            }
+        }
     }
 
     fun block(number: String) {

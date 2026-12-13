@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -174,8 +175,8 @@ class VoicemailStatusNotifier @Inject constructor(
 
     /** Opens the app on the recorder's settings, where pairing and starting are. */
     private fun openRecorderSettings(): PendingIntent {
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent().setPackage(context.packageName)
+        // Named explicitly: a launcher alias may be disabled by the icon picker.
+        val launch = Intent().setComponent(ComponentName(context.packageName, MAIN_ACTIVITY))
         launch.setAction(ACTION_SHOW_RECORDER_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(

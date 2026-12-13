@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -49,7 +50,8 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
  * Used for settings that are best chosen by looking, such as the call display or background.
  *
  * Up to three options share the card's width; more scroll sideways, each at [optionWidth].
- * [illustration] draws one option inside a phone-shaped frame.
+ * [illustration] draws one option inside a frame that is phone-shaped unless [previewShape] and
+ * [previewAspectRatio] say otherwise (the app icon picker uses a squircle). [footnote] is a quiet note under the card.
  */
 @Composable
 fun <T> IllustratedChoice(
@@ -59,7 +61,10 @@ fun <T> IllustratedChoice(
     label: @Composable (T) -> String,
     modifier: Modifier = Modifier,
     description: String? = null,
+    footnote: String? = null,
     optionWidth: Dp = 84.dp,
+    previewShape: Shape = PHONE_SHAPE,
+    previewAspectRatio: Float = PHONE_ASPECT,
     illustration: @Composable (T) -> Unit,
 ) {
     val scrolls = options.size > 3
@@ -99,13 +104,26 @@ fun <T> IllustratedChoice(
                         selected = option == selected,
                         onSelect = { onSelect(option) },
                         modifier = if (scrolls) Modifier.width(optionWidth) else Modifier.weight(1f),
+                        previewShape = previewShape,
+                        previewAspectRatio = previewAspectRatio,
                         illustration = { illustration(option) },
                     )
                 }
             }
         }
+        if (footnote != null) {
+            Text(
+                text = footnote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = CARD_MARGIN + ROW_PADDING, vertical = 8.dp),
+            )
+        }
     }
 }
+
+private val PHONE_SHAPE = RoundedCornerShape(16.dp)
+private const val PHONE_ASPECT = 9f / 18.5f
 
 @Composable
 private fun ChoiceOption(
@@ -113,6 +131,8 @@ private fun ChoiceOption(
     selected: Boolean,
     onSelect: () -> Unit,
     modifier: Modifier,
+    previewShape: Shape,
+    previewAspectRatio: Float,
     illustration: @Composable () -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -129,7 +149,7 @@ private fun ChoiceOption(
     )
     // Same size either way, so an unpicked option never looks disabled; only its frame changes.
     val scale by animateFloatAsState(if (selected) 1f else 0.985f, ParloMotion.bouncy(), label = "scale")
-    val frameShape = RoundedCornerShape(16.dp)
+    val frameShape = previewShape
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -147,10 +167,10 @@ private fun ChoiceOption(
     ) {
         Box(
             Modifier
-                // A slim phone, about a real one's proportions, not a fat card.
+                // The frame's shape and proportions come from the caller; by default a slim phone.
                 .fillMaxWidth(0.62f)
                 .widthIn(max = 76.dp)
-                .aspectRatio(9f / 18.5f)
+                .aspectRatio(previewAspectRatio)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale

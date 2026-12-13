@@ -108,6 +108,12 @@
     <string name="feature_settings_dark_system">Follow system</string>
     <string name="feature_settings_dark_light">Light</string>
     <string name="feature_settings_dark_dark">Dark</string>
+    <string name="feature_settings_app_icon">App icon</string>
+    <string name="feature_settings_app_icon_note">The launcher may take a moment to show the new icon.</string>
+    <string name="feature_settings_app_icon_cradle">Cradle</string>
+    <string name="feature_settings_app_icon_echo">Echo</string>
+    <string name="feature_settings_app_icon_embrace">Embrace</string>
+    <string name="feature_settings_app_icon_fold">Fold</string>
 
     <!-- Backup -->
     <string name="feature_settings_backup_export">Back up settings to a file</string>

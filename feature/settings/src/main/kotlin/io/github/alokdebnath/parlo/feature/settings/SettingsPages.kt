@@ -69,6 +69,7 @@ internal fun Page(
 @Composable
 internal fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val appIcon by viewModel.appIcon.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     Page(R.string.feature_settings_appearance, navigator, loaded = state.loaded) {
         cardItem("theme") {
@@ -88,6 +89,9 @@ internal fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsVie
                 label = { mode -> stringResource(mode.label()) },
                 description = resources.getString(R.string.feature_settings_dark_mode),
             ) { mode -> DarkModePreview(mode) }
+        }
+        cardItem("icon") {
+            AppIconChoice(selected = appIcon, onSelect = viewModel::selectAppIcon)
         }
     }
 }
