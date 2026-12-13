@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
         val data = intent.data
         val isContactUri = data?.authority == ContactsContract.AUTHORITY
         when {
-            intent.component?.className?.endsWith(".ContactsLauncher") == true ->
+            intent.component?.className?.substringAfterLast('.')?.startsWith(CONTACTS_ALIAS_PREFIX) == true ->
                 pendingDestination.value =
                     StartDestination.Contacts
 
@@ -129,6 +129,9 @@ class MainActivity : ComponentActivity() {
     }.getOrNull()
 
     companion object {
+        /** Class-name prefix of the Contacts launcher aliases (`ContactsCradle`, ...), which open on Contacts. */
+        private const val CONTACTS_ALIAS_PREFIX = "Contacts"
+
         const val ACTION_SHOW_RECENTS = "io.github.alokdebnath.parlo.action.SHOW_RECENTS"
 
         /** Sent by core:recorder's voicemail status notice; kept in step with its constant. */

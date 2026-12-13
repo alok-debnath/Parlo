@@ -144,13 +144,53 @@
         </activity-alias>
 
         <!--
-            A second launcher icon that opens straight to contacts, like Samsung's Contacts app.
-            It keeps the Cradle icon: following the picker would need four more aliases.
+            A second launcher icon that opens straight to contacts, like Samsung's Contacts app. One alias per
+            icon style, enabled and disabled together with the phone alias of the same style.
         -->
         <activity-alias
-            android:name=".ContactsLauncher"
+            android:name=".ContactsCradle"
+            android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_cradle"
+            android:icon="@mipmap/ic_launcher_cradle_contacts"
+            android:label="@string/contacts_app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ContactsEcho"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_echo_contacts"
+            android:label="@string/contacts_app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ContactsEmbrace"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_embrace_contacts"
+            android:label="@string/contacts_app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ContactsFold"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fold_contacts"
             android:label="@string/contacts_app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
