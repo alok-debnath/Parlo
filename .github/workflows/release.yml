@@ -58,19 +58,8 @@ jobs:
           ./gradlew :app:assembleFullRelease -Pparlo.distribution=github -Pparlo.version="$PARLO_VERSION"
           ./gradlew :app:bundlePlayRelease -Pparlo.version="$PARLO_VERSION"
 
-      # Same check as CI: R8 renames classes, so the mapping file is what proves the play build
-      # has no recorder.
       - name: Check the play build has no recorder
-        run: |
-          recorder='^io\.github\.alokdebnath\.parlo\.(core\.adb|core\.recorder|recorder\.daemon|feature\.recorder)\.'
-          for build in fullRelease playRelease; do
-            test -s "app/build/outputs/mapping/$build/mapping.txt" || { echo "Missing R8 mapping for $build" >&2; exit 1; }
-          done
-          grep -q -E "$recorder" app/build/outputs/mapping/fullRelease/mapping.txt
-          if grep -q -E "$recorder|^rikka\.shizuku\." app/build/outputs/mapping/playRelease/mapping.txt; then
-            echo "The play build contains recorder code" >&2
-            exit 1
-          fi
+        run: .github/scripts/check-flavors.sh
 
       # The GitHub APK must have the updater (or people would never hear of new releases), and the
       # play bundle must not.

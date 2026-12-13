@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.data.util.isGranted
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.GreetingChoice
 import io.github.alokdebnath.parlo.core.model.GreetingSlot
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -82,22 +85,25 @@ class CallAssistantSettingsViewModel @Inject constructor(
     @Volatile private var ttsReady = false
     private var previewTimeout: Job? = null
 
+    /** Only changes with the settings, not with every recording tick. */
+    private val defaultTexts = settings.callAssistantSettings.map { current ->
+        GreetingSlot.entries.associateWith { lines.resolve(current.greeting(it).copy(text = "")).text }
+    }.distinctUntilChanged()
+
     val uiState: StateFlow<CallAssistantUiState> = combine(
         settings.callAssistantSettings,
         recorder.state,
         clips,
         previewing,
-        combine(voices, message, ::Pair),
-    ) { current, recorderState, clipStates, preview, (voiceLanguages, notice) ->
+        combine(voices, message, defaultTexts, ::Triple),
+    ) { current, recorderState, clipStates, preview, (voiceLanguages, notice, texts) ->
         CallAssistantUiState(
             settings = current,
             recorderSetUp = recorderState.availability != RecorderAvailability.NotSetUp,
             clips = clipStates,
             previewing = preview,
             voices = voiceLanguages,
-            defaultTexts = GreetingSlot.entries.associateWith {
-                lines.resolve(current.greeting(it).copy(text = "")).text
-            },
+            defaultTexts = texts,
             message = notice,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallAssistantUiState())
@@ -126,8 +132,7 @@ class CallAssistantSettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.updateCallAssistantSettings(transform) }
     }
 
-    fun hasMicPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED
+    fun hasMicPermission() = context.isGranted(Manifest.permission.RECORD_AUDIO)
 
     fun startRecording(slot: GreetingSlot) {
         if (recordJob?.isActive == true || !hasMicPermission()) return

@@ -6,7 +6,6 @@ import android.provider.ContactsContract.CommonDataKinds.Phone as PhoneKind
 import android.provider.ContactsContract.CommonDataKinds.Relation as RelationKind
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal as StructuredPostalKind
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import io.github.alokdebnath.parlo.core.model.LabeledValue
 

@@ -92,10 +92,6 @@ import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.telecom.WhatsApp
 import io.github.alokdebnath.parlo.core.telecom.rememberWhatsAppFor
 
-/**
- * One line of Recents: tap to expand with Call, Message and Details; swipe right to call and
- * left to message; long-press to start selecting.
- */
 private val RECENT_ROW_START = 18.dp
 private val RECENT_LEADING_SIZE = 22.dp
 private val RECENT_ROW_GAP = 16.dp
@@ -106,6 +102,10 @@ private const val DETAIL_GAP = "  "
 /** Where a row's text starts: the divider under a row begins here. */
 internal val RECENT_TEXT_START = RECENT_ROW_START + RECENT_LEADING_SIZE + RECENT_ROW_GAP
 
+/**
+ * One line of Recents: tap to expand with Call, Message and Details; swipe right to call and
+ * left to message; long-press to start selecting.
+ */
 @Composable
 internal fun RecentRow(
     group: CallLogGroup,

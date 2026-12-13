@@ -5,9 +5,7 @@ data class CallAudio(
     val muted: Boolean = false,
     val route: AudioRoute = AudioRoute.Earpiece,
     val available: List<AudioRoute> = listOf(AudioRoute.Earpiece, AudioRoute.Speaker),
-) {
-    val hasBluetooth: Boolean get() = available.any { it is AudioRoute.Bluetooth }
-}
+)
 
 sealed interface AudioRoute {
     data object Earpiece : AudioRoute

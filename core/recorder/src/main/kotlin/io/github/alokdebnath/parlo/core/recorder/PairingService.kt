@@ -14,14 +14,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.core.app.ServiceCompat
 import dagger.hilt.android.AndroidEntryPoint
-import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
-import io.github.alokdebnath.parlo.core.model.RecorderMode
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -34,8 +31,6 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class PairingService : Service() {
     @Inject lateinit var recorder: RecorderManager
-
-    @Inject lateinit var settings: SettingsRepository
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
@@ -74,8 +69,7 @@ class PairingService : Service() {
                 return@launch
             }
             show(progress(getString(R.string.core_recorder_starting)))
-            val keepRunning = settings.recordingSettings.first().mode == RecorderMode.KeepRunning
-            val running = recorder.startForSetup(keepRunning)
+            val running = recorder.startForSetup()
             working = false
             val problem = recorder.state.value.problem
             if (!running) {

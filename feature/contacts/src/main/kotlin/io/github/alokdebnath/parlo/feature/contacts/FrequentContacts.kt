@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.feature.contacts
 
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.ContactPhone
+import io.github.alokdebnath.parlo.core.model.numberTail
 
 /**
  * The contacts called or calling most in the last [windowDays] days, most frequent first, as One
@@ -37,14 +38,7 @@ internal fun frequentContacts(
         .map { it.key }
 }
 
-private fun tail(number: String): String? {
-    val digits = number.filter(Char::isDigit)
-    return when {
-        digits.length >= TAIL_DIGITS -> digits.takeLast(TAIL_DIGITS)
-        digits.length >= MIN_DIGITS -> digits
-        else -> null
-    }
-}
+private fun tail(number: String): String? = number.numberTail(TAIL_DIGITS).takeIf { it.length >= MIN_DIGITS }
 
 /** Local and international forms of a number share their last seven digits. */
 private const val TAIL_DIGITS = 7

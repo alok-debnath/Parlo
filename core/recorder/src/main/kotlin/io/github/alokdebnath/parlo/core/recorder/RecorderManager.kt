@@ -12,6 +12,8 @@ import io.github.alokdebnath.parlo.core.adb.AdbConnection
 import io.github.alokdebnath.parlo.core.adb.AdbDiscovery
 import io.github.alokdebnath.parlo.core.adb.AdbKey
 import io.github.alokdebnath.parlo.core.adb.AdbPairing
+import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.DaemonStatus
@@ -31,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -48,10 +51,11 @@ enum class RecorderAvailability {
     Starting,
 
     Running,
-}
+    ;
 
-/** Set up and wanted, but down. */
-internal fun isPaused(availability: RecorderAvailability) = availability == RecorderAvailability.Stopped
+    /** Set up but down: calls are not recorded, and the app says so and offers to resume. */
+    val isPaused: Boolean get() = this == Stopped
+}
 
 data class RecorderState(
     val availability: RecorderAvailability = RecorderAvailability.NotSetUp,
@@ -101,10 +105,14 @@ enum class RecorderProblem {
  * through the [RecorderRoute] the user chose (root, Shizuku, wireless debugging or a computer), and
  * gives the rest of the app [DaemonClient] access to it.
  *
- * Everything here is suspend and safe to call from the main thread.
+ * Calls that suspend run on the IO dispatcher, so they are safe from the main thread. The constructor,
+ * [isPaired] and [usbStartScript] read a few small marker files and so block briefly.
  */
 @Singleton
-class RecorderManager @Inject constructor(@ApplicationContext private val context: Context) {
+class RecorderManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settings: SettingsRepository,
+) {
     private val directory = File(context.noBackupFilesDir, "recorder")
     private val tokenFile = File(directory, "token")
     private val discovery by lazy { AdbDiscovery(context) }
@@ -126,16 +134,18 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
 
     /** Checks whether the daemon is up and current, and updates [state]. */
     suspend fun refresh(): Boolean = io {
-        val running = client.ping() == buildId()
-        // Also finds a daemon the app did not start (from a computer), so the screen shows it.
-        _state.update {
-            if (it.availability == RecorderAvailability.Starting) {
-                it
-            } else {
-                it.copy(availability = if (running) RecorderAvailability.Running else availabilityAtRest())
-            }
-        }
+        val running = client.ping() == buildId
+        publishRunning(running)
         running
+    }
+
+    /** Also finds a daemon the app did not start (from a computer), so the screen shows it. */
+    private fun publishRunning(running: Boolean) = _state.update {
+        if (it.availability == RecorderAvailability.Starting) {
+            it
+        } else {
+            it.copy(availability = if (running) RecorderAvailability.Running else availabilityAtRest())
+        }
     }
 
     /**
@@ -143,7 +153,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
      * left out of step. Also updates [state].
      */
     suspend fun verify(): Boolean = io {
-        client.ping() == buildId() && runCatching { client.status() }.isSuccess && refresh()
+        (client.ping() == buildId && runCatching { client.status() }.isSuccess).also { if (it) publishRunning(true) }
     }
 
     /**
@@ -162,7 +172,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             fail(RecorderProblem.WrongCode)
             return@io false
         }
-        File(directory, PAIRED_MARKER).writeText(System.currentTimeMillis().toString())
+        mark(PAIRED_MARKER)
         _state.update { it.copy(problem = null) }
         true
     }
@@ -174,24 +184,27 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     /**
      * Starts the daemon if it isn't already running, through the way that works (during a switch,
      * the previous way). Over wireless debugging with [keepRunning], it then switches wireless
-     * debugging off, which only happens while USB debugging keeps adbd (and so the daemon) alive.
+     * debugging off, which only happens while USB debugging keeps adbd (and so the daemon) alive;
+     * the user's recording mode says whether to.
      */
-    suspend fun ensureRunning(keepRunning: Boolean): Boolean = launchLock.withLock {
+    suspend fun ensureRunning(): Boolean = launchLock.withLock {
         if (refresh()) return@withLock true
         val state = _state.value
-        start(keepRunning, state.workingRoute ?: state.route)
+        start(state.workingRoute ?: state.route)
     }
 
     /**
      * For the setup guide: starts the daemon through the chosen way even if one started another way
      * is running, so the way is proven to work (and replaces that daemon).
      */
-    suspend fun startForSetup(keepRunning: Boolean): Boolean = launchLock.withLock {
+    suspend fun startForSetup(): Boolean = launchLock.withLock {
         if (refresh() && _state.value.setUp) return@withLock true
-        start(keepRunning, _state.value.route)
+        start(_state.value.route)
     }
 
-    private suspend fun start(keepRunning: Boolean, way: RecorderRoute?): Boolean {
+    private suspend fun keepRunning() = settings.recordingSettings.first().mode == RecorderMode.KeepRunning
+
+    private suspend fun start(way: RecorderRoute?): Boolean {
         val route = way ?: RecorderRoute.WirelessDebugging
         if (route == RecorderRoute.Computer) {
             fail(RecorderProblem.NeedsComputer)
@@ -208,7 +221,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
                 when (route) {
                     RecorderRoute.Root -> launchAsRoot()
                     RecorderRoute.Shizuku -> launchThroughShizuku()
-                    else -> launchOverWirelessDebugging(keepRunning)
+                    else -> launchOverWirelessDebugging(keepRunning())
                 }
             }
         } finally {
@@ -242,7 +255,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             markSetUp()
             _state.update { it.copy(problem = null) }
         } else {
-            File(directory, SET_UP_MARKER).delete()
+            unmark(SET_UP_MARKER)
             savePreviousRoute(previous)
             _state.update { it.copy(setUp = false, problem = null) }
         }
@@ -257,15 +270,13 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         when (RootShell.requestAccess()) {
             is RootResult.Done -> {
                 rootRefused = false
-                directory.mkdirs()
-                File(directory, ROOT_MARKER).writeText(System.currentTimeMillis().toString())
+                mark(ROOT_MARKER)
                 _state.update { it.copy(problem = null) }
                 true
             }
 
             RootResult.Refused -> {
-                rootRefused = true
-                File(directory, ROOT_MARKER).delete()
+                onRootRefused()
                 fail(RecorderProblem.RootDenied)
                 false
             }
@@ -275,6 +286,11 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
                 false
             }
         }
+    }
+
+    private fun onRootRefused() {
+        rootRefused = true
+        unmark(ROOT_MARKER)
     }
 
     /** Shows Shizuku's permission prompt; [state]'s problem says why when it isn't granted. */
@@ -412,13 +428,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         // The carrier has already changed, so the in-memory value follows it even if the marker
         // can't be written; it would only be stale after a restart.
         runCatching {
-            val marker = File(directory, CARRIER_OFF_MARKER)
-            if (off) {
-                directory.mkdirs()
-                marker.writeText(System.currentTimeMillis().toString())
-            } else {
-                marker.delete()
-            }
+            if (off) mark(CARRIER_OFF_MARKER) else unmark(CARRIER_OFF_MARKER)
         }.onFailure { Log.w(TAG, "Could not save the carrier voicemail marker", it) }
         _carrierBackupOff.value = off
     }
@@ -433,7 +443,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
      * starts.
      */
     internal fun usbStartScript(): String = synchronized(tokenLock) {
-        val token = savedToken() ?: Protocol.newToken().also(::saveToken)
+        val token = savedToken() ?: newSavedToken()
         watchForDaemon()
         launchCommand(token) + "\n"
     }
@@ -451,6 +461,19 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         Files.move(temporary.toPath(), tokenFile.toPath(), StandardCopyOption.ATOMIC_MOVE)
     }
 
+    /** Records [name] as true, with the time it became so. */
+    private fun mark(name: String) {
+        directory.mkdirs()
+        File(directory, name).writeText(System.currentTimeMillis().toString())
+    }
+
+    private fun unmark(name: String) {
+        File(directory, name).delete()
+    }
+
+    /** A new token, saved where [DaemonClient] looks, for the daemon about to be launched. */
+    private fun newSavedToken(): String = Protocol.newToken().also { synchronized(tokenLock) { saveToken(it) } }
+
     /** Notices a daemon started from outside the app, giving the script time to run. */
     private fun watchForDaemon() {
         watchJob?.cancel()
@@ -458,7 +481,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             // The script first stops any older daemon, which would answer a poll made too early.
             delay(WATCH_FIRST_POLL_MILLIS)
             repeat(START_POLLS) {
-                if (client.ping() == buildId()) {
+                if (client.ping() == buildId) {
                     // A computer's start is how the Computer way is set up; with no way chosen
                     // yet, it is the way in use.
                     val route = _state.value.route
@@ -475,7 +498,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         }
     }
 
-    private fun launchCommand(token: String) = DaemonLaunch.command(context.applicationInfo.sourceDir, token, buildId())
+    private fun launchCommand(token: String) = DaemonLaunch.command(context.applicationInfo.sourceDir, token, buildId)
 
     private suspend fun launchOverWirelessDebugging(keepRunning: Boolean): Boolean {
         val port = discovery.findConnectPort()
@@ -483,12 +506,10 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             fail(RecorderProblem.WirelessDebuggingOff, availabilityAtRest())
             return false
         }
-        val token = Protocol.newToken()
         val launched = runCatching {
             AdbConnection.open(LOOPBACK, port, key).use { adb ->
                 replaceOtherDaemon()
-                synchronized(tokenLock) { saveToken(token) }
-                adb.exec(launchCommand(token))
+                adb.exec(launchCommand(newSavedToken()))
             }
         }
         if (launched.isFailure) {
@@ -505,17 +526,14 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
 
     /** Runs the start script through `su`; the daemon then runs as root, which may record calls too. */
     private suspend fun launchAsRoot(): Boolean {
-        val token = Protocol.newToken()
-        synchronized(tokenLock) { saveToken(token) }
-        return when (RootShell.run(launchCommand(token), ROOT_START_TIMEOUT_MILLIS)) {
+        return when (RootShell.run(launchCommand(newSavedToken()), ROOT_START_TIMEOUT_MILLIS)) {
             is RootResult.Done -> {
                 rootRefused = false
                 awaitDaemon()
             }
 
             RootResult.Refused -> {
-                rootRefused = true
-                File(directory, ROOT_MARKER).delete()
+                onRootRefused()
                 fail(RecorderProblem.RootDenied, availabilityAtRest())
                 false
             }
@@ -543,9 +561,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             }
         }
         replaceOtherDaemon()
-        val token = Protocol.newToken()
-        synchronized(tokenLock) { saveToken(token) }
-        if (!ShizukuShell.run(launchCommand(token), SHIZUKU_START_TIMEOUT_MILLIS)) {
+        if (!ShizukuShell.run(launchCommand(newSavedToken()), SHIZUKU_START_TIMEOUT_MILLIS)) {
             fail(RecorderProblem.ShizukuNotRunning, availabilityAtRest())
             return false
         }
@@ -569,7 +585,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         val route = launching
         repeat(START_POLLS) {
             delay(START_POLL_MILLIS)
-            if (client.ping() == buildId()) {
+            if (client.ping() == buildId) {
                 // Only the way being set up proves itself; a start through the previous way doesn't.
                 if (route != null && _state.value.route == route) markSetUp()
                 _state.update { it.copy(availability = RecorderAvailability.Running, problem = null) }
@@ -582,11 +598,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     }
 
     private fun markSetUp() {
-        val marker = File(directory, SET_UP_MARKER)
-        if (!marker.isFile) {
-            directory.mkdirs()
-            marker.writeText(System.currentTimeMillis().toString())
-        }
+        if (!File(directory, SET_UP_MARKER).isFile) mark(SET_UP_MARKER)
         // The new way works, so the one it replaced is no longer needed.
         if (_state.value.previousRoute != null) savePreviousRoute(null)
         _state.update { if (it.setUp) it else it.copy(setUp = true) }
@@ -624,7 +636,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             route = RecorderRoute.WirelessDebugging
             runCatching {
                 File(directory, ROUTE_FILE).writeText(route.name)
-                File(directory, SET_UP_MARKER).writeText(System.currentTimeMillis().toString())
+                mark(SET_UP_MARKER)
             }
         }
         val setUp = route != null && File(directory, SET_UP_MARKER).isFile
@@ -645,14 +657,14 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     }
 
     /** Changes whenever Parlo is updated, so an update replaces the running daemon. */
-    private fun buildId(): String {
+    private val buildId: String by lazy {
         val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
         } else {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0)
         }
-        return "${info.longVersionCode}-${info.lastUpdateTime}"
+        "${info.longVersionCode}-${info.lastUpdateTime}"
     }
 
     private fun token(): ByteArray? = runCatching { Protocol.tokenBytes(tokenFile.readText().trim()) }.getOrNull()

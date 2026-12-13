@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.core.data.util
 
 import android.content.ContentResolver
 import android.database.ContentObserver
+import android.database.Cursor
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 /**
  * Runs [load] now and again every time [uri] (or anything under it) changes, off the main thread.
@@ -25,6 +27,18 @@ internal fun <T> ContentResolver.observe(uri: Uri, load: () -> T): Flow<T> = cal
     runCatching { registerContentObserver(uri, true, observer) }
     trySend(Unit)
     awaitClose { unregisterContentObserver(observer) }
-}.conflate().let { changes ->
-    kotlinx.coroutines.flow.flow { changes.collect { emit(load()) } }
-}.flowOn(Dispatchers.IO)
+}.conflate().map { load() }.flowOn(Dispatchers.IO)
+
+/** Runs [selection] against [uri] and maps every row; a failed or null query gives an empty list. */
+internal fun <T> ContentResolver.queryList(
+    uri: Uri,
+    projection: Array<String>,
+    selection: String? = null,
+    args: Array<String>? = null,
+    sort: String? = null,
+    map: (Cursor) -> T,
+): List<T> = runCatching {
+    query(uri, projection, selection, args, sort)?.use { cursor ->
+        buildList(cursor.count) { while (cursor.moveToNext()) add(map(cursor)) }
+    }
+}.getOrNull().orEmpty()

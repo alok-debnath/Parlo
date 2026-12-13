@@ -12,6 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.appicon.AppIconSwitcher
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.data.util.isGranted
 import io.github.alokdebnath.parlo.core.model.LauncherLook
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
 import javax.inject.Inject
@@ -119,9 +120,7 @@ class OnboardingViewModel @Inject constructor(
     }
 
     private fun grantedGroups(): Set<SetupPermission> = SetupPermission.on(Build.VERSION.SDK_INT).filter { group ->
-        group.permissions.all {
-            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-        }
+        group.permissions.all(context::isGranted)
     }.toSet()
 
     private companion object {

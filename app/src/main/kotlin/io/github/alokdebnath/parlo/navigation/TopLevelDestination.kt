@@ -9,7 +9,7 @@ import io.github.alokdebnath.parlo.feature.contacts.ContactsKey
 import io.github.alokdebnath.parlo.feature.dialer.DialerKey
 import io.github.alokdebnath.parlo.feature.recents.RecentsKey
 
-/** The bottom tabs: Recents first, as the screen Parlo opens on, then Keypad and Contacts. Recordings live inside Recents. */
+/** The bottom tabs, Recents first. */
 internal enum class TopLevelDestination(
     val key: NavKey,
     val icon: ImageVector,

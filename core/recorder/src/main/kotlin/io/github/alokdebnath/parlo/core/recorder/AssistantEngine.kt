@@ -234,14 +234,12 @@ internal class AssistantEngine(
         val state = calls.state.value
         val call = state.call(callId) ?: return
         val current = settings.first()
+        fired += callId
         if (AssistantRules.shouldAnswer(current, call, isContact(call.number), otherLiveCalls(state, callId))) {
             // This timer is about to see the call go active; take it out of the map first so
             // onCallsChanged does not cancel the very job that is answering.
-            fired += callId
             waiting.remove(callId)
             sessionScope.launch { takeMessage(callId) }
-        } else {
-            fired += callId
         }
     }
 

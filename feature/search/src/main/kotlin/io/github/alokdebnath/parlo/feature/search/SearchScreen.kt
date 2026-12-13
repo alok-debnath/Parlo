@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.alokdebnath.parlo.core.data.util.toLocalDate
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
@@ -420,5 +421,3 @@ private fun CallLine(call: CallLogEntry) {
 private val FIELD_HEIGHT = 52.dp
 private val TOUCH_TARGET = 48.dp
 private const val STATE_HEIGHT_FRACTION = 0.6f
-
-private fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()

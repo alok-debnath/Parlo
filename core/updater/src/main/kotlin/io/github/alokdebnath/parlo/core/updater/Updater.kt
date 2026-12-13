@@ -85,12 +85,7 @@ internal class Updater @Inject constructor(
         (context.applicationContext as Application).registerActivityLifecycleCallbacks(ReturnWatcher())
         scope.launch {
             busy.withLock { restore() }
-            if (store.autoCheck.first()) {
-                UpdateCheckWorker.schedule(context)
-                if (checkDue(store.lastCheckMillis(), System.currentTimeMillis())) checkNow(userAsked = false)
-            } else {
-                UpdateCheckWorker.cancel(context)
-            }
+            applyAutoCheck(store.autoCheck.first())
         }
     }
 
@@ -163,12 +158,17 @@ internal class Updater @Inject constructor(
     override fun setAutoCheck(enabled: Boolean) {
         scope.launch {
             store.setAutoCheck(enabled)
-            if (enabled) {
-                UpdateCheckWorker.schedule(context)
-                if (checkDue(store.lastCheckMillis(), System.currentTimeMillis())) checkNow(userAsked = false)
-            } else {
-                UpdateCheckWorker.cancel(context)
-            }
+            applyAutoCheck(enabled)
+        }
+    }
+
+    /** Schedules the daily background check, with one now if it is due, or cancels it. */
+    private suspend fun applyAutoCheck(enabled: Boolean) {
+        if (enabled) {
+            UpdateCheckWorker.schedule(context)
+            if (checkDue(store.lastCheckMillis(), System.currentTimeMillis())) checkNow(userAsked = false)
+        } else {
+            UpdateCheckWorker.cancel(context)
         }
     }
 

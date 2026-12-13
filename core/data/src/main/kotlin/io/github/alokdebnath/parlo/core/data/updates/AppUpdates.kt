@@ -41,7 +41,10 @@ sealed interface UpdateStatus {
     data class Available(override val update: AppUpdate) : WithUpdate
 
     /** Downloading; [progress] is 0 to 1. */
-    data class Downloading(override val update: AppUpdate, val progress: Float) : WithUpdate
+    data class Downloading(override val update: AppUpdate, val progress: Float) : WithUpdate {
+        /** [progress] in whole tens of percent (0, 10 ... 100), so the text changes only now and then. */
+        val percent: Int get() = (progress * 10).toInt() * 10
+    }
 
     /** Checking that the download is a genuine, newer Parlo. */
     data class Verifying(override val update: AppUpdate) : WithUpdate

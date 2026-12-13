@@ -3,8 +3,6 @@ plugins {
 }
 
 dependencies {
-    implementation(projects.core.data)
     implementation(projects.core.telecom)
-    implementation(libs.androidx.activity.compose)
     implementation(libs.coil.compose)
 }

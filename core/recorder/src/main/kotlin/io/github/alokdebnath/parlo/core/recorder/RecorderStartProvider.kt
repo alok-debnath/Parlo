@@ -58,7 +58,6 @@ class RecorderStartProvider : ContentProvider() {
             ParcelFileDescriptor.AutoCloseOutputStream(write).use { it.write(script.toByteArray()) }
         } catch (e: IOException) {
             read.close()
-            write.close()
             throw e
         }
         return read

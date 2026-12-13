@@ -23,11 +23,16 @@ import kotlinx.coroutines.flow.update
  */
 @Singleton
 class CallController @Inject constructor(private val accounts: PhoneAccounts) {
-    private val calls = linkedMapOf<String, Call>()
+    // Replaced, never mutated: the call assistant answers and hangs up from a background thread, while
+    // Telecom adds and removes calls on the main one.
+    @Volatile private var calls = emptyMap<String, Call>()
+
+    // The maps below are only used on the main thread.
     private val idOf = IdentityHashMap<Call, String>()
     private val postDialWaits = mutableMapOf<String, String>()
     private var nextId = 0L
-    private var bridge: InCallBridge? = null
+
+    @Volatile private var bridge: InCallBridge? = null
 
     private val _state = MutableStateFlow(CallsState())
     val state: StateFlow<CallsState> = _state.asStateFlow()
@@ -67,7 +72,7 @@ class CallController @Inject constructor(private val accounts: PhoneAccounts) {
     fun onCallAdded(call: Call) {
         val id = "call-${nextId++}"
         idOf[call] = id
-        calls[id] = call
+        calls += id to call
         call.registerCallback(callback)
         publish()
     }
@@ -75,7 +80,7 @@ class CallController @Inject constructor(private val accounts: PhoneAccounts) {
     fun onCallRemoved(call: Call) {
         call.unregisterCallback(callback)
         idOf.remove(call)?.let {
-            calls.remove(it)
+            calls -= it
             postDialWaits.remove(it)
         }
         publish()

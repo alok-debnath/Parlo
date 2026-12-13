@@ -20,6 +20,7 @@ import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 import io.github.alokdebnath.parlo.core.data.updates.AppUpdates
+import io.github.alokdebnath.parlo.core.data.util.isGranted
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
@@ -87,6 +88,9 @@ data class RecentItem(
     val key: Long get() = group.key
 }
 
+/** A number's current contact name and photo. */
+data class Caller(val name: String?, val photoUri: String?)
+
 data class RecentSection(val day: LocalDate, val items: List<RecentItem>)
 
 data class RecentsUiState(
@@ -102,13 +106,11 @@ data class RecentsUiState(
     val searching: Boolean = false,
     val expandedKey: Long? = null,
     val selected: Set<Long> = emptySet(),
-    /** Current contact names by number, fresher than the call log's cached names. */
-    val names: Map<String, String?> = emptyMap(),
     /**
-     * Current contact photos by number: the call log only caches the photo a contact had at the
-     * time of the call, so one added since would otherwise never show.
+     * Current contact name and photo by number. The call log only caches what a contact had at the
+     * time of the call, so a name or photo added since would otherwise never show.
      */
-    val photos: Map<String, String?> = emptyMap(),
+    val callers: Map<String, Caller> = emptyMap(),
     /** Call recordings by the call log entry they belong to. */
     val recordings: Map<Long, List<Recording>> = emptyMap(),
     /** Messages callers left with the call assistant, by the call they were left in. */
@@ -280,8 +282,7 @@ class RecentsViewModel @Inject constructor(
             results,
             attached,
             newMissed = calls.count { it.isNew && it.type == CallType.Missed },
-            names = names,
-            photos = callers.mapValues { (_, caller) -> caller.photoUri },
+            callers = callers,
         )
     }.flowOn(Dispatchers.Default)
 
@@ -291,13 +292,8 @@ class RecentsViewModel @Inject constructor(
         val results: List<RecentItem>,
         val attached: Attachments,
         val newMissed: Int,
-        /** From the same lookups as the rows' names, so names and photos always agree. */
-        val names: Map<String, String?>,
-        val photos: Map<String, String?>,
+        val callers: Map<String, Caller>,
     )
-
-    /** A number's current contact name and photo. */
-    private data class Caller(val name: String?, val photoUri: String?)
 
     private fun CallLogGroup.toItem(names: Map<String, String?>, attached: Attachments, match: CallMatch? = null) =
         RecentItem(
@@ -345,8 +341,7 @@ class RecentsViewModel @Inject constructor(
             searching = options.searching,
             expandedKey = options.expanded,
             selected = options.selected,
-            names = listed.names,
-            photos = listed.photos,
+            callers = listed.callers,
             recordings = attached.recordings,
             voiceMessages = attached.voiceMessages,
             unmatchedVoiceMessages = if (options.query.isBlank() &&
@@ -606,8 +601,7 @@ class RecentsViewModel @Inject constructor(
         }.awaitAll()
     }
 
-    private fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) ==
-        PackageManager.PERMISSION_GRANTED
+    private fun hasPermission() = context.isGranted(Manifest.permission.READ_CALL_LOG)
 
     private companion object {
         /** The list last shown, kept for the life of the process. */

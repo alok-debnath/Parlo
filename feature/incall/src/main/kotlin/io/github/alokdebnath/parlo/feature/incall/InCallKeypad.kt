@@ -108,7 +108,7 @@ internal fun InCallKeypad(
     val plusLabel = stringResource(R.string.feature_incall_long_press_plus)
     // The keys sit on the veil, which already blurs the backdrop hard: blurring it again under
     // each of twelve keys would look the same and cost twelve more blur passes every frame.
-    val glass = Modifier.callGlass(blur = false).background(callGlassFill())
+    val glass = Modifier.callGlass(blur = false).callGlassBackground()
     val keySize = rememberKeySize()
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Dialpad(

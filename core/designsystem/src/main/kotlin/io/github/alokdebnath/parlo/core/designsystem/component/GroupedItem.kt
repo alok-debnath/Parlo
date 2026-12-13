@@ -262,6 +262,7 @@ private fun PinnedCaption(text: String, modifier: Modifier) {
             }
         }
     }
+    val fillets = remember { Path() }
     SectionHeader(
         text,
         modifier
@@ -286,7 +287,8 @@ private fun PinnedCaption(text: String, modifier: Modifier) {
                 if (radius <= 0f) return@drawWithContent
                 val top = size.height
                 // Page-coloured fillets just below the caption, over the card's top corners.
-                val fillets = Path().apply {
+                fillets.rewind()
+                fillets.apply {
                     moveTo(margin, top)
                     lineTo(margin + radius, top)
                     arcTo(Rect(margin, top, margin + radius * 2, top + radius * 2), 270f, -90f, false)

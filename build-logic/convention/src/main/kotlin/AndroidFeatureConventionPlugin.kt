@@ -4,7 +4,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
-/** A screen module: Android library + Compose + Hilt + the shared core modules. */
+/** A screen module: Android library + Compose + Hilt + the core modules every screen uses. */
 class AndroidFeatureConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("parlo.android.library")
@@ -14,7 +14,9 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
 
         dependencies {
             add("implementation", project(":core:model"))
+            add("implementation", project(":core:data"))
             add("implementation", project(":core:designsystem"))
+            add("implementation", libs.library("androidx-activity-compose"))
             add("implementation", libs.library("androidx-lifecycle-runtime-compose"))
             add("implementation", libs.library("androidx-lifecycle-viewmodel-compose"))
             add("implementation", libs.library("androidx-hilt-lifecycle-viewmodel-compose"))

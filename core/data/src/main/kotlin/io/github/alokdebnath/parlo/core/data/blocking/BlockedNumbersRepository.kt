@@ -6,6 +6,7 @@ import android.provider.BlockedNumberContract
 import android.provider.BlockedNumberContract.BlockedNumbers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.util.observe
+import io.github.alokdebnath.parlo.core.data.util.queryList
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -49,19 +50,11 @@ internal class SystemBlockedNumbersRepository @Inject constructor(@ApplicationCo
         flowOf(emptyList())
     } else {
         resolver.observe(BlockedNumbers.CONTENT_URI) {
-            runCatching {
-                resolver.query(
-                    BlockedNumbers.CONTENT_URI,
-                    arrayOf(BlockedNumbers.COLUMN_ID, BlockedNumbers.COLUMN_ORIGINAL_NUMBER),
-                    null,
-                    null,
-                    "${BlockedNumbers.COLUMN_ORIGINAL_NUMBER} ASC",
-                )?.use { cursor ->
-                    buildList {
-                        while (cursor.moveToNext()) add(BlockedNumber(cursor.getLong(0), cursor.getString(1).orEmpty()))
-                    }
-                }
-            }.getOrNull().orEmpty()
+            resolver.queryList(
+                BlockedNumbers.CONTENT_URI,
+                arrayOf(BlockedNumbers.COLUMN_ID, BlockedNumbers.COLUMN_ORIGINAL_NUMBER),
+                sort = "${BlockedNumbers.COLUMN_ORIGINAL_NUMBER} ASC",
+            ) { BlockedNumber(it.getLong(0), it.getString(1).orEmpty()) }
         }
     }
 

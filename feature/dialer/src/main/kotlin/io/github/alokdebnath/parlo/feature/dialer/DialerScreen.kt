@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -106,6 +107,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import io.github.alokdebnath.parlo.core.data.util.isGranted
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_RADIUS
@@ -182,10 +184,7 @@ fun DialerScreen(
     // Every way of placing a call goes through here, so each asks for the permission when needed.
     @SuppressLint("MissingPermission")
     fun withCallPermission(action: () -> Unit) {
-        val granted =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
-                PackageManager.PERMISSION_GRANTED
-        if (granted) {
+        if (context.isGranted(Manifest.permission.CALL_PHONE)) {
             action()
         } else {
             pending = action
@@ -295,7 +294,7 @@ fun DialerScreen(
                 longPressLabel = longPressLabel,
                 onKey = onKey,
                 onLongPress = onLongPress,
-                modifier = Modifier.padding(horizontal = 24.dp),
+                modifier = Modifier.padding(horizontal = DIALPAD_SIDE_PADDING),
             )
 
             CallRow(
@@ -397,9 +396,10 @@ private fun NumberDisplay(number: String, name: String?, matchCount: Int, scroll
         }
         // A new digit rises and fades in where it lands, instead of just appearing.
         // Decided while composing, so the new digit's very first frame is already hidden.
+        // Not state: it is written after the composition is applied, so nothing recomposes for it.
         val lastLength = remember { intArrayOf(formatted.length) }
         val grew = formatted.length > lastLength[0]
-        lastLength[0] = formatted.length
+        SideEffect { lastLength[0] = formatted.length }
         val appear = remember(formatted) { Animatable(if (grew) 0f else 1f) }
         LaunchedEffect(appear) { appear.animateTo(1f, ParloMotion.standard()) }
         // The number stays centred, but its width glides to the new width instead of snapping, so
@@ -769,9 +769,12 @@ private val MATCH_ROW_GAP = 14.dp
 /** Where a match's text starts: the divider under a row begins here. */
 private val MATCH_TEXT_START = MATCH_ROW_START + MATCH_AVATAR_SIZE + MATCH_ROW_GAP
 
+/** The Dialpad's side padding; the call row lines up with its columns. */
+private val DIALPAD_SIDE_PADDING = 24.dp
+
 @Composable
 private fun CallRow(
-    accounts: List<PhoneAccount>,
+    accounts: List<PhoneAccount>?,
     number: String,
     isContact: Boolean,
     onAddContact: () -> Unit,
@@ -779,17 +782,26 @@ private fun CallRow(
     onDelete: () -> Unit,
     onClear: () -> Unit,
 ) {
+    // With one call button the row shares the Dialpad's three equal columns, so the options and
+    // backspace buttons sit under * and #. Two SIM pills need the room, so they take the middle.
+    val perSim = accounts != null && accounts.size > 1
+    // The SIMs are read off the main thread, so the row stays invisible until they are known, then fades in
+    // already in its final layout instead of showing one button and jumping to two.
+    val known by animateFloatAsState(if (accounts != null) 1f else 0f, ParloMotion.standard(), label = "callRowKnown")
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = ParloSpacing.textStart, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = known }
+            .padding(horizontal = if (perSim) ParloSpacing.textStart else DIALPAD_SIDE_PADDING, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (perSim) 12.dp else 0.dp),
     ) {
-        Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+        Box(if (perSim) Modifier.size(56.dp) else Modifier.weight(1f), contentAlignment = Alignment.Center) {
             NumberOptions(number = number, isContact = isContact, onAddContact = onAddContact)
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            if (accounts.size > 1) {
-                accounts.forEach { account ->
+            if (perSim) {
+                accounts?.forEach { account ->
                     PlaceCallButton(
                         onClick = { onCall(account) },
                         label = account.label,
@@ -800,7 +812,7 @@ private fun CallRow(
                 PlaceCallButton(onClick = { onCall(null) }, modifier = Modifier.size(72.dp))
             }
         }
-        Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+        Box(if (perSim) Modifier.size(56.dp) else Modifier.weight(1f), contentAlignment = Alignment.Center) {
             BackspaceKey(visible = number.isNotEmpty(), onDelete = onDelete, onClear = onClear)
         }
     }

@@ -7,7 +7,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.alokdebnath.parlo.core.data.archive.DeleteResult
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
+import io.github.alokdebnath.parlo.core.data.util.toLocalDate
 import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.digitsOnly
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import java.time.Instant
 import java.time.LocalDate
@@ -162,9 +164,8 @@ data class PendingConsent(val id: Long, val intentSender: IntentSender)
 private fun Recording.matches(query: String): Boolean {
     val q = query.trim()
     if (contactName?.contains(q, ignoreCase = true) == true) return true
-    val digits = q.filter(Char::isDigit)
-    return digits.isNotEmpty() && phoneNumber.filter(Char::isDigit).contains(digits)
+    val digits = q.digitsOnly()
+    return digits.isNotEmpty() && digits in phoneNumber.digitsOnly()
 }
 
-private fun Recording.day(): LocalDate =
-    Instant.ofEpochMilli(startedAt.toEpochMilliseconds()).atZone(ZoneId.systemDefault()).toLocalDate()
+private fun Recording.day(): LocalDate = startedAt.toEpochMilliseconds().toLocalDate()

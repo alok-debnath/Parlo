@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.alokdebnath.parlo.core.data.appicon.AppIconSwitcher
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.data.util.PermissionsChanged
 import io.github.alokdebnath.parlo.core.designsystem.component.KeyboardDismissOnTapOutside
 import io.github.alokdebnath.parlo.core.designsystem.component.LocalContentReady
 import io.github.alokdebnath.parlo.core.designsystem.component.ProvideBlurEffects
@@ -34,6 +35,8 @@ import io.github.alokdebnath.parlo.feature.contacts.ContactEditKey
 import io.github.alokdebnath.parlo.feature.onboarding.needsSetup
 import io.github.alokdebnath.parlo.navigation.ParloApp
 import io.github.alokdebnath.parlo.navigation.StartDestination
+import io.github.alokdebnath.parlo.navigation.isTab
+import io.github.alokdebnath.parlo.navigation.toStartDestination
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -46,6 +49,11 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: SettingsRepository
 
     @Inject lateinit var appIconSwitcher: AppIconSwitcher
+
+    @Inject lateinit var permissionsChanged: PermissionsChanged
+
+    /** The permissions the shared readers depend on, as last seen; a change restarts them. */
+    private var seenReadPermissions: List<Boolean>? = null
 
     /** Whether to start on the first-run setup; null until the saved settings say. */
     private val showSetup = mutableStateOf<Boolean?>(null)
@@ -80,8 +88,7 @@ class MainActivity : ComponentActivity() {
         // Only a fresh launch onto a tab waits for its content: those are the screens that report
         // it. A restored app, or one opened onto another screen, draws as soon as it can.
         val destination = pendingDestination.value
-        val opensOnTab = destination == null || destination is StartDestination.Keypad ||
-            destination == StartDestination.Recents || destination == StartDestination.Contacts
+        val opensOnTab = destination.isTab() || destination is StartDestination.Keypad
         if (savedInstanceState == null && opensOnTab) {
             holdFirstFrame()
         }
@@ -132,6 +139,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Any permission dialog or the Settings screen pauses the activity, so this catches every grant.
+        val now = READ_PERMISSIONS.map {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (seenReadPermissions != null && seenReadPermissions != now) permissionsChanged.invalidate()
+        seenReadPermissions = now
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         // Turned before the settings were read, the app decides again rather than skip the setup.
@@ -154,9 +171,7 @@ class MainActivity : ComponentActivity() {
         val needed = needsSetup(done, DialerRole.isHeld(this))
         if (!done && !needed) settingsRepository.markSetupDone()
         val destination = pendingDestination.value
-        val plainLaunch = destination == null || destination == StartDestination.Contacts ||
-            destination == StartDestination.Recents
-        val setup = needed && plainLaunch
+        val setup = needed && destination.isTab()
         showSetup.value = setup
         // The setup asks for notifications along with the rest.
         if (!setup) askForNotifications()
@@ -171,46 +186,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent) {
-        val data = intent.data
-        val isContactUri = data?.authority == ContactsContract.AUTHORITY
-        when {
-            intent.action == ACTION_SHOW_CONTACTS -> pendingDestination.value = StartDestination.Contacts
-
-            intent.action == ACTION_SHOW_RECENTS -> pendingDestination.value = StartDestination.Recents
-
-            intent.action == ACTION_SHOW_RECORDER_SETTINGS ->
-                pendingDestination.value = StartDestination.RecorderSettings
-
-            intent.action == Intent.ACTION_INSERT ->
-                pendingDestination.value =
-                    StartDestination.EditContact(intent.insertExtras())
-
-            intent.action == Intent.ACTION_INSERT_OR_EDIT ->
-                pendingDestination.value =
-                    StartDestination.EditContact(intent.insertExtras())
-
-            isContactUri && (intent.action == Intent.ACTION_VIEW || intent.action == Intent.ACTION_EDIT) -> {
-                val edit = intent.action == Intent.ACTION_EDIT
-                lifecycleScope.launch {
-                    val id = withContext(Dispatchers.IO) { contactIdOf(data!!) } ?: return@launch
-                    pendingDestination.value = if (edit) {
-                        StartDestination.EditContact(ContactEditKey(contactId = id))
-                    } else {
-                        StartDestination.ViewContact(id)
-                    }
+        val uri = intent.data
+        val edit = intent.action == Intent.ACTION_EDIT
+        if (uri?.authority == ContactsContract.AUTHORITY && (edit || intent.action == Intent.ACTION_VIEW)) {
+            lifecycleScope.launch {
+                val id = withContext(Dispatchers.IO) { contactIdOf(uri) } ?: return@launch
+                pendingDestination.value = if (edit) {
+                    StartDestination.EditContact(ContactEditKey(contactId = id))
+                } else {
+                    StartDestination.ViewContact(id)
                 }
             }
-
-            intent.action == Intent.ACTION_DIAL || intent.action == Intent.ACTION_VIEW ->
-                pendingDestination.value = StartDestination.Keypad(data?.schemeSpecificPart.orEmpty())
+        } else {
+            intent.toStartDestination()?.let { pendingDestination.value = it }
         }
     }
-
-    private fun Intent.insertExtras() = ContactEditKey(
-        phone = getStringExtra(ContactsContract.Intents.Insert.PHONE),
-        name = getStringExtra(ContactsContract.Intents.Insert.NAME),
-        email = getStringExtra(ContactsContract.Intents.Insert.EMAIL),
-    )
 
     /** The contact id behind a contacts URI: a contact, lookup or raw contact URI. */
     private fun contactIdOf(uri: Uri): Long? = runCatching {
@@ -226,14 +216,11 @@ class MainActivity : ComponentActivity() {
         /** The longest the first frame waits for the start screen's content. */
         private const val FIRST_FRAME_LIMIT_MILLIS = 1_000L
 
+        private val READ_PERMISSIONS = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG)
+
         /** Sent by [LauncherActivity] for the Contacts launcher icons, which open on Contacts. */
         const val ACTION_SHOW_CONTACTS = "io.github.alokdebnath.parlo.action.SHOW_CONTACTS"
 
         private const val KEY_SETUP_DECIDED = "setup_decided"
-
-        const val ACTION_SHOW_RECENTS = "io.github.alokdebnath.parlo.action.SHOW_RECENTS"
-
-        /** Sent by core:recorder's voicemail status notice; kept in step with its constant. */
-        const val ACTION_SHOW_RECORDER_SETTINGS = "io.github.alokdebnath.parlo.action.SHOW_RECORDER_SETTINGS"
     }
 }

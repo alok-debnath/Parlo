@@ -7,6 +7,7 @@ import io.github.alokdebnath.parlo.core.model.MatchKind
 import io.github.alokdebnath.parlo.core.model.SearchQuery
 import io.github.alokdebnath.parlo.core.model.Word
 import io.github.alokdebnath.parlo.core.model.fold
+import io.github.alokdebnath.parlo.core.model.numberTail
 import io.github.alokdebnath.parlo.core.model.wordsOf
 
 /** A contact that matched, with what to highlight and the calls to show under it. */
@@ -105,7 +106,7 @@ private fun matchesUnsavedCall(call: CallLogEntry, query: SearchQuery): Boolean 
 }
 
 /** The same line gets the same key however it is written, by its last digits as in samePhoneNumber. */
-private fun numberKey(number: String): String = number.filter(Char::isDigit).takeLast(KEY_DIGITS)
+private fun numberKey(number: String): String = number.numberTail(KEY_DIGITS)
 
 private const val KEY_DIGITS = 10
 internal const val CONTACT_CALLS = 2

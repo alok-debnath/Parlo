@@ -7,6 +7,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -77,13 +78,10 @@ internal class GitHubReleases @Inject constructor() {
             var done = false
             try {
                 done = fetch(url, partial, expectedSize, onProgress) && partial.renameTo(target)
-            } catch (_: IOException) {
-                done = false
-            } catch (_: SecurityException) {
-                done = false
-            } catch (_: ClassCastException) {
-                // Not an HTTP(S) address.
-                done = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // No connection, no storage, or not an HTTP(S) address.
             } finally {
                 // Also when cancelled.
                 if (!done) partial.delete()

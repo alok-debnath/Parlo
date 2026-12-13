@@ -17,6 +17,8 @@ import android.provider.ContactsContract.Profile
 import android.provider.ContactsContract.RawContacts
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
+import io.github.alokdebnath.parlo.core.data.util.PermissionsChanged
 import io.github.alokdebnath.parlo.core.data.util.observe
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactDetails
@@ -26,36 +28,51 @@ import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.DuplicateSet
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.withContext
 
 @Singleton
 internal class SystemContactsRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val trash: RoomContactTrashRepository,
+    @ApplicationScope private val appScope: CoroutineScope,
+    private val permissions: PermissionsChanged,
 ) : ContactsRepository {
     private val resolver: ContentResolver get() = context.contentResolver
     private val reader = ContactReader { context.contentResolver }
     private val writer = ContactWriter { context.contentResolver }
     private val vCards = VCardConverter()
 
-    override fun observeContacts(): Flow<List<ContactSummary>> =
-        if (canRead()) resolver.observe(Contacts.CONTENT_URI) { reader.contacts() } else flowOf(emptyList())
+    // Shared, so the dialer, contacts, search and recents read the provider once per change, not once each.
+    // The permission is checked again on every permission change, so a grant refreshes screens that stay open.
+    // The last value is dropped a while after the last screen leaves, so the next one never starts on a stale list.
+    private fun <T> shared(uri: Uri, empty: T, load: () -> T): Flow<T> = permissions.changes
+        .flatMapLatest { if (canRead()) resolver.observe(uri, load) else flowOf(empty) }
+        .shareIn(
+            appScope,
+            SharingStarted.WhileSubscribed(SHARE_KEEP_ALIVE_MS, SHARE_REPLAY_MS),
+            replay = 1,
+        )
 
-    override fun observePhones(): Flow<List<ContactPhone>> =
-        if (canRead()) resolver.observe(Phone.CONTENT_URI) { reader.phones() } else flowOf(emptyList())
+    private val contacts = shared(Contacts.CONTENT_URI, emptyList()) { reader.contacts() }
+    private val phones = shared(Phone.CONTENT_URI, emptyList()) { reader.phones() }
+    private val accountsByContact = shared(RawContacts.CONTENT_URI, emptyMap()) { reader.accountsByContact() }
 
-    override fun observeAccountsByContact(): Flow<Map<Long, Set<ContactAccount>>> = if (canRead()) {
-        resolver.observe(RawContacts.CONTENT_URI) { reader.accountsByContact() }
-    } else {
-        flowOf(emptyMap())
-    }
+    override fun observeContacts(): Flow<List<ContactSummary>> = contacts
 
-    override fun observeSources(): Flow<List<ContactSource>> = observeAccountsByContact().map { byContact ->
+    override fun observePhones(): Flow<List<ContactPhone>> = phones
+
+    override fun observeAccountsByContact(): Flow<Map<Long, Set<ContactAccount>>> = accountsByContact
+
+    override fun observeSources(): Flow<List<ContactSource>> = accountsByContact.map { byContact ->
         byContact.values.flatten().groupingBy { it }.eachCount()
             .map { (account, count) -> ContactSource(account, count) }
             .sortedWith(compareBy({ !it.account.isDevice }, { it.account.label.lowercase() }))
@@ -122,7 +139,7 @@ internal class SystemContactsRepository @Inject constructor(
     }
 
     override fun observeDuplicates(): Flow<List<DuplicateSet>> =
-        combine(observeContacts(), observePhones()) { contacts, phones -> findDuplicates(contacts, phones) }
+        combine(contacts, phones) { contacts, phones -> findDuplicates(contacts, phones) }
 
     override suspend fun merge(contactIds: Collection<Long>) = withContext(Dispatchers.IO) {
         if (!canWrite() || contactIds.size < 2) return@withContext
@@ -179,3 +196,7 @@ internal class SystemContactsRepository @Inject constructor(
 
 /** How long a read draft may open the editor's first frame; after this the editor waits for a fresh read. */
 private const val DRAFT_CACHE_MS = 30_000L
+
+/** How long the shared reads stay alive after the last screen stops watching, so a tab switch doesn't re-read. */
+private const val SHARE_KEEP_ALIVE_MS = 5_000L
+private const val SHARE_REPLAY_MS = 30_000L

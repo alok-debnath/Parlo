@@ -74,7 +74,6 @@
     <string name="feature_recents_note_save">Save</string>
     <string name="feature_recents_note_hint">Type a note…</string>
     <string name="feature_recents_note_clear">Clear note</string>
-    <string name="feature_recents_note_delete">Delete note</string>
     <string name="feature_recents_note_deleted">Note deleted</string>
     <string name="feature_recents_note_more">Show whole note</string>
     <string name="feature_recents_note_less">Show less</string>

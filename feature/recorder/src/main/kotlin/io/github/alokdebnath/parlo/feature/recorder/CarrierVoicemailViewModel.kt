@@ -4,14 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
-import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.recorder.ForwardingState
 import io.github.alokdebnath.parlo.core.recorder.RecorderManager
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -39,10 +37,7 @@ class CarrierVoicemailViewModel @Inject constructor(
     fun refresh() = act { }
 
     /** Starts the recorder if needed (it alone may read the carrier's setting), then asks again. */
-    fun startAndRefresh() = act {
-        val keep = settings.recordingSettings.first().mode == RecorderMode.KeepRunning
-        recorder.ensureRunning(keep)
-    }
+    fun startAndRefresh() = act { recorder.ensureRunning() }
 
     fun setTimer(seconds: Int) = act { if (!recorder.setNoReplyTimer(seconds)) markFailed() }
 

@@ -191,7 +191,7 @@ private fun updateSummary(status: UpdateStatus.WithUpdate): String = when (statu
 
     is UpdateStatus.Downloading ->
         // In steps of ten, so the words (and TalkBack) aren't busy with every percent.
-        stringResource(R.string.feature_recents_notice_update_downloading, (status.progress * 10).toInt() * 10)
+        stringResource(R.string.feature_recents_notice_update_downloading, status.percent)
 
     is UpdateStatus.Verifying -> stringResource(R.string.feature_recents_notice_update_verifying)
 

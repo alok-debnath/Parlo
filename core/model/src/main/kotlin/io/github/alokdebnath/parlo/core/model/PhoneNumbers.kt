@@ -1,12 +1,18 @@
 package io.github.alokdebnath.parlo.core.model
 
+/** Just the digits of a number, without spaces, punctuation or a leading +. */
+fun String.digitsOnly(): String = filter(Char::isDigit)
+
+/** The last [n] digits of a number: the part that identifies the line whatever country code or prefix it is written with. */
+fun String.numberTail(n: Int): String = digitsOnly().takeLast(n)
+
 /**
  * True when two numbers are the same line, compared by their last digits, so "+91 98765 43210"
  * matches "098765 43210". Short codes need an exact digit match.
  */
 fun samePhoneNumber(a: String, b: String): Boolean {
-    val x = a.filter(Char::isDigit)
-    val y = b.filter(Char::isDigit)
+    val x = a.digitsOnly()
+    val y = b.digitsOnly()
     if (x.isEmpty() || y.isEmpty()) return false
     if (x.length < MIN_MATCH_DIGITS || y.length < MIN_MATCH_DIGITS) return x == y
     val n = minOf(x.length, y.length, MATCH_DIGITS)

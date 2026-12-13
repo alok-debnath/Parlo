@@ -4,6 +4,7 @@ import com.google.i18n.phonenumbers.NumberParseException
 import com.google.i18n.phonenumbers.PhoneNumberUtil
 import io.github.alokdebnath.parlo.core.model.ContactPhone
 import io.github.alokdebnath.parlo.core.model.ContactSummary
+import io.github.alokdebnath.parlo.core.model.digitsOnly
 import java.text.Normalizer
 
 /** A contact number that matches what was typed on the keypad. */
@@ -33,7 +34,7 @@ internal fun t9Words(name: String): List<String> = Normalizer.normalize(name.low
  * doesn't match.
  */
 internal fun t9MatchedIndices(name: String, typed: String): List<Int> {
-    val digits = typed.filter(Char::isDigit)
+    val digits = typed.digitsOnly()
     if (digits.isEmpty()) return emptyList()
     // (index in name, keypad digit) for every letter or digit, grouped into words.
     val words = mutableListOf<MutableList<Pair<Int, Char>>>(mutableListOf())
@@ -105,7 +106,7 @@ internal class StartForm(val digits: String, val lead: Int, val restAt: Int) {
  * and numbers that don't parse are started only as saved.
  */
 internal fun numberStartForms(number: String, region: String): List<StartForm> {
-    val saved = number.filter(Char::isDigit)
+    val saved = number.digitsOnly()
     val asSaved = StartForm(saved, 0, 0)
     if (number.any { it in ",;*#" }) return listOf(asSaved)
     val util = PhoneNumberUtil.getInstance()
@@ -155,7 +156,7 @@ internal class KeypadIndex(private val contacts: List<ContactSummary>, phones: L
      * Within a kind a starred contact comes first, then the list's own order.
      */
     fun matches(typed: String, limit: Int = 20): List<KeypadMatch> {
-        val digits = typed.filter(Char::isDigit)
+        val digits = typed.digitsOnly()
         if (digits.isEmpty()) return emptyList()
 
         val found = mutableListOf<Candidate>()
@@ -184,7 +185,7 @@ internal class KeypadIndex(private val contacts: List<ContactSummary>, phones: L
         return found
             .sortedWith(compareBy<Candidate> { it.kind }.thenBy { it.nameLength }.thenBy { !it.starred })
             .map { it.match }
-            .distinctBy { it.contact.id to it.number.filter(Char::isDigit) }
+            .distinctBy { it.contact.id to it.number.digitsOnly() }
             .take(limit)
     }
 

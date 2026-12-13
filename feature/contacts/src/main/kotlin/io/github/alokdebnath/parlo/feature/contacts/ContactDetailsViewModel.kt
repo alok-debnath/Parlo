@@ -103,17 +103,16 @@ class ContactDetailsViewModel @AssistedInject constructor(
      */
     fun delete(onDeleted: (undo: () -> Unit) -> Unit, onFailed: () -> Unit) {
         deleting.value = true
-        appScope.launch {
-            val trashed = contacts.delete(listOf(contactId))
-            withContext(Dispatchers.Main.immediate) {
-                if (trashed.isEmpty()) {
-                    deleting.value = false
-                    onFailed()
-                } else {
-                    onDeleted { appScope.launch { trash.restore(trashed) } }
-                }
-            }
-        }
+        appScope.deleteWithUndo(
+            contacts,
+            trash,
+            listOf(contactId),
+            onDeleted = { _, undo -> onDeleted(undo) },
+            onFailed = {
+                deleting.value = false
+                onFailed()
+            },
+        )
     }
 
     suspend fun vCard(): String? = contacts.vCardOf(contactId)

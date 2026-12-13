@@ -98,12 +98,17 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
             if (source == MediaRecorder.AudioSource.VOICE_DOWNLINK && silentTooLong(started)) {
                 DaemonLog.warn("Downlink is silent; retrying with the whole call")
                 started.stop()
-                File(directory, "$id.${Protocol.FILE_EXTENSION}").delete()
+                discardFile()
                 source = MediaRecorder.AudioSource.VOICE_CALL
                 started = openCapture(source) ?: return
             }
             Thread.sleep(POLL_MILLIS)
         }
+    }
+
+    /** Removes the finished file of a capture that is not wanted. */
+    private fun discardFile() {
+        File(directory, "$id.${Protocol.FILE_EXTENSION}").delete()
     }
 
     /** A source that opens but delivers nothing at all in the first seconds is the wrong source. */
@@ -148,7 +153,7 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
         if (cancelled) {
             // stop() gave up waiting for this thread; close what it could not see.
             attempt.stop()
-            File(directory, "$id.${Protocol.FILE_EXTENSION}").delete()
+            discardFile()
             return null
         }
         return attempt

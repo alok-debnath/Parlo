@@ -62,27 +62,31 @@ internal class CallCapture(
         val record = openRecord()
         sampleRate = record.sampleRate
         val channels = record.channelCount
-        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-        encoder.configure(
-            MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels).apply {
-                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE_PER_CHANNEL * channels)
-                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK_BYTES)
-            },
-            null,
-            null,
-            MediaCodec.CONFIGURE_FLAG_ENCODE,
-        )
-        val muxer = MediaMuxer(partFile.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        record.startRecording()
-        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+        var encoder: MediaCodec? = null
+        var muxer: MediaMuxer? = null
+        try {
+            encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            encoder.configure(
+                MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels).apply {
+                    setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                    setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE_PER_CHANNEL * channels)
+                    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK_BYTES)
+                },
+                null,
+                null,
+                MediaCodec.CONFIGURE_FLAG_ENCODE,
+            )
+            muxer = MediaMuxer(partFile.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            record.startRecording()
+            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "The call audio could not be opened" }
+            encoder.start()
+        } catch (e: Throwable) {
             record.release()
-            encoder.release()
-            muxer.release()
+            encoder?.release()
+            muxer?.release()
             partFile.delete()
-            error("The call audio could not be opened")
+            throw e
         }
-        encoder.start()
         DaemonLog.info("Recording $id: ${sampleRate}Hz, $channels channel(s)")
         thread = Thread({ run(record, encoder, muxer, channels) }, "capture-$id").apply { start() }
     }

@@ -12,6 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -22,9 +23,9 @@ private val Context.updaterStore: DataStore<Preferences> by preferencesDataStore
 internal class UpdateStore @Inject constructor(@ApplicationContext private val context: Context) {
     private val store get() = context.updaterStore
 
-    val autoCheck: Flow<Boolean> = store.data.map { it[AUTO_CHECK] ?: true }
+    val autoCheck: Flow<Boolean> = store.data.map { it[AUTO_CHECK] ?: true }.distinctUntilChanged()
 
-    val dismissedVersion: Flow<String?> = store.data.map { it[DISMISSED_VERSION] }
+    val dismissedVersion: Flow<String?> = store.data.map { it[DISMISSED_VERSION] }.distinctUntilChanged()
 
     suspend fun lastCheckMillis(): Long = store.data.first()[LAST_CHECK] ?: 0L
 

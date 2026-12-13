@@ -24,6 +24,7 @@ import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.LabeledValue
 import io.github.alokdebnath.parlo.core.model.StructuredName
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -184,8 +185,11 @@ class ContactEditViewModel @AssistedInject constructor(
         // Where a new contact was saved becomes the default for the next one, as on One UI.
         if (id != null && _uiState.value.isNew && !draft.isProfile && _uiState.value.rememberAccount) {
             // The contact is saved either way; a failed settings write only loses the reminder.
-            runCatching {
+            try {
                 settings.updateContactSettings { it.copy(defaultAccount = draft.account ?: ContactAccount.Device) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             }
         }
         return id

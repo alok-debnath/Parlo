@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.core.data.calllog
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
@@ -12,26 +13,42 @@ import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.notes.CallNotesRepository
+import io.github.alokdebnath.parlo.core.data.util.PermissionsChanged
 import io.github.alokdebnath.parlo.core.data.util.observe
+import io.github.alokdebnath.parlo.core.data.util.queryList
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.NumberPresentation
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.withContext
 
 @Singleton
 internal class SystemCallLogRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val notes: CallNotesRepository,
+    @ApplicationScope private val appScope: CoroutineScope,
+    private val permissions: PermissionsChanged,
 ) : CallLogRepository {
     private val resolver get() = context.contentResolver
 
-    override fun observeCalls(): Flow<List<CallLogEntry>> = observe(selection = null, args = null)
+    // Shared, so Recents and the others read the log once per change, not once each. Built when sharing starts,
+    // so the permission and the SIMs are looked at again then and on every permission change. The last value is
+    // dropped a while after the last screen leaves, so the next one never starts on a stale list.
+    private val calls = permissions.changes
+        .flatMapLatest { observe(selection = null, args = null) }
+        .shareIn(appScope, SharingStarted.WhileSubscribed(SHARE_KEEP_ALIVE_MS, SHARE_REPLAY_MS), replay = 1)
+
+    override fun observeCalls(): Flow<List<CallLogEntry>> = calls
 
     override fun observeCallsWith(number: String): Flow<List<CallLogEntry>> =
         observe(selection = "${Calls.NUMBER} = ?", args = arrayOf(number))
@@ -40,26 +57,14 @@ internal class SystemCallLogRepository @Inject constructor(
         if (ids.isEmpty() || !can(Manifest.permission.WRITE_CALL_LOG)) return
         withContext(Dispatchers.IO) {
             // A call's note goes with it; read the calls first, as the note is matched by number and time.
-            val doomed = ids.chunked(MAX_SQL_ARGS).flatMap { chunk ->
-                val placeholders = chunk.joinToString(",") { "?" }
-                query(
-                    "${Calls._ID} IN ($placeholders)",
-                    chunk.map(Long::toString).toTypedArray(),
-                    AccountCache(context),
-                )
-            }
+            val doomed = ids.chunked(MAX_SQL_ARGS).flatMap { chunk -> query(idsIn(chunk), idArgs(chunk)) }
             // The other calls to those numbers, so a note is only dropped if it belongs to a deleted call.
             val doomedIds = doomed.mapTo(HashSet()) { it.id }
             val kept = doomed.map { it.number }.distinct().flatMap { number ->
-                query("${Calls.NUMBER} = ?", arrayOf(number), AccountCache(context))
+                query("${Calls.NUMBER} = ?", arrayOf(number))
             }.filter { it.id !in doomedIds }
             ids.chunked(MAX_SQL_ARGS).forEach { chunk ->
-                val placeholders = chunk.joinToString(",") { "?" }
-                resolver.delete(
-                    Calls.CONTENT_URI,
-                    "${Calls._ID} IN ($placeholders)",
-                    chunk.map(Long::toString).toTypedArray(),
-                )
+                resolver.delete(Calls.CONTENT_URI, idsIn(chunk), idArgs(chunk))
             }
             notes.deleteForCalls(doomed, kept)
         }
@@ -99,16 +104,17 @@ internal class SystemCallLogRepository @Inject constructor(
         }
     }
 
-    private fun query(selection: String?, args: Array<String>?, accounts: AccountCache): List<CallLogEntry> =
-        runCatching {
-            resolver.query(Calls.CONTENT_URI, PROJECTION, selection, args, "${Calls.DATE} DESC")?.use { cursor ->
-                buildList(cursor.count) {
-                    while (cursor.moveToNext()) add(cursor.toEntry(accounts))
-                }
-            }
-        }.getOrNull().orEmpty()
+    /** The matching calls, newest first; without [accounts] the SIM of each call is left out. */
+    private fun query(selection: String?, args: Array<String>?, accounts: AccountCache? = null): List<CallLogEntry> =
+        resolver.queryList(Calls.CONTENT_URI, PROJECTION, selection, args, "${Calls.DATE} DESC") {
+            it.toEntry(accounts)
+        }
 
-    private fun Cursor.toEntry(accounts: AccountCache): CallLogEntry {
+    private fun idsIn(chunk: List<Long>) = "${Calls._ID} IN (${chunk.joinToString(",") { "?" }})"
+
+    private fun idArgs(chunk: List<Long>) = Array(chunk.size) { chunk[it].toString() }
+
+    private fun Cursor.toEntry(accounts: AccountCache?): CallLogEntry {
         val componentName = getString(COL_ACCOUNT_COMPONENT)
         val accountId = getString(COL_ACCOUNT_ID)
         return CallLogEntry(
@@ -132,7 +138,7 @@ internal class SystemCallLogRepository @Inject constructor(
             },
             dateMillis = getLong(COL_DATE),
             durationSeconds = getLong(COL_DURATION),
-            account = accounts.describe(componentName, accountId),
+            account = accounts?.describe(componentName, accountId),
             cachedName = getString(COL_NAME)?.takeIf { it.isNotBlank() },
             cachedNumberLabel = getString(COL_LABEL)?.takeIf { it.isNotBlank() },
             cachedPhotoUri = getString(COL_PHOTO)?.takeIf { it.isNotBlank() },
@@ -159,19 +165,13 @@ internal class SystemCallLogRepository @Inject constructor(
             if (!multiSim || component == null || id == null) return null
             return cache.getOrPut("$component/$id") {
                 val handle =
-                    PhoneAccountHandle(
-                        android.content.ComponentName.unflattenFromString(component) ?: return@getOrPut null,
-                        id,
-                    )
+                    PhoneAccountHandle(ComponentName.unflattenFromString(component) ?: return@getOrPut null, id)
                 runCatching { telecom?.getPhoneAccount(handle) }.getOrNull()?.let {
                     PhoneAccount(
                         id = "$component/$id",
                         label = it.label?.toString().orEmpty(),
                         simSlot = null,
-                        color = it.highlightColor.takeIf { c ->
-                            c !=
-                                0
-                        },
+                        color = it.highlightColor.takeIf { c -> c != 0 },
                     )
                 }
             }
@@ -180,6 +180,8 @@ internal class SystemCallLogRepository @Inject constructor(
 
     private companion object {
         const val MAX_SQL_ARGS = 500
+        const val SHARE_KEEP_ALIVE_MS = 5_000L
+        const val SHARE_REPLAY_MS = 30_000L
         val PROJECTION = arrayOf(
             Calls._ID,
             Calls.NUMBER,

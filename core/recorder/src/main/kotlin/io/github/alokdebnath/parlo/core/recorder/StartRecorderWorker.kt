@@ -15,9 +15,6 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
-import io.github.alokdebnath.parlo.core.model.RecorderMode
-import kotlinx.coroutines.flow.first
 
 /**
  * Starts the recorder for the voicemail notice's "Turn on" button, or quietly by itself after a
@@ -31,8 +28,6 @@ internal class StartRecorderWorker(context: Context, params: WorkerParameters) :
         fun notifier(): VoicemailStatusNotifier
 
         fun recorder(): RecorderManager
-
-        fun settings(): SettingsRepository
     }
 
     private val access get() = EntryPointAccessors.fromApplication(applicationContext, Access::class.java)
@@ -45,10 +40,7 @@ internal class StartRecorderWorker(context: Context, params: WorkerParameters) :
             return Result.success()
         }
         val recorder = access.recorder()
-        if (recorder.wantsAutoStart()) {
-            val keepRunning = access.settings().recordingSettings.first().mode == RecorderMode.KeepRunning
-            recorder.ensureRunning(keepRunning)
-        }
+        if (recorder.wantsAutoStart()) recorder.ensureRunning()
         // Tells the user if voicemail is down (after a restart, or a start that failed).
         access.notifier().checkNow()
         return Result.success()

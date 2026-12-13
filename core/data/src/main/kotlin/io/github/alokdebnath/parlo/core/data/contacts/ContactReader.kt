@@ -18,6 +18,7 @@ import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.Profile
 import android.provider.ContactsContract.RawContacts
+import io.github.alokdebnath.parlo.core.data.util.queryList
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactDetails
 import io.github.alokdebnath.parlo.core.model.ContactPhone
@@ -30,7 +31,7 @@ import io.github.alokdebnath.parlo.core.model.StructuredName
 /** Reads contacts from the provider. Blocking: call from a background thread. */
 internal class ContactReader(private val resolver: () -> ContentResolver) {
 
-    fun contacts(): List<ContactSummary> = query(
+    fun contacts(): List<ContactSummary> = resolver().queryList(
         Contacts.CONTENT_URI,
         arrayOf(
             Contacts._ID,
@@ -47,7 +48,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
     ) { it.toSummary() }
 
     /** Every contact's accounts, from its raw contacts. */
-    fun accountsByContact(): Map<Long, Set<ContactAccount>> = query(
+    fun accountsByContact(): Map<Long, Set<ContactAccount>> = resolver().queryList(
         RawContacts.CONTENT_URI,
         arrayOf(RawContacts.CONTACT_ID, RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE),
         selection = "${RawContacts.DELETED} = 0 AND ${RawContacts.CONTACT_ID} IS NOT NULL",
@@ -56,7 +57,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
         cursor.getLong(0) to ContactAccount(name, cursor.getString(2), name.orEmpty())
     }.groupBy({ it.first }, { it.second }).mapValues { (_, accounts) -> accounts.toSet() }
 
-    fun phones(): List<ContactPhone> = query(
+    fun phones(): List<ContactPhone> = resolver().queryList(
         Phone.CONTENT_URI,
         arrayOf(Phone.CONTACT_ID, Phone.NUMBER, Phone.NORMALIZED_NUMBER),
     ) { cursor ->
@@ -64,7 +65,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
         ContactPhone(cursor.getLong(0), number, (cursor.getString(2) ?: number).filter(Char::isDigit))
     }
 
-    fun profile(): ContactSummary? = query(
+    fun profile(): ContactSummary? = resolver().queryList(
         Profile.CONTENT_URI,
         arrayOf(
             Contacts._ID,
@@ -78,7 +79,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
         ),
     ) { it.toSummary() }.firstOrNull()
 
-    fun rawContactIds(contactId: Long): List<Long> = query(
+    fun rawContactIds(contactId: Long): List<Long> = resolver().queryList(
         RawContacts.CONTENT_URI,
         arrayOf(RawContacts._ID),
         selection = "${RawContacts.CONTACT_ID} = ? AND ${RawContacts.DELETED} = 0",
@@ -86,7 +87,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
     ) { it.getLong(0) }
 
     fun details(contactId: Long): ContactDetails? {
-        val contact = query(
+        val contact = resolver().queryList(
             ContentUris.withAppendedId(Contacts.CONTENT_URI, contactId),
             arrayOf(
                 Contacts.LOOKUP_KEY,
@@ -107,7 +108,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
             )
         }.firstOrNull() ?: return null
 
-        val raw = query(
+        val raw = resolver().queryList(
             RawContacts.CONTENT_URI,
             arrayOf(RawContacts._ID, RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE),
             selection = "${RawContacts.CONTACT_ID} = ? AND ${RawContacts.DELETED} = 0",
@@ -188,7 +189,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
         fun data(index: Int): String? = values.getOrNull(index - 1)?.takeIf { it.isNotEmpty() }
     }
 
-    private fun dataRows(selection: String, args: Array<String>): List<DataRow> = query(
+    private fun dataRows(selection: String, args: Array<String>): List<DataRow> = resolver().queryList(
         Data.CONTENT_URI,
         arrayOf(Data.MIMETYPE, Data.IS_PRIMARY) + DATA_COLUMNS,
         selection,
@@ -240,19 +241,6 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
         hasPhoneNumber = getInt(6) == 1,
         phoneticName = getString(7).orEmpty(),
     )
-
-    private fun <T> query(
-        uri: android.net.Uri,
-        projection: Array<String>,
-        selection: String? = null,
-        args: Array<String>? = null,
-        sort: String? = null,
-        map: (Cursor) -> T,
-    ): List<T> = runCatching {
-        resolver().query(uri, projection, selection, args, sort)?.use { cursor ->
-            buildList(cursor.count) { while (cursor.moveToNext()) add(map(cursor)) }
-        }
-    }.getOrNull().orEmpty()
 
     private companion object {
         val DATA_COLUMNS = arrayOf(

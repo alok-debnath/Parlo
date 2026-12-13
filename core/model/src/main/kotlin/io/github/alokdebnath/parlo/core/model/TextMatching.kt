@@ -1,6 +1,7 @@
 package io.github.alokdebnath.parlo.core.model
 
 import java.text.Normalizer
+import kotlin.math.abs
 
 /** How a name matched the query; declaration order is the ranking, best first. */
 enum class MatchKind { Prefix, WordPrefix, Substring, Fuzzy, Number }
@@ -111,7 +112,7 @@ private fun matchToken(
     for (word in words) {
         // The whole word, then the word's start cut to the query's length (a typo while still typing).
         val whole = word.text
-        if (kotlin.math.abs(whole.length - token.length) <= allowed &&
+        if (abs(whole.length - token.length) <= allowed &&
             distance.between(token, whole, allowed) <= allowed
         ) {
             return MatchKind.Fuzzy to (word.start until word.start + whole.length)
@@ -143,7 +144,7 @@ internal class EditDistance {
 
     /** The distance between [a] and [b], or more than [limit] when they are further apart than that. */
     fun between(a: String, b: String, limit: Int): Int {
-        if (kotlin.math.abs(a.length - b.length) > limit) return limit + 1
+        if (abs(a.length - b.length) > limit) return limit + 1
         if (previous.size < b.length + 1) {
             twoAgo = IntArray(b.length + 1)
             previous = IntArray(b.length + 1)

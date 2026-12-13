@@ -49,17 +49,22 @@ internal class DaemonClient(private val token: () -> ByteArray?) {
         val length = readLong()
         if (length < 0) return@request false
         val partial = File(target.path + ".part")
-        partial.outputStream().use { out ->
-            val buffer = ByteArray(BUFFER)
-            var left = length
-            while (left > 0) {
-                val n = read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
-                if (n < 0) throw IOException("Recording transfer cut short")
-                out.write(buffer, 0, n)
-                left -= n
+        try {
+            partial.outputStream().use { out ->
+                val buffer = ByteArray(BUFFER)
+                var left = length
+                while (left > 0) {
+                    val n = read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                    if (n < 0) throw IOException("Recording transfer cut short")
+                    out.write(buffer, 0, n)
+                    left -= n
+                }
             }
+            partial.renameTo(target)
+        } finally {
+            // Gone after a rename; what a failed transfer left is not wanted.
+            partial.delete()
         }
-        partial.renameTo(target)
     }
 
     fun delete(id: String): Boolean = request(Protocol.DELETE, { writeUTF(id) }) { readBoolean() }

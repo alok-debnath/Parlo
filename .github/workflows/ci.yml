@@ -40,33 +40,18 @@ jobs:
       # Both builds: full (GitHub, F-Droid) and play (Google Play, without the call recorder).
       # The release builds run R8, which catches missing keep rules.
       - name: Build
-        run: ./gradlew :app:assembleFullDebug :app:assembleFullRelease :app:assemblePlayRelease
+        run: ./gradlew :app:assembleFullRelease :app:assemblePlayRelease
 
       # The GitHub build adds the updater to the app; build it too, so a mistake there shows up
-      # before a release does.
+      # before a release does. This debug APK is the one uploaded.
       - name: Build the GitHub variant
         run: ./gradlew :app:assembleFullDebug -Pparlo.distribution=github
 
-      # The play build must not contain the recorder's code. R8 renames classes, so the dex alone
-      # can't prove it; its mapping file lists every class kept under its original name. The full
-      # build's mapping is checked too, so the check fails loudly if the names ever change.
       - name: Check the play build has no recorder
-        run: |
-          recorder='^io\.github\.alokdebnath\.parlo\.(core\.adb|core\.recorder|recorder\.daemon|feature\.recorder)\.'
-          for build in fullRelease playRelease; do
-            test -s "app/build/outputs/mapping/$build/mapping.txt" || { echo "Missing R8 mapping for $build" >&2; exit 1; }
-          done
-          if ! grep -q -E "$recorder" app/build/outputs/mapping/fullRelease/mapping.txt; then
-            echo "The recorder check found nothing in the full build either; update the pattern" >&2
-            exit 1
-          fi
-          if grep -q -E "$recorder|^rikka\.shizuku\." app/build/outputs/mapping/playRelease/mapping.txt; then
-            echo "The play build contains recorder code" >&2
-            exit 1
-          fi
+        run: .github/scripts/check-flavors.sh
 
       - uses: actions/upload-artifact@v7
         with:
-          name: parlo-full-debug-apk
+          name: parlo-github-debug-apk
           path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error

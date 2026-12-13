@@ -12,6 +12,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.alokdebnath.parlo.MainActivity
 import io.github.alokdebnath.parlo.R
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
+import io.github.alokdebnath.parlo.core.recording.LaunchActions
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +54,7 @@ class MissedCallReceiver : BroadcastReceiver() {
         val openRecents = PendingIntent.getActivity(
             context,
             REQUEST_OPEN,
-            Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_SHOW_RECENTS),
+            Intent(context, MainActivity::class.java).setAction(LaunchActions.SHOW_RECENTS),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(context, CallNotifier.CHANNEL_MISSED)

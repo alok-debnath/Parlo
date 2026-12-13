@@ -11,7 +11,6 @@ import io.github.alokdebnath.parlo.core.model.ArchiveFileName
 import io.github.alokdebnath.parlo.core.model.ArchiveKind
 import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallDirection
-import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import io.github.alokdebnath.parlo.core.recording.AssistanceResult
 import io.github.alokdebnath.parlo.core.recording.CallAssistance
@@ -32,7 +31,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -80,9 +78,7 @@ class CallAssistant @Inject constructor(
             override fun setRoute(route: AudioRoute) = calls.setRoute(route)
         },
         daemon = object : AssistantDaemon {
-            override suspend fun ensureRunning(): Boolean = recorder.ensureRunning(
-                keepRunning = settings.recordingSettings.first().mode == RecorderMode.KeepRunning,
-            )
+            override suspend fun ensureRunning(): Boolean = recorder.ensureRunning()
 
             override suspend fun start(request: AnswerRequest): String? = recorder.startAnswering(request)
 

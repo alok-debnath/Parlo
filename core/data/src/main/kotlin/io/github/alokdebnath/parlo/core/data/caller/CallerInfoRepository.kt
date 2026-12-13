@@ -88,7 +88,7 @@ internal class ContactsCallerInfoRepository @Inject constructor(@ApplicationCont
 
     override fun invalidate() {
         generation.incrementAndGet()
-        if (cache.size() > 0) cache.evictAll()
+        cache.evictAll()
         changed.tryEmit(Unit)
     }
 

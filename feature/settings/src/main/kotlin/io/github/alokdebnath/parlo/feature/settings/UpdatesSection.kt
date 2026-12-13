@@ -175,7 +175,7 @@ private fun updateSummary(status: UpdateStatus): String = when (status) {
     is UpdateStatus.Downloading -> stringResource(
         R.string.feature_settings_update_downloading,
         status.update.version,
-        (status.progress * 10).toInt() * 10,
+        status.percent,
     )
 
     is UpdateStatus.Verifying -> stringResource(R.string.feature_settings_update_verifying)

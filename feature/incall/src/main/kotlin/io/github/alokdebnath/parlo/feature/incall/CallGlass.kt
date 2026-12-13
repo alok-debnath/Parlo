@@ -2,13 +2,13 @@ package io.github.alokdebnath.parlo.feature.incall
 
 import android.os.Build
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -30,6 +31,8 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import io.github.alokdebnath.parlo.core.designsystem.component.DeviceCanBlur
 import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 
 // Frosted glass for every call screen. On the Poster the photo is a haze source: the controls blur
 // it behind themselves and a blur builds up towards the bottom. The Aurora is not blurred: its
@@ -70,7 +73,31 @@ private val SoftStart = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
 
 /** The tint of a glass control: light over a blur, a little stronger where there is nothing to blur. */
 @Composable
-internal fun callGlassFill(): Color = Color.White.copy(alpha = lerp(0.2f, 0.13f, LocalCallFrost.current))
+internal fun callGlassFill(): Color {
+    val frost = LocalCallFrost.current
+    // Over a photo the glass adapts: a light photo shows through it, so it darkens for its icons.
+    // Without the blur the icons sit on the sharp photo, which has lighter spots to be measured against.
+    if (LocalCallHaze.current != null) {
+        LocalPosterInk.current?.plan?.value?.let {
+            return lerpColor(it.glassSharp, it.glassBlurred, frost)
+        }
+    }
+    return Color.White.copy(alpha = lerp(0.2f, 0.13f, frost))
+}
+
+/**
+ * The fill of a card of text over the call screen (the held call, the call waiting). Over a photo
+ * it is the opaque overlay colour, a little see-through, so its text keeps its contrast whatever
+ * the photo is; elsewhere it is the usual glass.
+ */
+@Composable
+internal fun callCardFill(): Color = if (LocalCallHaze.current != null) {
+    MaterialTheme.colorScheme.colorOf(Backdrop.Overlay).copy(alpha = CARD_OPACITY)
+} else {
+    callGlassFill()
+}
+
+private const val CARD_OPACITY = 0.92f
 
 /**
  * Frosted glass for a control: the backdrop blurred behind it (Android 12+), a soft sheen across
@@ -106,10 +133,19 @@ internal fun Modifier.callGlass(shape: Shape = CircleShape, blur: Boolean = true
  * How the blur at the foot of a call screen looks: [blur] at its strongest (none when 0), over
  * the lowest [heightFraction] of the screen, under a tint that darkens to [tint] at the bottom.
  */
-internal data class FootStyle(val blur: Dp, val heightFraction: Float, val tint: Float) {
+internal data class FootStyle(
+    val blur: Dp,
+    val heightFraction: Float,
+    val tint: Float,
+    /**
+     * How far down the foot (0 to 1) the tint is at full strength. Over a photo the controls sit
+     * high in the foot, so the shade they were measured against must already be there.
+     */
+    val reach: Float = 1f,
+) {
     companion object {
         /** Over a photo, where blur shows: strong and tall, so the controls sit on frosted glass. */
-        val Poster = FootStyle(blur = 56.dp, heightFraction = 0.58f, tint = 0.5f)
+        val Poster = FootStyle(blur = 56.dp, heightFraction = 0.58f, tint = 0.5f, reach = 0.35f)
 
         /**
          * Over the Aurora no blur at all: its glows are already soft, so a blur would look the
@@ -126,7 +162,13 @@ internal data class FootStyle(val blur: Dp, val heightFraction: Float, val tint:
  * alone is a smooth multi-stop fade.
  */
 @Composable
-internal fun CallFoot(hazeState: HazeState?, style: FootStyle, modifier: Modifier = Modifier) {
+internal fun CallFoot(
+    hazeState: HazeState?,
+    style: FootStyle,
+    modifier: Modifier = Modifier,
+    /** How dark the tint is at its strongest, read when drawn so it can glide without recomposing. */
+    tint: () -> Float = { style.tint },
+) {
     val frost = if (style.blur > 0.dp) LocalCallFrost.current else 0f
     val blurStyle = remember(style, frost) {
         HazeBlurStyle {
@@ -148,23 +190,8 @@ internal fun CallFoot(hazeState: HazeState?, style: FootStyle, modifier: Modifie
             }
         }
     }
-    // The tint over the blur, and the darker fade that stands in for it without blur.
-    val blurTint = remember(style) {
-        Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.45f to Color.Black.copy(alpha = style.tint * 0.4f),
-            1f to Color.Black.copy(alpha = style.tint),
-        )
-    }
-    val plainTint = remember(style) {
-        Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.25f to Color.Black.copy(alpha = style.tint * 0.2f),
-            0.5f to Color.Black.copy(alpha = style.tint * 0.5f),
-            0.75f to Color.Black.copy(alpha = style.tint * 0.9f),
-            1f to Color.Black.copy(alpha = (style.tint * 1.4f).coerceAtMost(0.85f)),
-        )
-    }
+    val blurTint = remember(style.reach) { FootTint(style.reach, plain = false) }
+    val plainTint = remember(style.reach) { FootTint(style.reach, plain = true) }
     Box(modifier.fillMaxWidth().fillMaxHeight(style.heightFraction)) {
         if (hazeState != null && CanBlur && frost > 0f) {
             Box(
@@ -183,8 +210,58 @@ internal fun CallFoot(hazeState: HazeState?, style: FootStyle, modifier: Modifie
                     ),
             )
         }
-        if (frost > 0f) Box(Modifier.matchParentSize().background(blurTint, alpha = frost))
-        if (frost < 1f) Box(Modifier.matchParentSize().background(plainTint, alpha = 1f - frost))
+        // The tint over the blur, and the darker fade that stands in for it without blur.
+        if (frost > 0f) {
+            Box(
+                Modifier.matchParentSize().drawBehind {
+                    drawRect(blurTint.brush(tint()), alpha = frost)
+                },
+            )
+        }
+        if (frost < 1f) {
+            Box(
+                Modifier.matchParentSize().drawBehind {
+                    drawRect(
+                        plainTint.brush(tint()),
+                        alpha =
+                            1f - frost,
+                    )
+                },
+            )
+        }
+    }
+}
+
+// The foot's tint as (position down the foot, share of the tint) stops; the plain one, which has to
+// do the blur's job as well, climbs in more steps and ends stronger.
+private val BlurTintStops = listOf(0f to 0f, 0.45f to 0.4f, 1f to 1f)
+private val PlainTintStops = listOf(0f to 0f, 0.25f to 0.2f, 0.5f to 0.5f, 0.75f to 0.9f, 1f to 1.4f)
+
+/**
+ * A darkening gradient of up to [tint] black, at full strength by [reach] of the way down. The stop
+ * positions are worked out once; the brush is rebuilt only when the tint has moved since the last draw.
+ */
+private class FootTint(private val reach: Float, private val plain: Boolean) {
+    private val stops = if (plain) PlainTintStops else BlurTintStops
+    private var lastTint = Float.NaN
+    private lateinit var lastBrush: Brush
+
+    fun brush(tint: Float): Brush {
+        if (tint != lastTint) {
+            val strongest = if (plain) (tint * 1.4f).coerceAtMost(0.85f) else tint
+            val points = Array(stops.size + if (reach < 1f) 1 else 0) { i ->
+                if (i < stops.size) {
+                    val (position, share) = stops[i]
+                    position * reach to Color.Black.copy(alpha = if (share >= 1f) strongest else tint * share)
+                } else {
+                    // Past the reach it holds.
+                    1f to Color.Black.copy(alpha = strongest)
+                }
+            }
+            lastBrush = Brush.verticalGradient(*points)
+            lastTint = tint
+        }
+        return lastBrush
     }
 }
 

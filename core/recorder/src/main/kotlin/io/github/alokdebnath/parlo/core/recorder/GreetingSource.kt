@@ -10,6 +10,7 @@ import io.github.alokdebnath.parlo.core.model.Greeting
 import io.github.alokdebnath.parlo.core.model.GreetingChoice
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 import java.io.File
+import java.security.MessageDigest
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,6 +18,7 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -68,16 +70,32 @@ class GreetingSource @Inject constructor(
     /** Synthesizes [text] to a WAV in the cache, or null when no engine could. */
     private suspend fun speak(line: SpokenLine): File? {
         val (text, locale) = line
-        val file = File(cacheDir, "greeting_${(text + locale.toLanguageTag()).hashCode().toUInt()}.wav")
-        if (file.isFile && file.length() > 0) return file
-        val done =
-            withTimeoutOrNull(SYNTHESIS_TIMEOUT_MILLIS) {
+        val file = File(cacheDir, "greeting_${cacheKey(text, locale)}.wav")
+        if (touchIfCached(file)) return file
+        return synthesis.withLock {
+            // Another caller may have made it while this one waited.
+            if (touchIfCached(file)) return@withLock file
+            val done = withTimeoutOrNull(SYNTHESIS_TIMEOUT_MILLIS) {
                 withContext(Dispatchers.Main) { synthesize(text, locale, file) }
-            }
-                ?: false
-        if (!done) file.delete()
-        return file.takeIf { done }
+            } ?: false
+            if (!done) file.delete()
+            prune()
+            file.takeIf { done }
+        }
     }
+
+    /** Marks a cached file as just used, so [prune] drops the ones nobody asks for. */
+    private fun touchIfCached(file: File): Boolean =
+        (file.isFile && file.length() > 0).also { if (it) file.setLastModified(System.currentTimeMillis()) }
+
+    /** Keeps the most recently used greetings; edited texts would otherwise pile up. */
+    private fun prune() {
+        cacheDir.listFiles()?.sortedByDescending(File::lastModified)?.drop(KEPT_GREETINGS)?.forEach(File::delete)
+    }
+
+    private fun cacheKey(text: String, locale: Locale): String =
+        MessageDigest.getInstance("SHA-1").digest("${locale.toLanguageTag()}\n$text".toByteArray())
+            .take(KEY_BYTES).joinToString("") { "%02x".format(it) }
 
     private suspend fun synthesize(text: String, locale: Locale, target: File): Boolean =
         suspendCancellableCoroutine { continuation ->
@@ -121,7 +139,7 @@ class GreetingSource @Inject constructor(
         const val TAG = "GreetingSource"
         const val UTTERANCE_ID = "parlo-greeting"
         const val SYNTHESIS_TIMEOUT_MILLIS = 15_000L
-        const val KEPT_GREETINGS = 4
-        const val HASH_BYTES = 16
+        const val KEPT_GREETINGS = 8
+        const val KEY_BYTES = 10
     }
 }

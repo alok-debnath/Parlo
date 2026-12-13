@@ -15,6 +15,7 @@ import io.github.alokdebnath.parlo.core.data.contacts.ContactTrashRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.data.util.isGranted
 import io.github.alokdebnath.parlo.core.model.ContactPhone
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.ContactSummary
@@ -133,7 +134,7 @@ class ContactsViewModel @Inject constructor(
         settings.contactSettings,
         hiddenContacts,
     ) { data, query, settings, hidden ->
-        val shown = if (hidden.isEmpty()) data.contacts else data.contacts.filterNot { it.id in hidden }
+        val shown = data.contacts.withoutHidden(hidden)
         val name: (ContactSummary) -> String = { if (settings.sortByFamilyName) it.nameAlternative else it.name }
         val parsed = SearchQuery.parse(query)
         val collator = Collator.getInstance()
@@ -187,7 +188,7 @@ class ContactsViewModel @Inject constructor(
             flowOf(emptyList())
         } else {
             combine(data, hiddenContacts, callLog.observeCalls()) { data, hidden, calls ->
-                val shown = if (hidden.isEmpty()) data.contacts else data.contacts.filterNot { it.id in hidden }
+                val shown = data.contacts.withoutHidden(hidden)
                 val byId = shown.associateBy { it.id }
                 frequentContacts(
                     calls = calls,
@@ -247,9 +248,7 @@ class ContactsViewModel @Inject constructor(
         callLogPermission.value = hasCallLogPermission()
     }
 
-    private fun hasCallLogPermission() =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) ==
-            PackageManager.PERMISSION_GRANTED
+    private fun hasCallLogPermission() = context.isGranted(Manifest.permission.READ_CALL_LOG)
 
     fun setQuery(value: String) = query.update { value }
 
@@ -280,16 +279,7 @@ class ContactsViewModel @Inject constructor(
     fun deleteSelected(onDeleted: (count: Int, undo: () -> Unit) -> Unit, onFailed: () -> Unit) {
         val ids = selected.value
         selected.value = emptySet()
-        appScope.launch {
-            val trashed = contacts.delete(ids)
-            withContext(Dispatchers.Main.immediate) {
-                if (trashed.isEmpty()) {
-                    onFailed()
-                } else {
-                    onDeleted(trashed.size) { appScope.launch { trash.restore(trashed) } }
-                }
-            }
-        }
+        appScope.deleteWithUndo(contacts, trash, ids, onDeleted, onFailed)
     }
 
     @SuppressLint("MissingPermission") // The default dialer holds CALL_PHONE.
@@ -297,14 +287,16 @@ class ContactsViewModel @Inject constructor(
 
     suspend fun export(uri: Uri): Int = contacts.exportVCard(uri, selected.value)
 
-    private fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
-        PackageManager.PERMISSION_GRANTED
+    private fun hasPermission() = context.isGranted(Manifest.permission.READ_CONTACTS)
 
     private companion object {
         /** The list last shown, kept for the life of the process. */
         @Volatile var lastShown: ContactsUiState? = null
     }
 }
+
+private fun List<ContactSummary>.withoutHidden(hidden: Set<Long>) =
+    if (hidden.isEmpty()) this else filterNot { it.id in hidden }
 
 /** The index letter for a name: its first letter without accents, or # for anything else. */
 internal fun indexLetter(name: String): String {

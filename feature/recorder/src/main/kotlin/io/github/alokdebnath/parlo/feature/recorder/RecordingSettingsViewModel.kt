@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
-import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.recorder.RecorderAvailability
 import io.github.alokdebnath.parlo.core.recorder.RecorderManager
@@ -28,7 +27,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -204,7 +202,7 @@ class RecordingSettingsViewModel @Inject constructor(
     }
 
     private suspend fun startForSetup() {
-        recorder.startForSetup(settings.recordingSettings.first().mode == RecorderMode.KeepRunning)
+        recorder.startForSetup()
         readFacts()
     }
 

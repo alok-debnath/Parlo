@@ -27,7 +27,7 @@ internal fun HeldBanner(held: OngoingCall, state: InCallUiState, onSwap: () -> U
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(shape).callGlass(shape),
         shape = shape,
-        color = callGlassFill(),
+        color = callCardFill(),
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -56,7 +56,7 @@ internal fun CallWaitingCard(waiting: OngoingCall, state: InCallUiState, viewMod
     Surface(
         modifier = Modifier.fillMaxWidth().padding(16.dp).clip(shape).callGlass(shape),
         shape = shape,
-        color = callGlassFill(),
+        color = callCardFill(),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

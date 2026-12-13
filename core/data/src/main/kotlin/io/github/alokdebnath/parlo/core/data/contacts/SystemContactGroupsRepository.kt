@@ -10,6 +10,7 @@ import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.Groups
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.util.observe
+import io.github.alokdebnath.parlo.core.data.util.queryList
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactGroup
 import io.github.alokdebnath.parlo.core.model.ContactSummary
@@ -26,44 +27,33 @@ internal class SystemContactGroupsRepository @Inject constructor(
     private val contacts: ContactsRepository,
 ) : ContactGroupsRepository {
     private val resolver get() = context.contentResolver
+    private val reader = ContactReader { context.contentResolver }
 
     override fun observeGroups(): Flow<List<ContactGroup>> = resolver.observe(Groups.CONTENT_SUMMARY_URI) {
-        runCatching {
-            resolver.query(
-                Groups.CONTENT_SUMMARY_URI,
-                arrayOf(Groups._ID, Groups.TITLE, Groups.ACCOUNT_NAME, Groups.ACCOUNT_TYPE, Groups.SUMMARY_COUNT),
-                "${Groups.DELETED} = 0 AND ${Groups.TITLE} IS NOT NULL AND ${Groups.AUTO_ADD} = 0",
-                null,
-                "${Groups.TITLE} COLLATE LOCALIZED ASC",
-            )?.use { cursor ->
-                buildList {
-                    while (cursor.moveToNext()) {
-                        val accountName = cursor.getString(2)
-                        add(
-                            ContactGroup(
-                                id = cursor.getLong(0),
-                                title = cursor.getString(1),
-                                account = ContactAccount(accountName, cursor.getString(3), accountName.orEmpty()),
-                                memberCount = cursor.getInt(4),
-                            ),
-                        )
-                    }
-                }
-            }
-        }.getOrNull().orEmpty()
+        resolver.queryList(
+            Groups.CONTENT_SUMMARY_URI,
+            arrayOf(Groups._ID, Groups.TITLE, Groups.ACCOUNT_NAME, Groups.ACCOUNT_TYPE, Groups.SUMMARY_COUNT),
+            "${Groups.DELETED} = 0 AND ${Groups.TITLE} IS NOT NULL AND ${Groups.AUTO_ADD} = 0",
+            sort = "${Groups.TITLE} COLLATE LOCALIZED ASC",
+        ) { cursor ->
+            val accountName = cursor.getString(2)
+            ContactGroup(
+                id = cursor.getLong(0),
+                title = cursor.getString(1),
+                account = ContactAccount(accountName, cursor.getString(3), accountName.orEmpty()),
+                memberCount = cursor.getInt(4),
+            )
+        }
     }
 
     override fun observeMembers(groupId: Long): Flow<List<ContactSummary>> {
         val memberIds = resolver.observe(Data.CONTENT_URI) {
-            runCatching {
-                resolver.query(
-                    Data.CONTENT_URI,
-                    arrayOf(Data.CONTACT_ID),
-                    "${Data.MIMETYPE} = ? AND ${GroupMembership.GROUP_ROW_ID} = ?",
-                    arrayOf(GroupMembership.CONTENT_ITEM_TYPE, groupId.toString()),
-                    null,
-                )?.use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getLong(0)) } }
-            }.getOrNull().orEmpty()
+            resolver.queryList(
+                Data.CONTENT_URI,
+                arrayOf(Data.CONTACT_ID),
+                "${Data.MIMETYPE} = ? AND ${GroupMembership.GROUP_ROW_ID} = ?",
+                arrayOf(GroupMembership.CONTENT_ITEM_TYPE, groupId.toString()),
+            ) { it.getLong(0) }.toSet()
         }
         return combine(contacts.observeContacts(), memberIds) { all, ids -> all.filter { it.id in ids } }
     }
@@ -94,7 +84,7 @@ internal class SystemContactGroupsRepository @Inject constructor(
     }
 
     override suspend fun addMembers(groupId: Long, contactIds: Collection<Long>) = withContext(Dispatchers.IO) {
-        val rawIds = contactIds.flatMap(::firstRawContact)
+        val rawIds = contactIds.flatMap { reader.rawContactIds(it).take(1) }
         val ops = rawIds.map { rawId ->
             ContentProviderOperation.newInsert(Data.CONTENT_URI)
                 .withValue(Data.RAW_CONTACT_ID, rawId)
@@ -115,14 +105,4 @@ internal class SystemContactGroupsRepository @Inject constructor(
             )
         }
     }
-
-    private fun firstRawContact(contactId: Long): List<Long> = runCatching {
-        resolver.query(
-            ContactsContract.RawContacts.CONTENT_URI,
-            arrayOf(ContactsContract.RawContacts._ID),
-            "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
-            arrayOf(contactId.toString()),
-            null,
-        )?.use { if (it.moveToFirst()) listOf(it.getLong(0)) else emptyList() }
-    }.getOrNull().orEmpty()
 }

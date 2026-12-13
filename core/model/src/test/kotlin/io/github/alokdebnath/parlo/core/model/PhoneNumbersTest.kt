@@ -18,6 +18,13 @@ class PhoneNumbersTest {
     }
 
     @Test
+    fun `digits and tails ignore punctuation and country codes`() {
+        assertEquals("919876543210", "+91 (98765) 43-210".digitsOnly())
+        assertEquals("6543210", "+91 98765 43210".numberTail(7))
+        assertEquals("123", "1-2-3".numberTail(7))
+    }
+
+    @Test
     fun `a recording belongs to the call it started in`() {
         val call = entry(dateMillis = 1_000_000, durationSeconds = 60)
         assertTrue(assignedTo(call, recording(startMillis = 1_010_000)))

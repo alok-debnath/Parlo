@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandHorizontally
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -65,7 +68,9 @@ import io.github.alokdebnath.parlo.core.designsystem.format.formatElapsed
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.looksLikePhoneNumber
@@ -117,10 +122,20 @@ internal fun EndedCall(
                 if (!call.isConference && !poster) Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
                 Box(Modifier.height(DURATION_SLOT), contentAlignment = Alignment.Center) {
                     if (duration != null) {
+                        val chip by animateColorAsState(
+                            if (poster) MaterialTheme.colorScheme.colorOf(Backdrop.Overlay) else Color.Transparent,
+                            ParloMotion.standard(),
+                            label = "duration chip",
+                        )
                         Text(
                             stringResource(R.string.feature_incall_duration, duration),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            // Mid-screen over the photo, where no shade is laid: on a chip there.
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(chip)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -226,7 +241,7 @@ private fun TypedDuringCall(
             .fillMaxWidth()
             .clip(shape)
             .callGlass(shape)
-            .background(callGlassFill())
+            .callGlassBackground()
             .animateContentSize(ParloMotion.standard())
             .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
             .heightIn(min = 48.dp),

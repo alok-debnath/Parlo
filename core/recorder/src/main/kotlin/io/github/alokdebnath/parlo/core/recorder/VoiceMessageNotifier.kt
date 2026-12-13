@@ -15,6 +15,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.recording.AssistanceResult
+import io.github.alokdebnath.parlo.core.recording.LaunchActions
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -105,7 +106,9 @@ class VoiceMessageNotifier @Inject constructor(
     private fun openRecents(requestCode: Int): PendingIntent {
         // Named explicitly: a launcher alias may be disabled by the icon picker.
         val launch = Intent().setComponent(ComponentName(context.packageName, MAIN_ACTIVITY))
-        launch.setAction(ACTION_SHOW_RECENTS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        launch.setAction(
+            LaunchActions.SHOW_RECENTS,
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
             context,
             requestCode,
@@ -133,9 +136,6 @@ class VoiceMessageNotifier @Inject constructor(
     companion object {
         const val CHANNEL = "voice_messages"
         private const val TAG = "voice_message"
-
-        /** The action MainActivity opens Recents for; the same one missed-call notifications use. */
-        const val ACTION_SHOW_RECENTS = "io.github.alokdebnath.parlo.action.SHOW_RECENTS"
 
         /** "1:05" style length for a notification. */
         internal fun formatDuration(duration: Duration): String {

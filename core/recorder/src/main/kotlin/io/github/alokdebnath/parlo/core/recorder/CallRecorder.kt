@@ -13,7 +13,6 @@ import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.CallDirection
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.OngoingCall
-import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.Recording
 import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.model.isLive
@@ -26,6 +25,7 @@ import io.github.alokdebnath.parlo.core.telecom.CallsState
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -73,7 +73,7 @@ class CallRecorder @Inject constructor(
     override val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     override val paused: Flow<Boolean> =
-        recorder.state.map { isPaused(it.availability) }.distinctUntilChanged()
+        recorder.state.map { it.availability.isPaused }.distinctUntilChanged()
 
     override val resumeAction: Flow<ResumeAction> =
         combine(recorder.state, recorder.shizukuRunning) { state, shizuku -> resumeAction(state.route, shizuku) }
@@ -83,10 +83,7 @@ class CallRecorder @Inject constructor(
         recorder.refresh()
     }
 
-    override suspend fun resume(): Boolean = ensureRecorderRunning()
-
-    private suspend fun ensureRecorderRunning(): Boolean =
-        recorder.ensureRunning(keepRunning = settings.recordingSettings.first().mode == RecorderMode.KeepRunning)
+    override suspend fun resume(): Boolean = recorder.ensureRunning()
 
     private val lock = Mutex()
     private var recordedCall: OngoingCall? = null
@@ -95,7 +92,7 @@ class CallRecorder @Inject constructor(
     private var heartbeat: Job? = null
     private lateinit var scope: CoroutineScope
 
-    private val directory get() = File(context.filesDir, "recordings").apply { mkdirs() }
+    private val directory by lazy { File(context.filesDir, "recordings").apply { mkdirs() } }
 
     /** Starts following calls in [scope]; call from the InCallService. */
     override fun attach(scope: CoroutineScope) {
@@ -138,7 +135,7 @@ class CallRecorder @Inject constructor(
 
     private suspend fun start(call: OngoingCall) = lock.withLock {
         if (recordedCall != null || call.isEmergency || assistant.isHandling(call.id)) return@withLock
-        if (!ensureRecorderRunning()) {
+        if (!recorder.ensureRunning()) {
             _lastError.value = "The recorder is not running"
             return@withLock
         }
@@ -186,16 +183,35 @@ class CallRecorder @Inject constructor(
         val startedAt = Instant.fromEpochMilliseconds(
             call.connectedAtMillis ?: (file.lastModified() - durationMillis),
         )
+        store(
+            file,
+            startedAt,
+            durationMillis.milliseconds,
+            call.number,
+            call.direction,
+            callerInfo.lookup(call.number).name,
+        )
+    }
+
+    /** Publishes the collected [file] to shared storage and adds it to the recordings library. */
+    private suspend fun store(
+        file: File,
+        startedAt: Instant,
+        duration: Duration,
+        number: String,
+        direction: CallDirection,
+        contactName: String?,
+    ) {
         val sizeBytes = file.length()
-        val location = archive.publish(file, ArchiveKind.Call, ArchiveFileName(startedAt, call.number, call.direction))
+        val location = archive.publish(file, ArchiveKind.Call, ArchiveFileName(startedAt, number, direction))
         recordings.add(
             Recording(
                 id = 0,
-                phoneNumber = call.number,
-                contactName = callerInfo.lookup(call.number).name,
-                direction = call.direction,
+                phoneNumber = number,
+                contactName = contactName,
+                direction = direction,
                 startedAt = startedAt,
-                duration = durationMillis.milliseconds,
+                duration = duration,
                 location = location,
                 sizeBytes = sizeBytes,
             ),
@@ -215,24 +231,7 @@ class CallRecorder @Inject constructor(
             val started = id.removePrefix("call_").toLongOrNull() ?: file.lastModified()
             val startedAt = Instant.fromEpochMilliseconds(started)
             val duration = (file.lastModified() - started).coerceAtLeast(0).milliseconds
-            val sizeBytes = file.length()
-            val location = archive.publish(
-                file,
-                ArchiveKind.Call,
-                ArchiveFileName(startedAt, "", CallDirection.Incoming),
-            )
-            recordings.add(
-                Recording(
-                    id = 0,
-                    phoneNumber = "",
-                    contactName = null,
-                    direction = CallDirection.Incoming,
-                    startedAt = startedAt,
-                    duration = duration,
-                    location = location,
-                    sizeBytes = sizeBytes,
-                ),
-            )
+            store(file, startedAt, duration, number = "", CallDirection.Incoming, contactName = null)
         }
     }
 

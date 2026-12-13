@@ -31,9 +31,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,8 +48,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -55,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
@@ -67,7 +73,9 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
 import io.github.alokdebnath.parlo.core.model.CallCapability
 import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.OngoingCall
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // The Poster call design: the caller's photo fills the screen, the name sits on it at the top and
 // the controls are frosted glass (CallGlass.kt) over a blur that builds up towards the bottom. Only the
@@ -79,10 +87,16 @@ import kotlinx.coroutines.delay
  */
 internal val LocalRiseIn = compositionLocalOf { true }
 
-/** The soft shadow under text over the photo, for the name and the button labels. */
+/**
+ * The soft shadow under text over the photo, for the name and the button labels: dark under light
+ * [ink], a faint light one under dark ink. It only refines the edges; legibility comes from the
+ * ink and the shade chosen in PhotoLegibility.
+ */
 @Composable
-internal fun posterTextStyle(): TextStyle =
-    LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 12f))
+internal fun posterTextStyle(ink: Color = Color.White): TextStyle {
+    val shadow = if (ink.luminance() > 0.5f) Color.Black.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.35f)
+    return LocalTextStyle.current.copy(shadow = Shadow(shadow, blurRadius = 12f))
+}
 
 private const val ENTRANCE_STAGGER_MILLIS = 60L
 
@@ -114,8 +128,16 @@ internal fun Modifier.riseIn(index: Int): Modifier {
  * [callId] is null before any call is known; [ending] darkens it as the call ends.
  */
 @Composable
-internal fun PosterBackdrop(callId: String?, caller: CallerInfo?, ending: Boolean, hazeState: HazeState) {
-    val dim = animateFloatAsState(if (ending) 0.4f else 0f, ParloMotion.gentle(), label = "poster dim")
+internal fun PosterBackdrop(
+    callId: String?,
+    caller: CallerInfo?,
+    ending: Boolean,
+    hazeState: HazeState,
+    /** Called with what the photo looks like once it has been read (null if it couldn't be). */
+    onSampled: (PosterLight?) -> Unit,
+) {
+    val dim = animateFloatAsState(if (ending) ENDING_DIM else 0f, ParloMotion.gentle(), label = "poster dim")
+    val ink = LocalPosterInk.current
     Box(Modifier.fillMaxSize().background(PosterBase)) {
         // A new call's poster fades in over the last one; the same call keeps its poster through
         // answer and end, with the caller's name or photo updating in place. The first poster
@@ -155,24 +177,8 @@ internal fun PosterBackdrop(callId: String?, caller: CallerInfo?, ending: Boolea
                             },
                     ) {
                         PosterFill(shown.name)
-                        PosterPhoto(shown)
+                        PosterPhoto(shown, onSampled)
                     }
-                    // Keeps the name legible on a bright photo. Part of what glass blurs, so a
-                    // blur laid over it carries the same shade instead of lifting it.
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.4f)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.Black.copy(alpha = 0.55f),
-                                        Color.Black.copy(alpha = 0.2f),
-                                        Color.Transparent,
-                                    ),
-                                ),
-                            ),
-                    )
                     // Darkens as the call ends; inside the source too, so glass darkens with it.
                     Box(
                         Modifier.matchParentSize().drawBehind {
@@ -180,30 +186,62 @@ internal fun PosterBackdrop(callId: String?, caller: CallerInfo?, ending: Boolea
                             if (shade > 0f) drawRect(Color.Black, alpha = shade)
                         },
                     )
+                    // Keeps the name legible: only as much shade as the photo behind it makes the text
+                    // need (none when it is already readable), dark under light text and light under
+                    // dark. Over the dim, as it was measured, and at full strength through the whole
+                    // band the text was measured in. Part of what glass blurs, so a blur laid over it
+                    // carries the same shade.
+                    Box(
+                        Modifier.fillMaxWidth().fillMaxHeight(SCRIM_HEIGHT).drawBehind {
+                            val scrim = ink?.scrim?.value ?: return@drawBehind
+                            if (scrim.alpha > 0f) {
+                                drawRect(
+                                    Brush.verticalGradient(
+                                        0f to scrim,
+                                        SCRIM_HOLD to scrim,
+                                        1f to scrim.copy(alpha = 0f),
+                                    ),
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
-        CallFoot(hazeState, FootStyle.Poster, Modifier.align(Alignment.BottomCenter))
+        CallFoot(
+            hazeState,
+            FootStyle.Poster,
+            Modifier.align(Alignment.BottomCenter),
+            tint = { ink?.footShade?.value ?: FootStyle.Poster.tint },
+        )
     }
 }
+
+/** How tall the header's shade is, and how far down it that it holds full strength (the measured band). */
+private const val SCRIM_HEIGHT = 0.42f
+private const val SCRIM_HOLD = PhotoLegibility.TOP_BAND / SCRIM_HEIGHT
 
 /** What shows before a poster has faded in, and around it while it settles. */
 private val PosterBase = Color(0xFF0B0D12)
 
+/** The hue of the colour poster for [name]: the one its avatar picks. */
+@Composable
+internal fun posterHue(name: String?): Float {
+    val (_, letter) = avatarColors(name)
+    return remember(letter) { FloatArray(3).also { android.graphics.Color.colorToHSV(letter.toArgb(), it) }[0] }
+}
+
+internal fun posterTop(hue: Float): Color = Color.hsv(hue, 0.5f, 0.62f)
+
+internal fun posterBottom(hue: Float): Color = Color.hsv((hue + 24f) % 360f, 0.6f, 0.22f)
+
 /** A colour poster for a caller with no photo: just colour and light, from the colour the avatar picks. */
 @Composable
 private fun PosterFill(name: String?) {
-    val (_, letter) = avatarColors(name)
-    val hue = remember(letter) {
-        FloatArray(3).also { android.graphics.Color.colorToHSV(letter.toArgb(), it) }[0]
-    }
+    val hue = posterHue(name)
     // The name can resolve after the poster shows; the colours glide to the new ones.
-    val top = animateColorAsState(Color.hsv(hue, 0.5f, 0.62f), ParloMotion.gentle(), label = "poster top")
-    val bottom = animateColorAsState(
-        Color.hsv((hue + 24f) % 360f, 0.6f, 0.22f),
-        ParloMotion.gentle(),
-        label = "poster bottom",
-    )
+    val top = animateColorAsState(posterTop(hue), ParloMotion.gentle(), label = "poster top")
+    val bottom = animateColorAsState(posterBottom(hue), ParloMotion.gentle(), label = "poster bottom")
     Box(
         Modifier
             .fillMaxSize()
@@ -227,7 +265,7 @@ private fun PosterFill(name: String?) {
  * the thumbnail the rest of the app uses.
  */
 @Composable
-private fun PosterPhoto(caller: CallerInfo) {
+private fun PosterPhoto(caller: CallerInfo, onSampled: (PosterLight?) -> Unit) {
     val thumbnail = caller.photoUri ?: return
     val full = remember(caller.contactId) { caller.contactId?.let(::fullPhotoUri) }
     var model by remember(thumbnail, full) { mutableStateOf(full ?: thumbnail) }
@@ -249,15 +287,34 @@ private fun PosterPhoto(caller: CallerInfo) {
                 }
             }
             .diskCachePolicy(CachePolicy.DISABLED)
+            // Software, so the picture on show can be read for what text over it needs.
+            .allowHardware(false)
             .build()
     }
+    val configuration = LocalConfiguration.current
+    val aspect = configuration.screenWidthDp.toFloat() / configuration.screenHeightDp.coerceAtLeast(1)
+    val scope = rememberCoroutineScope()
+    // Only the newest photo's sampling counts: an older, slower one must not overwrite it.
+    var sampling by remember { mutableStateOf<Job?>(null) }
     AsyncImage(
         model = request,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha },
-        onSuccess = { loaded = true },
-        onError = { if (model != thumbnail) model = thumbnail },
+        onSuccess = { success ->
+            sampling?.cancel()
+            sampling = scope.launch {
+                // The photo fades in once its text has been planned, so it never shows under the
+                // wrong ink.
+                onSampled(sampleBitmap(success.result.image.toBitmap(), aspect))
+                loaded = true
+            }
+        },
+        onError = {
+            sampling?.cancel()
+            onSampled(null)
+            if (model != thumbnail) model = thumbnail
+        },
     )
 }
 
@@ -282,7 +339,9 @@ internal fun PosterHeader(
     /** How far the name shrinks: with the keypad by default, or with whatever else covers the stage. */
     compact: () -> Float = keypad,
 ) {
-    CompositionLocalProvider(LocalTextStyle provides posterTextStyle()) {
+    // With the keypad or the note up the photo is blurred and dimmed behind the name: white again.
+    val covered by remember(compact) { derivedStateOf { compact() > 0.05f } }
+    PosterInk(covered) {
         Column(Modifier.fillMaxWidth().padding(top = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             CallTitle(call, state, compact = compact)
             if (digits != null) DtmfDigits(digits, keypad, shown = keypadShown)

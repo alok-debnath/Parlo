@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.alokdebnath.parlo.core.data.util.isGranted
 import io.github.alokdebnath.parlo.core.designsystem.component.findActivity
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
 
@@ -40,7 +41,7 @@ internal fun rememberSearchAccess(): SearchAccess {
         granted = context.hasSearchPermissions()
         val activity = context.findActivity()
         blocked = !granted && activity != null && PERMISSIONS.none {
-            context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED &&
+            !context.isGranted(it) &&
                 activity.shouldShowRequestPermissionRationale(it)
         }
     }
@@ -63,6 +64,4 @@ internal fun rememberSearchAccess(): SearchAccess {
     }
 }
 
-private fun Context.hasSearchPermissions() = PERMISSIONS.all {
-    checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
-}
+private fun Context.hasSearchPermissions() = PERMISSIONS.all(::isGranted)

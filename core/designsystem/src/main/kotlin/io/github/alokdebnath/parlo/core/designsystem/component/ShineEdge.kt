@@ -19,6 +19,7 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
@@ -95,13 +96,23 @@ private class ShineEdgeNode(
     private var cachedDensity = 0f
     private val rim = Path()
 
+    // The rim's brush, kept until its colours, top or the density change.
+    private var brush: Brush? = null
+
     fun update(shape: Shape, top: Boolean, bottom: Boolean, colors: EdgeColors) {
+        if (colors != this.colors || top != this.top) brush = null
         this.colors = colors
         if (shape != this.shape || top != this.top || bottom != this.bottom) cachedSize = Size.Unspecified
         this.shape = shape
         this.top = top
         this.bottom = bottom
         invalidateDraw()
+    }
+
+    private fun Density.rimBrush(): Brush = if (top && colors.top != colors.side) {
+        Brush.verticalGradient(0f to colors.top, 1f to colors.side, endY = ShineEdgeFade.toPx())
+    } else {
+        SolidColor(colors.side)
     }
 
     override fun ContentDrawScope.draw() {
@@ -121,12 +132,9 @@ private class ShineEdgeNode(
             cachedSize = size
             cachedDirection = layoutDirection
             cachedDensity = density
+            brush = null
         }
-        val brush = if (top && colors.top != colors.side) {
-            Brush.verticalGradient(0f to colors.top, 1f to colors.side, endY = ShineEdgeFade.toPx())
-        } else {
-            SolidColor(colors.side)
-        }
-        clipRect { drawPath(rim, brush, style = Stroke(width = width)) }
+        val rimBrush = brush ?: rimBrush().also { brush = it }
+        clipRect { drawPath(rim, rimBrush, style = Stroke(width = width)) }
     }
 }

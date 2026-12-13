@@ -39,8 +39,8 @@ data class DialerUiState(
     val matches: List<KeypadMatch> = emptyList(),
     /** The contact the typed number already belongs to, if any. */
     val exactContact: CallerInfo? = null,
-    /** SIMs to offer a call button for; more than one means One UI's two call buttons. */
-    val accounts: List<PhoneAccount> = emptyList(),
+    /** SIMs to offer a call button for; more than one means One UI's two call buttons. Null until known. */
+    val accounts: List<PhoneAccount>? = null,
     val speedDial: Map<Int, String> = emptyMap(),
 )
 
@@ -55,7 +55,7 @@ class DialerViewModel @Inject constructor(
 ) : ViewModel() {
     private val number = MutableStateFlow("")
     private val exact = MutableStateFlow<CallerInfo?>(null)
-    private val accounts = MutableStateFlow(dialableAccounts())
+    private val accounts = MutableStateFlow<List<PhoneAccount>?>(null)
 
     @Volatile private var tones: ToneGenerator? = null
 

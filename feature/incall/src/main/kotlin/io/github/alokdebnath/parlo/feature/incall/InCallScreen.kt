@@ -101,15 +101,27 @@ internal fun CallScreenHost(state: InCallUiState, viewModel: CallActions, onFini
         }
         val hazeState = rememberHazeState()
         val frost = if (CanBlur) animateFrost() else 0f
+        // What the text over the photo needs to stay readable, from the photo itself.
+        val posterCaller = subject?.let(state::caller)
+        // Read off the photo by the poster once it has loaded; a new photo starts unread.
+        var sampled by remember(posterCaller?.photoUri, posterCaller?.photoVersion) {
+            mutableStateOf<PosterLight?>(null)
+        }
+        val ink = rememberPosterInk(posterLight(posterCaller, sampled), ending = screen is CallScreen.Ended)
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalCallFrost provides frost) {
+            CompositionLocalProvider(
+                LocalCallFrost provides frost,
+                LocalPosterInk provides ink,
+                LocalCallScheme provides scheme,
+            ) {
                 Crossfade(poster, animationSpec = ParloMotion.standard(), label = "backdrop") { showPoster ->
                     if (showPoster) {
                         PosterBackdrop(
                             callId = subject?.id,
-                            caller = subject?.let(state::caller),
+                            caller = posterCaller,
                             ending = screen is CallScreen.Ended,
                             hazeState = hazeState,
+                            onSampled = { sampled = it },
                         )
                     } else {
                         AuroraBackdrop()
@@ -293,6 +305,8 @@ private fun ActiveCall(
     // Either one covers the controls: the veil behind and the smaller name follow whichever is up.
     val stageCovered = remember(keypadState, noteState) { { maxOf(keypadState.value, noteState.value) } }
     val coverOnScreen by remember { derivedStateOf { stageCovered() > 0.001f } }
+    // While it is up the header's text sits on a blurred, dimmed photo.
+    val headerCovered by remember { derivedStateOf { stageCovered() > 0.05f } }
     // Back puts the note or the keypad away before it leaves the call screen.
     BackHandler(enabled = showKeypad || showNote) {
         if (showNote) showNote = false else showKeypad = false
@@ -366,7 +380,14 @@ private fun ActiveCall(
                     }
                 }
                 Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).height(48.dp)) {
-                    CallMenuButton(menuEntries.isNotEmpty()) { showMenu = true }
+                    // On the poster the button is over the photo like the name, and takes its ink.
+                    if (poster) {
+                        PosterInk(covered = headerCovered) {
+                            CallMenuButton(menuEntries.isNotEmpty()) { showMenu = true }
+                        }
+                    } else {
+                        CallMenuButton(menuEntries.isNotEmpty()) { showMenu = true }
+                    }
                     ParloMenu(
                         expanded = showMenu,
                         onDismiss = { showMenu = false },

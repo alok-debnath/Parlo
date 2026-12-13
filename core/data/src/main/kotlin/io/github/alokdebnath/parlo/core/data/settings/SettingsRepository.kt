@@ -16,7 +16,6 @@ import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
-import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
@@ -24,6 +23,7 @@ import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
+import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,11 +33,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
+import org.json.JSONObject
 
 /** The settings the settings screens show, as last read from disk. */
 data class SettingsSnapshot(
@@ -123,20 +125,23 @@ internal class DataStoreSettingsRepository @Inject constructor(
                 it.toCallAssistantSettings(),
             )
         }
+        .distinctUntilChanged()
         .stateIn(appScope, SharingStarted.Eagerly, null)
     private val appStorage = listOfNotNull(context.filesDir, context.getExternalFilesDir(null))
-        .map { it.canonicalPath + java.io.File.separator }
+        .map { it.canonicalPath + File.separator }
 
-    override val callSettings: Flow<CallSettings> = loaded.map { it.toCallSettings() }
+    override val callSettings: Flow<CallSettings> = loaded.map { it.toCallSettings() }.distinctUntilChanged()
 
-    override val appearance: Flow<AppearanceSettings> = loaded.map { it.toAppearance() }
+    override val appearance: Flow<AppearanceSettings> = loaded.map { it.toAppearance() }.distinctUntilChanged()
 
-    override val contactSettings: Flow<ContactSettings> = loaded.map { it.toContactSettings() }
+    override val contactSettings: Flow<ContactSettings> = loaded.map { it.toContactSettings() }.distinctUntilChanged()
 
-    override val recordingSettings: Flow<RecordingSettings> = loaded.map { it.toRecordingSettings() }
+    override val recordingSettings: Flow<RecordingSettings> = loaded.map {
+        it.toRecordingSettings()
+    }.distinctUntilChanged()
 
     override val callAssistantSettings: Flow<CallAssistantSettings> =
-        loaded.map { it.toCallAssistantSettings() }
+        loaded.map { it.toCallAssistantSettings() }.distinctUntilChanged()
 
     override suspend fun updateCallAssistantSettings(transform: (CallAssistantSettings) -> CallAssistantSettings) {
         store.edit { prefs ->
@@ -167,7 +172,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
 
     override val speedDial: Flow<Map<Int, String>> = loaded.map { values ->
         (2..9).mapNotNull { key -> values[speedDialKey(key)]?.let { key to it } }.toMap()
-    }
+    }.distinctUntilChanged()
 
     override suspend fun setSpeedDial(key: Int, number: String?) {
         require(key in 2..9) { "Speed dial keys are 2 to 9" }
@@ -175,13 +180,12 @@ internal class DataStoreSettingsRepository @Inject constructor(
             if (number.isNullOrBlank()) {
                 prefs.remove(speedDialKey(key))
             } else {
-                prefs[speedDialKey(key)] =
-                    number
+                prefs[speedDialKey(key)] = number
             }
         }
     }
 
-    override val setupDone: Flow<Boolean> = loaded.map { it[Keys.setupDone] ?: false }
+    override val setupDone: Flow<Boolean> = loaded.map { it[Keys.setupDone] ?: false }.distinctUntilChanged()
 
     override suspend fun markSetupDone() {
         store.edit { it[Keys.setupDone] = true }
@@ -191,13 +195,13 @@ internal class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun exportJson(): String {
         val prefs = store.data.first()
-        val json = org.json.JSONObject()
+        val json = JSONObject()
         prefs.asMap().forEach { (key, value) -> json.put(key.name, value) }
-        return org.json.JSONObject().put("parlo_settings", 1).put("values", json).toString(2)
+        return JSONObject().put("parlo_settings", 1).put("values", json).toString(2)
     }
 
     override suspend fun importJson(json: String): Boolean = runCatching {
-        val values = org.json.JSONObject(json).getJSONObject("values")
+        val values = JSONObject(json).getJSONObject("values")
         store.edit { prefs ->
             values.keys().forEach { name ->
                 // A backup must not point the assistant at a file outside Parlo's own storage.
@@ -213,7 +217,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
     }.getOrDefault(false)
 
     private fun inAppStorage(path: String): Boolean {
-        val canonical = runCatching { java.io.File(path).canonicalPath }.getOrNull() ?: return false
+        val canonical = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
         return appStorage.any { canonical.startsWith(it) }
     }
 
@@ -300,17 +304,14 @@ internal class DataStoreSettingsRepository @Inject constructor(
             keepTypedDigits = this[Keys.keepTypedDigits] ?: defaults.keepTypedDigits,
             blockUnknown = this[Keys.blockUnknown] ?: defaults.blockUnknown,
             blockHidden = this[Keys.blockHidden] ?: defaults.blockHidden,
-            callDisplay =
-                this[Keys.callDisplay]?.let { runCatching { CallDisplay.valueOf(it) }.getOrNull() }
-                    ?: defaults.callDisplay,
+            callDisplay = enumOrDefault(this[Keys.callDisplay], defaults.callDisplay),
             callStyle = callStyle(),
         )
     }
 
     private fun Preferences.toAppearance() = AppearanceSettings(
-        themeStyle =
-            this[Keys.themeStyle]?.let { runCatching { ThemeStyle.valueOf(it) }.getOrNull() } ?: ThemeStyle.Adaptive,
-        darkMode = this[Keys.darkMode]?.let { runCatching { DarkMode.valueOf(it) }.getOrNull() } ?: DarkMode.System,
+        themeStyle = enumOrDefault(this[Keys.themeStyle], ThemeStyle.Adaptive),
+        darkMode = enumOrDefault(this[Keys.darkMode], DarkMode.System),
         blurEffects = this[Keys.blurEffects] ?: true,
     )
 

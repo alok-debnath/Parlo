@@ -8,6 +8,6 @@ pattern='claude|anthropic|openai|chatgpt|codex|copilot|gemini|generated (by|with
 
 if printf '%s\n' "$message" | grep -qiE "$pattern" || printf '%s\n' "$message" | grep -qE '\b(AI|LLM)\b'; then
     echo >&2 "commit-msg: remove mentions of AI tools or agents from the commit message:"
-    printf '%s\n' "$message" | grep -nE "$(printf '%s' "$pattern")|\b(AI|LLM)\b" -i | sed 's/^/  /' >&2
+    printf '%s\n' "$message" | grep -nE "$pattern|\b(AI|LLM)\b" -i | sed 's/^/  /' >&2
     exit 1
 fi

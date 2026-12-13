@@ -263,12 +263,13 @@ private fun LargeHeaderContent(
         // margins and round their corners, the same trick the pinned captions use under themselves.
         // The list sits in its own layer, so a changing radius redraws only the wedges, never the list.
         val page = MaterialTheme.colorScheme.background
+        val topEdge = remember { Path() }
         Spacer(
             Modifier
                 .padding(top = statusBar + BAR_HEIGHT)
                 .fillMaxWidth()
                 .height(CARD_RADIUS)
-                .drawBehind { drawPath(cardTopEdge(size.width, marginPx, edgeRadius), page) },
+                .drawBehind { drawPath(topEdge.setCardTopEdge(size.width, marginPx, edgeRadius), page) },
         )
 
         if (!hero) {
@@ -394,7 +395,8 @@ private const val SMALL_TITLE_SIZE = 20f
  * on both sides, with a rounded corner cut into it at each margin, matching the top of a card at
  * the list's edge. Painted in the page colour over the list.
  */
-private fun cardTopEdge(width: Float, margin: Float, radius: Float): Path = Path().apply {
+private fun Path.setCardTopEdge(width: Float, margin: Float, radius: Float): Path = apply {
+    rewind()
     if (radius <= 0f) return@apply
     moveTo(0f, 0f)
     lineTo(margin + radius, 0f)

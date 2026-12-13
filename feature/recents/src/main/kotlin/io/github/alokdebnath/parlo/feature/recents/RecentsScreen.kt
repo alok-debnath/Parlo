@@ -105,7 +105,6 @@ fun RecentsScreen(
     val notices by viewModel.notices.collectAsStateWithLifecycle()
     val openRecordingSettings by rememberUpdatedState(onOpenRecordingSettings)
     LaunchedEffect(viewModel) { viewModel.needsUser.collect { openRecordingSettings() } }
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmBlockSelected by rememberSaveable { mutableStateOf(false) }
     // The count when the question opened, so it doesn't change while the card closes.
@@ -309,7 +308,7 @@ private fun RecentsList(
                 item(key = "vm-${message.id}", contentType = "voice-message") {
                     VoiceMessageRow(
                         message = message,
-                        name = state.names[message.phoneNumber] ?: message.contactName,
+                        name = state.callers[message.phoneNumber]?.name ?: message.contactName,
                         onPlay = { viewModel.markHeard(message) },
                         modifier = Modifier.groupedItem(index, state.unmatchedVoiceMessages.size).animateItem(),
                     )
@@ -380,7 +379,7 @@ private fun RecentsList(
                         RecentRow(
                             group = group,
                             name = item.name,
-                            photoUri = state.photos[item.group.latest.number],
+                            photoUri = state.callers[item.group.latest.number]?.photoUri,
                             match = item.match,
                             recordings = item.recordings,
                             voiceMessages = item.voiceMessages,

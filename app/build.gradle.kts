@@ -4,12 +4,11 @@ plugins {
     alias(libs.plugins.parlo.android.application)
     alias(libs.plugins.parlo.android.compose)
     alias(libs.plugins.parlo.hilt)
-    alias(libs.plugins.kotlin.serialization)
 }
 
-// The release key: from environment variables in CI (PARLO_KEYSTORE_FILE, PARLO_KEYSTORE_PASSWORD,
-// PARLO_KEY_ALIAS, PARLO_KEY_PASSWORD), or locally from ~/.config/parlo/keystore.properties. The
-// key itself never lives in this repository. Without either, release builds stay unsigned.
+// The release key comes from PARLO_KEYSTORE_FILE, PARLO_KEYSTORE_PASSWORD, PARLO_KEY_ALIAS and
+// PARLO_KEY_PASSWORD in CI, or from ~/.config/parlo/keystore.properties. Without either, release
+// builds stay unsigned.
 val releaseSigning: Map<String, String>? = run {
     val env = System.getenv()
     if (env["PARLO_KEYSTORE_FILE"] != null) {
@@ -28,20 +27,17 @@ val releaseSigning: Map<String, String>? = run {
     }
 }
 
-// Where a full build is published. "github" (-Pparlo.distribution=github, used by the release
-// workflow for the APK on GitHub) adds the in-app updater, core:updater, which downloads and
-// installs new GitHub releases and brings the REQUEST_INSTALL_PACKAGES permission with it. F-Droid
-// doesn't allow apps that update themselves, so every other full build (F-Droid's, local ones)
-// leaves that module out entirely, as does every play build, whatever the property says.
+// -Pparlo.distribution=github (the release workflow's APK) adds the in-app updater, core:updater,
+// and its REQUEST_INSTALL_PACKAGES permission. F-Droid doesn't allow apps that update themselves,
+// so every other full build leaves it out, and so does every play build.
 val distribution: String? = providers.gradleProperty("parlo.distribution").orNull
 require(distribution == null || distribution == "github") {
     "Unknown parlo.distribution \"$distribution\": use github, or leave it out"
 }
 val githubBuild = distribution == "github"
 
-// The version, MAJOR.MINOR.PATCH: -Pparlo.version=X.Y.Z, which the release workflow takes from the
-// tag (vX.Y.Z), or the fallback for local builds. versionCode follows from it, so every release
-// gets a higher one, as Android, Google Play and the in-app updater require.
+// -Pparlo.version=X.Y.Z comes from the release tag (vX.Y.Z); local builds fall back to 0.1.0. The
+// versionCode follows from it, so every release gets a higher one.
 val parloVersion: String = providers.gradleProperty("parlo.version").orNull ?: "0.1.0"
 val parloVersionCode: Int = run {
     val parts = Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(parloVersion)
@@ -73,10 +69,7 @@ android {
         versionName = parloVersion
     }
 
-    // Where the build goes. "full" (GitHub releases, F-Droid) has everything; "play" (Google Play)
-    // leaves out the call recorder, whose wireless-debugging pairing and shell-user daemon Play's
-    // policies don't allow. The recorder's modules are full-only dependencies, so none of that code
-    // is in the play build.
+    // "play" leaves out the call recorder, which Google Play's policies don't allow.
     flavorDimensions += "distribution"
     productFlavors {
         create("full") {
@@ -103,7 +96,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release")
         }
     }
@@ -144,27 +137,19 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
-    implementation(libs.kotlinx.serialization.json)
-
-    androidTestImplementation(libs.androidx.test.ext.junit)
-    androidTestImplementation(libs.androidx.test.runner)
 }
 
 tasks.named("preBuild") {
     dependsOn(":installGitHooks")
 }
 
-// ./gradlew :app:runDebug               install the full debug build and open it
-// ./gradlew :app:runDebug --continuous  do that again after every saved change
-// With several devices connected, pick one with ANDROID_SERIAL=<serial>.
-val adbExecutable = androidComponents.sdkComponents.adb
-val debugComponent = "io.github.alokdebnath.parlo.debug/io.github.alokdebnath.parlo.MainActivity"
+// ./gradlew :app:runDebug [--continuous]: install the full debug build and open it (again after
+// every saved change). With several devices connected, pick one with ANDROID_SERIAL=<serial>.
 tasks.register<Exec>("runDebug") {
     description = "Installs the full debug build and opens it."
     group = "install"
     dependsOn("installFullDebug")
-    val adb = adbExecutable
-    val component = debugComponent
+    val adb = androidComponents.sdkComponents.adb
     doFirst { executable = adb.get().asFile.absolutePath }
-    args("shell", "am", "start", "-n", component)
+    args("shell", "am", "start", "-n", "io.github.alokdebnath.parlo.debug/io.github.alokdebnath.parlo.MainActivity")
 }

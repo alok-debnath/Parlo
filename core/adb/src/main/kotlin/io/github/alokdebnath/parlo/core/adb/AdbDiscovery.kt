@@ -112,6 +112,6 @@ class AdbDiscovery(context: Context) {
         const val PAIRING = "_adb-tls-pairing._tcp"
         const val CONNECT = "_adb-tls-connect._tcp"
         const val RESOLVE_TIMEOUT_SECONDS = 5L
-        val resolver = Executors.newSingleThreadExecutor { Thread(it, "adb-mdns") }
+        val resolver = Executors.newSingleThreadExecutor { Thread(it, "adb-mdns").apply { isDaemon = true } }
     }
 }

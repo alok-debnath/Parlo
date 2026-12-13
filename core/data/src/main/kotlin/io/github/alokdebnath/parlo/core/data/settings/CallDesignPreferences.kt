@@ -21,8 +21,8 @@ internal object CallDesignKeys {
  */
 internal fun Preferences.callStyle(): CallStyle {
     this[CallDesignKeys.design]?.let { name -> CallStyle.entries.firstOrNull { it.name == name } }?.let { return it }
-    val legacy = this[CallDesignKeys.legacy]?.let { name -> CallStyle.entries.firstOrNull { it.name == name } }
-    return legacy?.takeIf { it != CallStyle.OneUi } ?: CallStyle.Poster
+    val legacy = enumOrDefault(this[CallDesignKeys.legacy], CallStyle.OneUi)
+    return legacy.takeIf { it != CallStyle.OneUi } ?: CallStyle.Poster
 }
 
 /** Remembers [next] only when it differs from [previous], so saving other call settings never pins a design. */

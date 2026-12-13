@@ -21,9 +21,6 @@ object ContrastRules {
     /** Body text, labels and hints (WCAG 1.4.3, AA). */
     const val TEXT = 4.5
 
-    /** Titles at 24sp, or 18.66sp bold, and up (WCAG 1.4.3, AA large text). */
-    const val LARGE_TEXT = 3.0
-
     /** Icons, rings and other graphics that carry meaning (WCAG 1.4.11). */
     const val GRAPHIC = 3.0
 

@@ -32,8 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -45,9 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
-import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRedOnDark
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.DisconnectReason
 import io.github.alokdebnath.parlo.core.model.OngoingCall
@@ -174,7 +175,11 @@ private const val TIMER_KEY = "timer"
 
 private data class StatusKey(val state: CallState, val reason: DisconnectReason?)
 
-/** " / ● REC 00:12", the dot pulsing gently. */
+/**
+ * "● REC 00:12" on a small dark chip, the dot pulsing gently. The chip is what keeps it readable:
+ * red text would vanish on a red photo, so the red is only the dot, on a surface that is the same
+ * whatever is behind it, with neutral text beside it.
+ */
 @Composable
 private fun RecordingTimer(sinceMillis: Long, style: androidx.compose.ui.text.TextStyle) {
     val pulse by rememberInfiniteTransition(label = "rec").animateFloat(
@@ -184,27 +189,27 @@ private fun RecordingTimer(sinceMillis: Long, style: androidx.compose.ui.text.Te
         label = "dot",
     )
     val recording = stringResource(R.string.feature_incall_recording)
-    // Light text means a dark background: use the brighter red there, the deeper one on light.
-    val red = if (MaterialTheme.colorScheme.onSurface.luminance() > 0.5f) ParloRedOnDark else ParloRed
+    // The call's own scheme, not the poster's ink: the chip stays dark under any photo.
+    val colors = LocalCallScheme.current ?: MaterialTheme.colorScheme
     Row(
-        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = recording },
+        modifier = Modifier
+            .padding(start = 10.dp)
+            .clip(CircleShape)
+            .background(colors.colorOf(Backdrop.Overlay))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = recording },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            "  /  ",
-            style = style,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Box(
             Modifier
                 .size(7.dp)
                 .graphicsLayer { alpha = pulse }
-                .background(red, CircleShape),
+                .background(ParloRedOnDark, CircleShape),
         )
         Text(
             stringResource(R.string.feature_incall_rec) + " " + rememberElapsed(sinceMillis),
-            style = style,
-            color = red,
+            style = style.copy(shadow = null),
+            color = colors.onSurface,
             modifier = Modifier.padding(start = 5.dp),
         )
     }

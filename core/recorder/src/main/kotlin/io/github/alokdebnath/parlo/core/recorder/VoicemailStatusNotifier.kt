@@ -16,8 +16,8 @@ import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.model.CallState
-import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.isLive
+import io.github.alokdebnath.parlo.core.recording.LaunchActions
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -80,8 +80,7 @@ class VoicemailStatusNotifier @Inject constructor(
     /** The notice's "Turn on" button. If the recorder cannot start, the notice says to open its settings. */
     suspend fun turnOn() {
         post(context.getString(R.string.core_recorder_paused_starting), actions = false)
-        val keepRunning = settings.recordingSettings.first().mode == RecorderMode.KeepRunning
-        val started = withTimeoutOrNull(START_TIMEOUT_MILLIS) { recorder.ensureRunning(keepRunning) } == true
+        val started = withTimeoutOrNull(START_TIMEOUT_MILLIS) { recorder.ensureRunning() } == true
         if (started) {
             cancel()
         } else {
@@ -189,7 +188,7 @@ class VoicemailStatusNotifier @Inject constructor(
     private fun openRecorderSettings(): PendingIntent {
         // Named explicitly: a launcher alias may be disabled by the icon picker.
         val launch = Intent().setComponent(ComponentName(context.packageName, MAIN_ACTIVITY))
-        launch.setAction(ACTION_SHOW_RECORDER_SETTINGS)
+        launch.setAction(LaunchActions.SHOW_RECORDER_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
             context,
@@ -219,8 +218,5 @@ class VoicemailStatusNotifier @Inject constructor(
         private const val REQUEST_DISMISS = 1
         private const val REQUEST_TURN_ON = 2
         private const val START_TIMEOUT_MILLIS = 60_000L
-
-        /** The action MainActivity opens the recorder's settings for. */
-        const val ACTION_SHOW_RECORDER_SETTINGS = "io.github.alokdebnath.parlo.action.SHOW_RECORDER_SETTINGS"
     }
 }

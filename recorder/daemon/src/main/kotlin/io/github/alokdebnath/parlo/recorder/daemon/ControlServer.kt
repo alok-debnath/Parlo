@@ -89,10 +89,8 @@ internal class ControlServer(private val token: ByteArray, private val build: St
             Protocol.STOP -> sessions.stop().writeTo(output)
 
             Protocol.ANSWER -> {
-                val error = runCatching { sessions.answer(AnswerRequest.readFrom(input)) }.getOrElse {
-                    it.message
-                        ?: it.toString()
-                }
+                val error = runCatching { sessions.answer(AnswerRequest.readFrom(input)) }
+                    .getOrElse { it.message ?: it.toString() }
                 output.writeBoolean(error == null)
                 output.writeUTF(error.orEmpty())
             }

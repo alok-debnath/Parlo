@@ -7,8 +7,10 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.util.LruCache
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -30,14 +32,25 @@ internal object Waveform {
 
     /** [location] is a `content://` URI or a file path; see [setSource]. */
     suspend fun of(context: Context, location: String, bars: Int, fallbackDurationMillis: Long): FloatArray? {
-        val key = "$location#${if (isUri(location)) 0 else java.io.File(location).lastModified()}#$bars"
-        cache.get(key)?.let { return it }
-        return lock.withLock {
-            cache.get(key) ?: withContext(Dispatchers.IO) {
-                runCatching { decode(context, location, bars, fallbackDurationMillis * 1000) }.getOrNull()
-            }?.also { cache.put(key, it) }
+        // A URI has no version to read, so its key is free and a hit never leaves the caller's thread. A file's
+        // version is a disk read, so that one is looked up on IO.
+        if (isUri(location)) cache.get(key(location, 0L, bars))?.let { return it }
+        return withContext(Dispatchers.IO) {
+            val version = if (isUri(location)) 0 else File(location).lastModified()
+            val key = key(location, version, bars)
+            cache.get(key) ?: lock.withLock {
+                cache.get(key) ?: try {
+                    decode(context, location, bars, fallbackDurationMillis * 1000)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }?.also { cache.put(key, it) }
+            }
         }
     }
+
+    private fun key(location: String, version: Long, bars: Int) = "$location#$version#$bars"
 
     private suspend fun decode(context: Context, location: String, bars: Int, fallbackDurationUs: Long): FloatArray? {
         val extractor = MediaExtractor().apply { setSource(context, location) }
