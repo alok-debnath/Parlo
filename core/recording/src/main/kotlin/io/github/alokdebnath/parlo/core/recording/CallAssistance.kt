@@ -1,6 +1,7 @@
 package io.github.alokdebnath.parlo.core.recording
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Where the call assistant is with a call it picked up. */
@@ -38,6 +39,9 @@ data class AssistanceResult(val callId: String, val number: String, val messageI
 interface CallAssistance {
     /** False in builds without the recorder; the UI then hides the assistant. */
     val isSupported: Boolean
+
+    /** Whether the user has turned the assistant on. */
+    val enabled: Flow<Boolean>
 
     /** The call being handled, or null. The call screen should show it as the assistant's, not the user's. */
     val active: StateFlow<ActiveAssistance?>

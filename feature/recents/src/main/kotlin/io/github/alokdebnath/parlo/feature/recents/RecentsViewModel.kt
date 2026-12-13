@@ -26,6 +26,7 @@ import io.github.alokdebnath.parlo.core.model.assignRecordings
 import io.github.alokdebnath.parlo.core.model.assignVoiceMessages
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.recording.CallAssistance
+import io.github.alokdebnath.parlo.core.recording.CallRecording
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import java.time.LocalDate
 import javax.inject.Inject
@@ -37,18 +38,23 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class RecentsFilter { All, Missed, Voicemail, Incoming, Outgoing }
 
@@ -109,6 +115,8 @@ class RecentsViewModel @Inject constructor(
     recordingsRepository: RecordingsRepository,
     private val voiceMessagesRepository: VoiceMessagesRepository,
     callAssistance: CallAssistance,
+    private val callRecording: CallRecording,
+    private val dismissals: RecentsDismissals,
     /** Commits deletes even after the screen's view model is gone. */
     @ApplicationScope private val committer: CoroutineScope,
 ) : ViewModel() {
@@ -135,6 +143,34 @@ class RecentsViewModel @Inject constructor(
     private val calls = permission.flatMapLatest { granted ->
         if (granted) callLog.observeCalls() else flowOf(emptyList())
     }.onEach(::resolveNames)
+
+    private val resuming = MutableStateFlow(false)
+    private val _needsUser = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** "Turn on" could not start the recorder by itself; the screen opens the recording settings. */
+    val needsUser: SharedFlow<Unit> = _needsUser.asSharedFlow()
+
+    /** The cards worth a look above the list; empty when nothing needs the user. */
+    val notices: StateFlow<List<RecentsNotice>> = combine(
+        callRecording.paused.onEach(dismissals::recorderPausedChanged),
+        callAssistance.enabled,
+        voiceMessagesRepository.observeMessages().map { messages -> messages.filter { it.isNew }.map { it.id } },
+        resuming,
+        dismissals.state,
+    ) { paused, assistant, newIds, starting, dismissed ->
+        recentsNotices(
+            RecentsNoticeInput(
+                recorderStopped = paused,
+                resuming = starting,
+                assistantEnabled = assistant,
+                newVoiceMessageIds = if (voicemailSupported) newIds else emptyList(),
+                dismissals = dismissed,
+            ),
+        )
+    }.onEach { lastNotices = it }
+        .flowOn(Dispatchers.Default)
+        // Back on the tab, the cards last shown are there at once instead of popping in.
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), lastNotices)
 
     private val view =
         combine(filter, query, searching, expanded, selected) { f, q, s, e, sel -> ViewOptions(f, q, s, e, sel) }
@@ -257,10 +293,33 @@ class RecentsViewModel @Inject constructor(
         permission.value = hasPermission()
     }
 
-    /** Called when Recents is shown: missed calls count as seen. */
+    /** Called when Recents is shown: missed calls count as seen, and the recorder's state is checked. */
     fun onShown() {
         viewModelScope.launch { callLog.markMissedCallsRead() }
+        viewModelScope.launch { callRecording.refreshStatus() }
     }
+
+    /**
+     * "Turn on": starts the recorder on the app scope, so leaving Recents does not cancel it.
+     * [needsUser] fires when that needs the user, such as wireless debugging.
+     */
+    fun resumeRecording() {
+        if (!resuming.compareAndSet(expect = false, update = true)) return
+        committer.launch {
+            val started = try {
+                withTimeoutOrNull(RESUME_TIMEOUT_MILLIS) { callRecording.resume() } == true
+            } finally {
+                resuming.value = false
+            }
+            if (!started) _needsUser.tryEmit(Unit)
+        }
+    }
+
+    /** Hides [notice] until it is needed again. */
+    fun dismiss(notice: RecentsNotice) = dismissals.dismiss(notice)
+
+    /** Shows the voicemail tab, for the voice messages card's "Listen". */
+    fun showVoicemail() = setFilter(RecentsFilter.Voicemail)
 
     fun setFilter(value: RecentsFilter) = filter.update { value }
 
@@ -375,6 +434,11 @@ class RecentsViewModel @Inject constructor(
     private companion object {
         /** The list last shown, kept for the life of the process. */
         @Volatile var lastShown: RecentsUiState? = null
+
+        /** The notices last shown, kept for the life of the process. */
+        @Volatile var lastNotices: List<RecentsNotice> = emptyList()
+
+        const val RESUME_TIMEOUT_MILLIS = 30_000L
 
         const val MAX_LOOKUPS = 300
         const val LOOKUP_BATCH = 50

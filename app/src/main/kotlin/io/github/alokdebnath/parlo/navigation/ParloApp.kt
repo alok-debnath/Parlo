@@ -225,6 +225,9 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                                         },
                                         onOpenSettings = openSettings,
                                         onOpenKeypad = { backStack.showTopLevel(DialerKey()) },
+                                        onOpenRecordingSettings = {
+                                            FlavorFeatures.recorderSettingsKey?.let(backStack::add)
+                                        },
                                         onOpenRecordings = if (FlavorFeatures.RECORDING) {
                                             { backStack.add(RecordingsKey) }
                                         } else {

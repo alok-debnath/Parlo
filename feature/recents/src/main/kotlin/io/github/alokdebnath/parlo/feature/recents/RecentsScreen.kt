@@ -18,16 +18,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +65,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDayLabel
@@ -87,9 +91,14 @@ fun RecentsScreen(
     onOpenRecordings: (() -> Unit)? = null,
     /** Opens the keypad, offered when there are no calls yet. */
     onOpenKeypad: () -> Unit = {},
+    /** Opens the Record calls settings, where "Turn on" lands when the recorder cannot start by itself. */
+    onOpenRecordingSettings: () -> Unit = {},
     viewModel: RecentsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val notices by viewModel.notices.collectAsStateWithLifecycle()
+    val openRecordingSettings by rememberUpdatedState(onOpenRecordingSettings)
+    LaunchedEffect(viewModel) { viewModel.needsUser.collect { openRecordingSettings() } }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmBlockSelected by rememberSaveable { mutableStateOf(false) }
@@ -134,6 +143,7 @@ fun RecentsScreen(
 
                 else -> RecentsList(
                     state = state,
+                    notices = notices,
                     viewModel = viewModel,
                     onOpenDetails = onOpenDetails,
                     onOpenKeypad = onOpenKeypad,
@@ -201,14 +211,18 @@ fun RecentsScreen(
 @Composable
 private fun RecentsList(
     state: RecentsUiState,
+    notices: List<RecentsNotice>,
     viewModel: RecentsViewModel,
     onOpenDetails: (String) -> Unit,
     onOpenKeypad: () -> Unit,
     menu: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     LargeHeaderList(
         title = stringResource(R.string.feature_recents_title),
+        state = listState,
         subtitle = state.newMissed.takeIf { it > 0 }?.let {
             pluralStringResource(R.plurals.feature_recents_new_missed, it, it)
         },
@@ -244,6 +258,24 @@ private fun RecentsList(
             }
         },
     ) {
+        notices.forEach { notice ->
+            singleCard(key = "notice-${notice.key}") {
+                NoticeCard(
+                    notice = notice,
+                    onAction = {
+                        when (notice) {
+                            is RecentsNotice.RecordingPaused -> viewModel.resumeRecording()
+
+                            is RecentsNotice.NewVoiceMessages -> {
+                                viewModel.showVoicemail()
+                                scope.launch { listState.animateScrollToItem(0) }
+                            }
+                        }
+                    },
+                    onDismiss = { viewModel.dismiss(notice) },
+                )
+            }
+        }
         item(key = "filters", contentType = "filters") {
             // A filter that is on stays visible, and one tap clears it.
             AnimatedVisibility(

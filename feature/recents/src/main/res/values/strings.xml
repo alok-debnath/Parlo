@@ -68,6 +68,20 @@
         <item quantity="one">You have %1$d missed call</item>
         <item quantity="other">You have %1$d missed calls</item>
     </plurals>
+    <!-- Worth a look -->
+    <string name="feature_recents_notice_paused">Call recording is paused</string>
+    <string name="feature_recents_notice_paused_summary">Calls are not being recorded</string>
+    <string name="feature_recents_notice_paused_both">Recording and voicemail paused</string>
+    <string name="feature_recents_notice_paused_both_summary">Calls are not recorded or answered</string>
+    <string name="feature_recents_notice_starting">Starting…</string>
+    <string name="feature_recents_notice_turn_on">Turn on</string>
+    <plurals name="feature_recents_notice_voice_messages">
+        <item quantity="one">%1$d new voice message</item>
+        <item quantity="other">%1$d new voice messages</item>
+    </plurals>
+    <string name="feature_recents_notice_voice_messages_summary">Left by callers while you were away</string>
+    <string name="feature_recents_notice_listen">Listen</string>
+    <string name="feature_recents_notice_dismiss">Dismiss %1$s</string>
     <string name="feature_recents_undo">Undo</string>
     <plurals name="feature_recents_deleted_count">
         <item quantity="one">%d call deleted</item>

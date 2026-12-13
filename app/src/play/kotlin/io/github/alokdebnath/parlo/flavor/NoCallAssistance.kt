@@ -10,13 +10,16 @@ import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 /** The call assistant as seen in the Play build: never available. */
 @Singleton
 internal class NoCallAssistance @Inject constructor() : CallAssistance {
     override val isSupported = false
+    override val enabled: Flow<Boolean> = flowOf(false)
     override val active: StateFlow<ActiveAssistance?> = MutableStateFlow(null)
     override val lastError: StateFlow<String?> = MutableStateFlow(null)
     override val lastResult: StateFlow<AssistanceResult?> = MutableStateFlow(null)

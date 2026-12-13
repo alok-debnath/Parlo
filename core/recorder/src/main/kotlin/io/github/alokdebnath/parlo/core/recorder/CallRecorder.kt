@@ -30,10 +30,13 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -66,6 +69,18 @@ class CallRecorder @Inject constructor(
 
     /** Why the last recording could not start or be saved; null once one succeeds. */
     override val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    override val paused: Flow<Boolean> =
+        recorder.state.map { isPaused(it.availability, recorder.isStoppedByUser()) }.distinctUntilChanged()
+
+    override suspend fun refreshStatus() {
+        recorder.refresh()
+    }
+
+    override suspend fun resume(): Boolean = ensureRecorderRunning()
+
+    private suspend fun ensureRecorderRunning(): Boolean =
+        recorder.ensureRunning(keepRunning = settings.recordingSettings.first().mode == RecorderMode.KeepRunning)
 
     private val lock = Mutex()
     private var recordedCall: OngoingCall? = null
@@ -117,8 +132,7 @@ class CallRecorder @Inject constructor(
 
     private suspend fun start(call: OngoingCall) = lock.withLock {
         if (recordedCall != null || call.isEmergency || assistant.isHandling(call.id)) return@withLock
-        val mode = settings.recordingSettings.first().mode
-        if (!recorder.ensureRunning(keepRunning = mode == RecorderMode.KeepRunning)) {
+        if (!ensureRecorderRunning()) {
             _lastError.value = "The recorder is not running"
             return@withLock
         }

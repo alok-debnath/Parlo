@@ -47,6 +47,10 @@ enum class RecorderAvailability {
     Running,
 }
 
+/** Paired and wanted, but down: stopping it on purpose is not a pause. */
+internal fun isPaused(availability: RecorderAvailability, stoppedByUser: Boolean) =
+    availability == RecorderAvailability.Stopped && !stoppedByUser
+
 data class RecorderState(
     val availability: RecorderAvailability = RecorderAvailability.NotPaired,
     /** The last problem, for Settings to show. */
@@ -90,6 +94,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     /** Checks whether the daemon is up and current, and updates [state]. */
     suspend fun refresh(): Boolean = io {
         val running = client.ping() == buildId()
+        if (running) clearStoppedByUser()
         // Also finds a daemon the app did not start (from a computer), so the screen shows it.
         _state.update {
             if (it.availability == RecorderAvailability.Starting) {
@@ -142,11 +147,20 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             return@withLock false
         }
         _state.value = RecorderState(RecorderAvailability.Starting)
-        io { launch(keepRunning) }
+        try {
+            io { launch(keepRunning) }
+        } finally {
+            // A cancelled start must not leave the state at Starting.
+            _state.update {
+                if (it.availability == RecorderAvailability.Starting) RecorderState(availabilityAtRest()) else it
+            }
+        }
     }
 
     /** Stops the daemon, for "Turn off call recording". */
     suspend fun shutDown() = io {
+        runCatching { directory.mkdirs() }
+        File(directory, STOPPED_MARKER).writeText(System.currentTimeMillis().toString())
         client.quit()
         _state.value = RecorderState(availabilityAtRest())
     }
@@ -207,6 +221,13 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     /** Switches off the carrier's forwarding of unanswered calls. */
     suspend fun disableNoReplyForwarding(): Boolean = io {
         runCatching { client.setForwarding(0).ok }.getOrDefault(false)
+    }
+
+    /** Whether the user switched the recorder off on purpose, so it being down is not a problem. */
+    fun isStoppedByUser(): Boolean = File(directory, STOPPED_MARKER).isFile
+
+    private fun clearStoppedByUser() {
+        File(directory, STOPPED_MARKER).delete()
     }
 
     fun isPaired(): Boolean = File(directory, PAIRED_MARKER).isFile && AdbKey.exists(directory)
@@ -277,6 +298,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         repeat(START_POLLS) {
             delay(START_POLL_MILLIS)
             if (client.ping() == buildId()) {
+                clearStoppedByUser()
                 _state.value = RecorderState(RecorderAvailability.Running)
                 if (keepRunning && !client.wirelessDebuggingOff()) {
                     _state.update { it.copy(problem = RecorderProblem.UsbDebuggingOff) }
@@ -316,6 +338,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         const val TAG = "RecorderManager"
         const val LOOPBACK = "127.0.0.1"
         const val PAIRED_MARKER = "paired"
+        const val STOPPED_MARKER = "stopped"
         const val START_POLLS = 20
         const val START_POLL_MILLIS = 250L
         const val WATCH_FIRST_POLL_MILLIS = 1_000L

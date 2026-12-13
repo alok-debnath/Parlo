@@ -9,8 +9,10 @@ import io.github.alokdebnath.parlo.core.recording.CallRecording
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 /** Recording as seen in the Play build: never available. */
 @Singleton
@@ -18,6 +20,12 @@ internal class NoCallRecording @Inject constructor() : CallRecording {
     override val isSupported = false
     override val active: StateFlow<ActiveRecording?> = MutableStateFlow(null)
     override val lastError: StateFlow<String?> = MutableStateFlow(null)
+
+    override val paused: Flow<Boolean> = flowOf(false)
+
+    override suspend fun refreshStatus() = Unit
+
+    override suspend fun resume() = false
 
     override fun attach(scope: CoroutineScope) = Unit
 
