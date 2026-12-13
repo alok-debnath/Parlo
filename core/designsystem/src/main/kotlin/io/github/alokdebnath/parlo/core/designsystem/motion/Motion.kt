@@ -170,13 +170,15 @@ fun Modifier.pressable(
     )
     val haptics = rememberHaptics()
     return this
+        // The tint fills the full, unscaled area, so it meets the clip the caller set (a segment of
+        // a pill, a card row) edge to edge; only the content inside shrinks on press.
+        .drawWithContent {
+            if (tintAlpha > 0f) drawRect(tint.copy(alpha = tintAlpha))
+            drawContent()
+        }
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
-        }
-        .drawWithContent {
-            drawContent()
-            if (tintAlpha > 0f) drawRect(tint.copy(alpha = tintAlpha))
         }
         .combinedClickable(
             interactionSource = interaction,

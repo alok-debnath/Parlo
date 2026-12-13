@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -164,6 +166,8 @@ fun BoxScope.BottomActionBar(visible: Boolean, actions: List<BottomAction>, abov
                 Modifier
                     .padding(horizontal = 24.dp)
                     .widthIn(max = 360.dp)
+                    // As wide as the widest action needs, times the count: equal segments, no slack.
+                    .width(IntrinsicSize.Max)
                     .softShadow(shape)
                     .clip(shape)
                     // A step lighter than the cards, so it reads as floating over them.
@@ -171,13 +175,16 @@ fun BoxScope.BottomActionBar(visible: Boolean, actions: List<BottomAction>, abov
                     .shineEdge(shape)
                     .height(BAR_HEIGHT)
                     .padding(BAR_PADDING),
-                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Each action's pressed area is a segment of the pill: round at the pill's ends,
-                // gently cornered between actions.
+                // The actions share the pill edge to edge, so each pressed area is a true segment
+                // of it: concentric with the pill's round ends, gently cornered between actions.
                 actions.forEachIndexed { index, action ->
-                    BottomActionItem(action, segmentShape(index, actions.size, outer = BAR_HEIGHT / 2 - BAR_PADDING))
+                    BottomActionItem(
+                        action,
+                        segmentShape(index, actions.size, outer = BAR_HEIGHT / 2 - BAR_PADDING),
+                        Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -185,13 +192,13 @@ fun BoxScope.BottomActionBar(visible: Boolean, actions: List<BottomAction>, abov
 }
 
 @Composable
-private fun BottomActionItem(action: BottomAction, shape: Shape) {
+private fun BottomActionItem(action: BottomAction, shape: Shape, modifier: Modifier = Modifier) {
     val target = action.color.takeOrElse { MaterialTheme.colorScheme.onSurface }
         .let { if (action.enabled) it else it.copy(alpha = ParloAlpha.disabled) }
     // Enabling and disabling fades; a new label ("Save" to "Saving…") cross-fades in place.
     val color by animateColorAsState(target, ParloMotion.standard(), label = "action colour")
     Column(
-        Modifier
+        modifier
             .fillMaxHeight()
             .clip(shape)
             .pressable(
