@@ -4,6 +4,11 @@
     <string name="feature_dialer_delete">Delete</string>
     <string name="feature_dialer_more">More options</string>
     <string name="feature_dialer_add_to_contacts">Add to contacts</string>
+    <string name="feature_dialer_number_options">Options for this number</string>
+    <string name="feature_dialer_copy_number">Copy number</string>
+    <string name="feature_dialer_number_copied">Number copied</string>
+    <string name="feature_dialer_whatsapp">WhatsApp</string>
+    <string name="feature_dialer_whatsapp_business">WhatsApp Business</string>
     <string name="feature_dialer_message">Send message</string>
     <string name="feature_dialer_pause">Add 2-sec pause</string>
     <string name="feature_dialer_wait">Add wait</string>

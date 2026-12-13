@@ -4,12 +4,15 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -22,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -126,12 +130,16 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedContainerAcrossScreens
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
+import io.github.alokdebnath.parlo.core.telecom.WhatsApp
 import io.github.alokdebnath.parlo.core.telecom.phoneCountry
+import io.github.alokdebnath.parlo.core.telecom.rememberWhatsAppInstalled
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNot
@@ -336,7 +344,6 @@ fun DialerScreen(
                         ?.takeIf { it.isNotEmpty() }
                         ?.let { viewModel.setNumber(it.toString()) }
                 },
-                onMessage = { ExternalActions.message(context, viewModel.typed) },
                 onSpeedDial = onOpenSpeedDial,
                 onSettings = onOpenSettings,
             )
@@ -353,10 +360,10 @@ fun DialerScreen(
     )
 }
 
-/** What sits under the typed number: who it belongs to, an offer to save it, or nothing. */
-private data class NumberLine(val name: String?, val canAdd: Boolean)
-
-/** The typed number, large and formatted, with who it belongs to (or an offer to save it) under it. */
+/**
+ * The typed number, large and formatted, with who it belongs to under it and a small options
+ * button at its right end (see [NumberOptions]).
+ */
 @Composable
 private fun NumberDisplay(
     number: String,
@@ -369,7 +376,6 @@ private fun NumberDisplay(
     val context = LocalContext.current
     val country = remember { phoneCountry(context) }
     val formatted = remember(number, country) { formatForDisplay(number, country) }
-    val line = NumberLine(name, canAdd = name == null && number.count(Char::isDigit) >= 3)
     // Long numbers step down in size; the size glides instead of jumping between steps.
     val fontSize by animateFloatAsState(
         targetValue = when {
@@ -427,47 +433,57 @@ private fun NumberDisplay(
             while (start > 0 && formatted[start - 1] in SEPARATORS) start--
             start
         }
+        val optionsRoom by animateDpAsState(
+            if (number.isEmpty()) 0.dp else OPTIONS_ROOM,
+            ParloMotion.standard(),
+            label = "options room",
+        )
         // Numbers read left to right in every language.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    // One TalkBack item reading the whole number, not its two parts.
-                    .clearAndSetSemantics { text = AnnotatedString(formatted) }
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints.copy(minWidth = 0))
-                        val full = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
-                        layout(full, placeable.height) {
-                            val shown = width.value.takeUnless(Float::isNaN) ?: placeable.width.toFloat()
-                            placeable.place(((full - shown) / 2f).roundToInt(), 0)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        // Room for the options button while it shows, so a long number never runs under it.
+                        .padding(horizontal = optionsRoom)
+                        // One TalkBack item reading the whole number, not its two parts.
+                        .clearAndSetSemantics { text = AnnotatedString(formatted) }
+                        .fillMaxWidth()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints.copy(minWidth = 0))
+                            val full = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
+                            layout(full, placeable.height) {
+                                val shown = width.value.takeUnless(Float::isNaN) ?: placeable.width.toFloat()
+                                placeable.place(((full - shown) / 2f).roundToInt(), 0)
+                            }
                         }
-                    }
-                    .onSizeChanged { measured = it.width.toFloat() },
-            ) {
-                Text(
-                    text = formatted.substring(0, split),
-                    style = style,
-                    maxLines = 1,
-                    overflow = TextOverflow.StartEllipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (formatted.isNotEmpty()) {
-                    // Moved and faded only while drawing, so the line's size never changes mid-rise.
+                        .onSizeChanged { measured = it.width.toFloat() },
+                ) {
                     Text(
-                        text = formatted.substring(split),
+                        text = formatted.substring(0, split),
                         style = style,
                         maxLines = 1,
-                        modifier = Modifier.graphicsLayer {
-                            alpha = appear.value
-                            translationY = rise * (1f - appear.value)
-                        },
+                        overflow = TextOverflow.StartEllipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (formatted.isNotEmpty()) {
+                        // Moved and faded only while drawing, so the line's size never changes mid-rise.
+                        Text(
+                            text = formatted.substring(split),
+                            style = style,
+                            maxLines = 1,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = appear.value
+                                translationY = rise * (1f - appear.value)
+                            },
+                        )
+                    }
                 }
             }
+            NumberOptions(number = number, country = country, isContact = name != null, onAddContact = onAddContact)
         }
         AnimatedContent(
-            targetState = line,
+            targetState = name,
             transitionSpec = {
                 (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.9f))
                     .togetherWith(
@@ -476,27 +492,109 @@ private fun NumberDisplay(
             },
             contentAlignment = Alignment.Center,
             modifier = Modifier.animateContentSize(ParloMotion.gentle()).heightIn(min = 8.dp),
-            label = "number line",
+            label = "number name",
         ) { current ->
-            when {
-                current.name != null -> ParloButton(
-                    text = current.name,
-                    style = ButtonStyle.Text,
-                    onClick = onName,
-                )
-
-                current.canAdd -> ParloButton(
-                    text = stringResource(R.string.feature_dialer_add_to_contacts),
-                    style = ButtonStyle.Text,
-                    icon = ParloIcons.UserPlus,
-                    onClick = onAddContact,
-                )
-
-                else -> Spacer(Modifier.height(8.dp).fillMaxWidth())
+            if (current != null) {
+                ParloButton(text = current, style = ButtonStyle.Text, onClick = onName)
+            } else {
+                Spacer(Modifier.height(8.dp).fillMaxWidth())
             }
         }
     }
 }
+
+/** Width kept free at each side of the number for the options button, while a number is typed. */
+private val OPTIONS_ROOM = 44.dp
+
+/** One thing to do with the typed number, shown as a row of [NumberOptions]' menu. */
+private class NumberAction(val label: String, val onClick: () -> Unit)
+
+/**
+ * The options for the typed number, tucked at its right end so they take no height: a small
+ * round "…" that grows in with the first digit and folds away with the last. More actions go in
+ * [numberActions]'s list.
+ */
+@Composable
+private fun BoxScope.NumberOptions(number: String, country: String, isContact: Boolean, onAddContact: () -> Unit) {
+    val actions = numberActions(number, country, isContact, onAddContact)
+    // The last menu stays while the button folds away, so it doesn't empty out mid-animation.
+    val shown = rememberLastNonNull(actions.takeIf { number.isNotEmpty() }) ?: emptyList()
+    AnimatedVisibility(
+        visible = number.isNotEmpty(),
+        modifier = Modifier.align(Alignment.CenterEnd),
+        enter = scaleIn(ParloMotion.bouncy(), initialScale = 0.4f) + fadeIn(ParloMotion.standard()),
+        exit = scaleOut(ParloMotion.standard(), targetScale = 0.4f) + fadeOut(ParloMotion.standard()),
+    ) {
+        // A round chip with horizontal dots, so it isn't mistaken for the vertical More button above.
+        Box(
+            Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape),
+        ) {
+            MoreMenuButton(
+                contentDescription = stringResource(R.string.feature_dialer_number_options),
+                entries = shown.map { MenuEntry(it.label, onClick = it.onClick) },
+                icon = ParloIcons.DotsThree,
+            )
+        }
+    }
+}
+
+/** Digits needed before WhatsApp is worth asking about: shorter numbers aren't valid anywhere. */
+private const val MIN_WHATSAPP_DIGITS = 7
+
+/**
+ * The actions for [number], in menu order; add a new one here. Add, message and WhatsApp are
+ * left out for codes ("*#06#"); Add also when the number is already a contact or barely typed.
+ */
+@Composable
+private fun numberActions(
+    number: String,
+    country: String,
+    isContact: Boolean,
+    onAddContact: () -> Unit,
+): List<NumberAction> {
+    val context = LocalContext.current
+    val copied = stringResource(R.string.feature_dialer_number_copied)
+    val addLabel = stringResource(R.string.feature_dialer_add_to_contacts)
+    val messageLabel = stringResource(R.string.feature_dialer_message)
+    val copyLabel = stringResource(R.string.feature_dialer_copy_number)
+    val whatsAppLabel = stringResource(R.string.feature_dialer_whatsapp)
+    val businessLabel = stringResource(R.string.feature_dialer_whatsapp_business)
+    val currentNumber by rememberUpdatedState(number)
+    val currentAdd by rememberUpdatedState(onAddContact)
+    val isCode = number.any { it == '*' || it == '#' }
+    val canAdd = !isCode && !isContact && number.count(Char::isDigit) >= MIN_ADD_DIGITS
+    // Asked per number only once it is long enough, and not through WhatsApp's shared cache,
+    // which the call rows use.
+    val installed = rememberWhatsAppInstalled()
+    val chattable = installed.isNotEmpty() && !isCode && number.count(Char::isDigit) >= MIN_WHATSAPP_DIGITS &&
+        remember(number, country) { WhatsApp.chatNumber(number, country) != null }
+    val whatsApp = if (chattable) installed else emptyList()
+    return remember(canAdd, isCode, whatsApp, addLabel, messageLabel, copyLabel, whatsAppLabel, businessLabel, copied) {
+        buildList {
+            if (canAdd) add(NumberAction(addLabel) { currentAdd() })
+            if (!isCode) add(NumberAction(messageLabel) { ExternalActions.message(context, currentNumber) })
+            whatsApp.forEach { pkg ->
+                val label = if (WhatsApp.isBusiness(pkg)) businessLabel else whatsAppLabel
+                add(NumberAction(label) { WhatsApp.open(context, currentNumber, pkg) })
+            }
+            add(
+                NumberAction(copyLabel) {
+                    ExternalActions.copy(context, copyLabel, currentNumber)
+                    // Android 13+ confirms a copy itself.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** Fewest digits before saving a typed number is offered. */
+private const val MIN_ADD_DIGITS = 3
 
 /**
  * The matching contacts as one card. Rows slide under soft fades at the top and bottom, and the
@@ -644,7 +742,7 @@ private fun MatchRow(
         }
     }
     val numberText =
-        remember(match, typed, accent) { highlightRanges(match.number, digitRanges(match.number, typed), accent) }
+        remember(match, accent) { highlightRanges(match.number, digitRangesIn(match.number, match.digitRange), accent) }
     Column(modifier) {
         Row(
             modifier = Modifier
@@ -803,7 +901,6 @@ private fun KeypadMenu(
     onPause: () -> Unit,
     onWait: () -> Unit,
     onPaste: () -> Unit,
-    onMessage: () -> Unit,
     onSpeedDial: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -811,7 +908,6 @@ private fun KeypadMenu(
         contentDescription = stringResource(R.string.feature_dialer_more),
         entries = buildList {
             if (hasNumber) {
-                add(MenuEntry(stringResource(R.string.feature_dialer_message), onClick = onMessage))
                 add(MenuEntry(stringResource(R.string.feature_dialer_pause), onClick = onPause))
                 add(MenuEntry(stringResource(R.string.feature_dialer_wait), onClick = onWait))
             }

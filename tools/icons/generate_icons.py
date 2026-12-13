@@ -51,6 +51,7 @@ ICONS = [
     ("ClockCounterClockwiseFill", "history", "bold", False),
     ("Copy", "copy", "bold", False),
     ("DeviceMobile", "smartphone", "bold", False),
+    ("DotsThree", "menu-dots", "bold", False),
     ("DotsThreeVertical", "menu-dots-vertical", "bold", False),
     ("EnvelopeSimple", "letter", "bold", False),
     ("FunnelSimple", "filter", "bold", False),

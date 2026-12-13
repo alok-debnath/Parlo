@@ -18,6 +18,7 @@ import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import io.github.alokdebnath.parlo.core.telecom.PhoneAccounts
+import io.github.alokdebnath.parlo.core.telecom.phoneCountry
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -60,11 +62,16 @@ class DialerViewModel @Inject constructor(
     @Volatile private var tonesEnabled = true
 
     /** Rebuilt only when contacts change; a key press then just compares digits. */
-    private val index = combine(contacts.observeContacts(), contacts.observePhones(), ::KeypadIndex)
+    private val index = combine(
+        contacts.observeContacts(),
+        contacts.observePhones(),
+        ::Pair,
+    ).mapLatest { (people, phones) ->
+        KeypadIndex(people, phones, phoneCountry(context))
+    }
 
     private val matches = combine(number, index) { typed, index ->
-        // A number saved twice in one contact would otherwise be listed (and keyed) twice.
-        index.matches(typed).distinctBy { it.contact.id to it.number.filter(Char::isDigit) }
+        index.matches(typed)
     }.flowOn(Dispatchers.Default)
 
     val uiState: StateFlow<DialerUiState> = combine(number, matches, exact, accounts, settings.speedDial) {

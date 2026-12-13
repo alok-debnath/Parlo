@@ -19,9 +19,9 @@ class PhoneDisplayTest {
 
     @Test
     fun typedDigitsMapOntoTheFormattedNumber() {
-        assertEquals(listOf(4..7), digitRanges("98765 43210", "543"))
-        assertEquals(listOf(0..4), digitRanges("98765 43210", "98765"))
-        assertEquals(emptyList<IntRange>(), digitRanges("98765 43210", ""))
-        assertEquals(emptyList<IntRange>(), digitRanges("98765 43210", "111"))
+        assertEquals(listOf(4..7), digitRangesIn("98765 43210", 4..6))
+        assertEquals(listOf(0..4), digitRangesIn("98765 43210", 0..4))
+        assertEquals(emptyList<IntRange>(), digitRangesIn("98765 43210", null))
+        assertEquals(emptyList<IntRange>(), digitRangesIn("98765 43210", 20..22))
     }
 }
