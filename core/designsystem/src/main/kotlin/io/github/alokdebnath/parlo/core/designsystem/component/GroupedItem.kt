@@ -42,6 +42,7 @@ fun Modifier.groupedItem(index: Int, count: Int): Modifier = padding(horizontal 
         bottom = if (index == count - 1) CARD_RADIUS else 0.dp,
     )
     .background(MaterialTheme.colorScheme.surfaceContainer)
+    .cardEdge(top = index == 0, bottom = index == count - 1)
 
 /**
  * Like the index form, for a card whose rows can split apart: a row that lifts into its own
@@ -65,7 +66,35 @@ fun Modifier.groupedItem(
         .padding(horizontal = CARD_MARGIN)
         .cardShape(top.coerceAtLeast(0.dp), bottom.coerceAtLeast(0.dp))
         .background(MaterialTheme.colorScheme.surfaceContainer)
+        // While corners animate, a row still rounding off keeps its edge on that side.
+        .cardEdge(
+            top = roundTop || top > 0.dp,
+            bottom = roundBottom || bottom > 0.dp,
+            topRadius = top,
+            bottomRadius = bottom,
+        )
 }
+
+/**
+ * The card's shine edge, drawn per row: only the card's own outer edges, so rows join cleanly.
+ * Its corners follow the row's (animated) corners.
+ */
+@Composable
+private fun Modifier.cardEdge(
+    top: Boolean,
+    bottom: Boolean,
+    topRadius: Dp = if (top) CARD_RADIUS else 0.dp,
+    bottomRadius: Dp = if (bottom) CARD_RADIUS else 0.dp,
+): Modifier = shineEdge(
+    RoundedCornerShape(
+        topStart = topRadius.coerceAtLeast(0.dp),
+        topEnd = topRadius.coerceAtLeast(0.dp),
+        bottomEnd = bottomRadius.coerceAtLeast(0.dp),
+        bottomStart = bottomRadius.coerceAtLeast(0.dp),
+    ),
+    top = top,
+    bottom = bottom,
+)
 
 private val SPLIT_GAP = 12.dp
 

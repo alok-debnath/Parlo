@@ -26,9 +26,32 @@ class TabBarState {
     internal fun show() {
         hiders = (hiders - 1).coerceAtLeast(0)
     }
+
+    private var actionBars by mutableIntStateOf(0)
+
+    /** True while a screen shows a [BottomActionBar], so messages float above it too. */
+    val actionBarShowing: Boolean get() = actionBars > 0
+
+    internal fun actionBarShown() {
+        actionBars++
+    }
+
+    internal fun actionBarHidden() {
+        actionBars = (actionBars - 1).coerceAtLeast(0)
+    }
 }
 
 val LocalTabBarState = staticCompositionLocalOf { TabBarState() }
+
+/** Counts a [BottomActionBar] as on screen while [showing], so messages are lifted above it. */
+@Composable
+internal fun ReportActionBar(showing: Boolean) {
+    val state = LocalTabBarState.current
+    DisposableEffect(state, showing) {
+        if (showing) state.actionBarShown()
+        onDispose { if (showing) state.actionBarHidden() }
+    }
+}
 
 /** Hides the tab bar for as long as this is in the composition with [hidden] true. */
 @Composable

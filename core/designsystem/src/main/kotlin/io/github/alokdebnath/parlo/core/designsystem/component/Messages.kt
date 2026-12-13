@@ -143,6 +143,8 @@ fun MessageHost(state: MessageHostState, modifier: Modifier = Modifier) {
                         .heightIn(min = 48.dp)
                         .softShadow(shape, Lift.Low)
                         .background(MaterialTheme.colorScheme.inverseSurface, shape)
+                        // Drawn in the inverse colours, so its edge is the other theme's.
+                        .shineEdge(shape, colors = LocalEdgeColors.current.inverse())
                         .semantics { liveRegion = LiveRegionMode.Polite }
                         .padding(start = 20.dp, end = if (current.actionLabel != null) 6.dp else 20.dp),
                     verticalAlignment = Alignment.CenterVertically,

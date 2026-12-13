@@ -85,6 +85,7 @@
     <string name="feature_contacts_new_contact">New contact</string>
     <string name="feature_contacts_edit_contact">Edit contact</string>
     <string name="feature_contacts_save">Save</string>
+    <string name="feature_contacts_saving">Saving…</string>
     <string name="feature_contacts_discard_title">Discard changes?</string>
     <string name="feature_contacts_discard">Discard</string>
     <string name="feature_contacts_keep_editing">Keep editing</string>

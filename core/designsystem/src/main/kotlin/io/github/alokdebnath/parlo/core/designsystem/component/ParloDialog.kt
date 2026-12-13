@@ -134,6 +134,7 @@ fun ParloDialog(
                         .softShadow(shape, Lift.Low)
                         .clip(shape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .shineEdge(shape)
                         // Taps on the card itself must not reach the scrim and close it.
                         .pointerInput(Unit) { detectTapGestures { } }
                         .semantics { if (title != null) paneTitle = title }

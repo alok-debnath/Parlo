@@ -71,6 +71,8 @@ ICONS = [
     ("StarFill", "star", "fill", False),
     ("StopFill", "stop", "fill", False),
     ("Trash", "trash", "bold", False),
+    ("TrayArrowDown", "tray-arrow-down", "bold", False),
+    ("TrayArrowUp", "tray-arrow-up", "bold", False),
     ("User", "user", "bold", False),
     ("UserFill", "user", "fill", False),
     ("UserPlus", "user-plus", "bold", False),

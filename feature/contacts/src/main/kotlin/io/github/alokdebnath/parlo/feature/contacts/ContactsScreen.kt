@@ -43,6 +43,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyPage
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
@@ -57,7 +58,6 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloSheet
 import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
-import io.github.alokdebnath.parlo.core.designsystem.component.SelectionAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
@@ -184,12 +184,12 @@ fun ContactsScreen(
             onToggleAll = viewModel::toggleAll,
             onCancel = viewModel::clearSelection,
             actions = listOf(
-                SelectionAction(
+                BottomAction(
                     ParloIcons.ShareNetwork,
                     stringResource(R.string.feature_contacts_share),
                     { exporter.launch("contacts.vcf") },
                 ),
-                SelectionAction(
+                BottomAction(
                     ParloIcons.Trash,
                     stringResource(R.string.feature_contacts_delete),
                     { confirmDelete = true },

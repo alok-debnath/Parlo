@@ -30,9 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
+import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
 import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
-import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
@@ -217,7 +216,14 @@ internal fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsV
             Triple(index, message, "$message#$n")
         }
     }
-    Page(R.string.feature_settings_quick_decline, navigator, loaded = state.loaded) {
+    val actions = listOf(
+        BottomAction(
+            ParloIcons.Plus,
+            stringResource(R.string.feature_settings_add_message),
+            onClick = { editing = messages.size },
+        ),
+    )
+    Page(R.string.feature_settings_quick_decline, navigator, loaded = state.loaded, bottomActions = actions) {
         cardGroup(
             "messages",
             keyedRows = keyed.map { (index, message, key) ->
@@ -263,20 +269,6 @@ internal fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsV
                     modifier = Modifier.animateItem().padding(horizontal = ParloSpacing.textStart, vertical = 8.dp),
                 )
             }
-        }
-        item(key = "add") {
-            ParloButton(
-                text = stringResource(R.string.feature_settings_add_message),
-                onClick = { editing = messages.size },
-                // The button's own 22dp padding is counted, so its icon starts where the card text does.
-                modifier = Modifier.animateItem().padding(
-                    start = ParloSpacing.textStart - 22.dp,
-                    top = 8.dp,
-                    bottom = 8.dp,
-                ),
-                style = ButtonStyle.Text,
-                icon = ParloIcons.Plus,
-            )
         }
     }
     val text = rememberTextFieldState()

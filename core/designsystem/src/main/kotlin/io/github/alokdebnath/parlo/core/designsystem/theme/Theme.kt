@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import io.github.alokdebnath.parlo.core.designsystem.component.EdgeColors
+import io.github.alokdebnath.parlo.core.designsystem.component.LocalEdgeColors
 import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
 
@@ -71,7 +73,10 @@ fun ParloTheme(
             }
         }
     }
-    CompositionLocalProvider(LocalParloTypography provides ParloExtraTypography()) {
+    CompositionLocalProvider(
+        LocalParloTypography provides ParloExtraTypography(),
+        LocalEdgeColors provides if (dark) EdgeColors.Dark else EdgeColors.Light,
+    ) {
         MaterialTheme(
             colorScheme = animated(colorScheme),
             typography = ParloMaterialTypography,

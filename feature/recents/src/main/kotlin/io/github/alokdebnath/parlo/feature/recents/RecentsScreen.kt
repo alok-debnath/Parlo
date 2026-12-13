@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyPage
@@ -57,7 +58,6 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
-import io.github.alokdebnath.parlo.core.designsystem.component.SelectionAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
@@ -165,7 +165,7 @@ fun RecentsScreen(
             onToggleAll = { if (count == state.allGroups.size) viewModel.clearSelection() else viewModel.selectAll() },
             onCancel = viewModel::clearSelection,
             actions = listOf(
-                SelectionAction(
+                BottomAction(
                     ParloIcons.Prohibit,
                     stringResource(R.string.feature_recents_block),
                     onClick = {
@@ -174,7 +174,7 @@ fun RecentsScreen(
                     },
                     enabled = count > 0,
                 ),
-                SelectionAction(
+                BottomAction(
                     ParloIcons.Trash,
                     stringResource(R.string.feature_recents_delete),
                     onClick = {
@@ -187,6 +187,7 @@ fun RecentsScreen(
                         )
                     },
                     enabled = count > 0,
+                    color = MaterialTheme.colorScheme.error,
                 ),
             ),
         )

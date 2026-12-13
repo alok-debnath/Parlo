@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -298,9 +301,10 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                 ) {
                     BottomTabs(current = lastTab, onSelect = { backStack.showTopLevel(it.key) })
                 }
-                // Messages float above the tab bar when it shows, above the navigation bar otherwise.
+                // Messages float above the tab bar or a screen's action bar when one shows, above
+                // the navigation bar otherwise.
                 val lift by animateDpAsState(
-                    if (showTabs) TAB_BAR_CLEARANCE else 16.dp,
+                    if (showTabs || tabBar.actionBarShowing) TAB_BAR_CLEARANCE else 16.dp,
                     ParloMotion.gentle(),
                     label = "lift",
                 )
@@ -308,7 +312,8 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                     messages,
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
+                        // Above the keyboard when it is up, so a message never hides behind it.
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                         .padding(bottom = lift),
                 )
             }

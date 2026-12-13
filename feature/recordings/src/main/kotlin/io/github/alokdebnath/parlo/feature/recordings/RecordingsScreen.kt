@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.ClipPlayButton
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
@@ -62,7 +63,6 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectableLeading
-import io.github.alokdebnath.parlo.core.designsystem.component.SelectionAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
 import io.github.alokdebnath.parlo.core.designsystem.component.callKind
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
@@ -250,13 +250,13 @@ fun RecordingsScreen(
             onToggleAll = { if (count == state.shown.size) viewModel.clearSelection() else viewModel.selectAll() },
             onCancel = viewModel::clearSelection,
             actions = listOf(
-                SelectionAction(
+                BottomAction(
                     ParloIcons.ShareNetwork,
                     stringResource(R.string.feature_recordings_share),
                     onClick = { share(context, state.shown.filter { it.id in state.selected }, messenger, cantShare) },
                     enabled = count > 0,
                 ),
-                SelectionAction(
+                BottomAction(
                     ParloIcons.Trash,
                     stringResource(R.string.feature_recordings_delete),
                     onClick = {
@@ -265,6 +265,7 @@ fun RecordingsScreen(
                         confirmDelete = true
                     },
                     enabled = count > 0,
+                    color = MaterialTheme.colorScheme.error,
                 ),
             ),
         )

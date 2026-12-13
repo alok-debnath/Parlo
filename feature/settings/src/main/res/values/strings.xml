@@ -41,13 +41,13 @@
     <string name="feature_settings_block_import">Import</string>
     <string name="feature_settings_block_export">Export</string>
     <string name="feature_settings_opens_system">Opens system settings</string>
-    <string name="feature_settings_block_export_empty">Nothing to export yet</string>
     <plurals name="feature_settings_blocked_imported">
         <item quantity="one">Blocked %d number</item>
         <item quantity="other">Blocked %d numbers</item>
     </plurals>
     <string name="feature_settings_block_import_failed">Could not read that file</string>
     <string name="feature_settings_block_export_done">Blocked numbers exported</string>
+    <string name="feature_settings_block_export_empty">Nothing to export yet</string>
     <string name="feature_settings_block_export_failed">Could not save the file</string>
     <string name="feature_settings_block_needs_default">Make Parlo your default phone app to manage blocked numbers.</string>
 

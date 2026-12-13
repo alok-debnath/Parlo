@@ -3,6 +3,7 @@ package io.github.alokdebnath.parlo.core.designsystem.component
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.R
@@ -50,9 +54,9 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 
-/** One action of a [SelectionBars] bottom pill. */
+/** One action of a [BottomActionBar]: an icon over a short label, as on One UI. */
 @Immutable
-data class SelectionAction(
+data class BottomAction(
     val icon: ImageVector,
     val label: String,
     val onClick: () -> Unit,
@@ -72,7 +76,7 @@ fun BoxScope.SelectionBars(
     allSelected: Boolean,
     onToggleAll: () -> Unit,
     onCancel: () -> Unit,
-    actions: List<SelectionAction>,
+    actions: List<BottomAction>,
 ) {
     HideTabBar(visible)
     // The count as it was while selecting, so the bar doesn't flash "0 selected" as it leaves.
@@ -136,6 +140,19 @@ fun BoxScope.SelectionBars(
             )
         }
     }
+    BottomActionBar(visible = visible, actions = actions)
+}
+
+/**
+ * One UI's bottom bar of actions: a floating pill of icons over labels, within easy reach of the
+ * thumb, rising in as [visible] turns on. Lists under it keep room at the bottom (LargeHeaderList's
+ * default padding does), and rows dissolve under it through its own soft fade. Place it over the
+ * whole screen; a pushed screen has no tab bar under it. With [aboveKeyboard] it rides up on the
+ * keyboard, for pages where you type, such as the contact editor.
+ */
+@Composable
+fun BoxScope.BottomActionBar(visible: Boolean, actions: List<BottomAction>, aboveKeyboard: Boolean = false) {
+    ReportActionBar(visible)
     AnimatedVisibility(
         visible = visible,
         modifier = Modifier.align(Alignment.BottomCenter),
@@ -151,6 +168,7 @@ fun BoxScope.SelectionBars(
                 .background(
                     Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.4f to page.copy(alpha = 0.92f), 1f to page),
                 )
+                .then(if (aboveKeyboard) Modifier.imePadding() else Modifier)
                 .navigationBarsPadding()
                 .padding(top = 32.dp, bottom = 12.dp),
             contentAlignment = Alignment.Center,
@@ -163,21 +181,24 @@ fun BoxScope.SelectionBars(
                     .clip(shape)
                     // A step lighter than the cards, so it reads as floating over them.
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .shineEdge(shape)
                     .height(64.dp)
                     .padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                actions.forEach { action -> SelectionActionItem(action) }
+                actions.forEach { action -> BottomActionItem(action) }
             }
         }
     }
 }
 
 @Composable
-private fun SelectionActionItem(action: SelectionAction) {
-    val color = action.color.takeOrElse { MaterialTheme.colorScheme.onSurface }
+private fun BottomActionItem(action: BottomAction) {
+    val target = action.color.takeOrElse { MaterialTheme.colorScheme.onSurface }
         .let { if (action.enabled) it else it.copy(alpha = ParloAlpha.disabled) }
+    // Enabling and disabling fades; a new label ("Save" to "Saving…") cross-fades in place.
+    val color by animateColorAsState(target, ParloMotion.standard(), label = "action colour")
     Column(
         Modifier
             .clip(RoundedCornerShape(16.dp))
@@ -192,12 +213,20 @@ private fun SelectionActionItem(action: SelectionAction) {
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Icon(action.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-        Text(
-            action.label,
-            color = color,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
+        AnimatedContent(
+            targetState = action.label,
+            transitionSpec = { fadeIn(ParloMotion.standard()).togetherWith(fadeOut(ParloMotion.standard())) },
+            contentAlignment = Alignment.Center,
+            label = "action label",
+        ) { label ->
+            Text(
+                label,
+                color = color,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

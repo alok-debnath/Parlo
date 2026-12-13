@@ -22,12 +22,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
-import io.github.alokdebnath.parlo.core.designsystem.component.dimmed
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
@@ -63,7 +63,22 @@ internal fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsV
         uri?.let { scope.launch { messenger.show(if (viewModel.exportBlocked(it)) exportDone else exportFailed) } }
     }
 
-    Page(R.string.feature_settings_block_numbers, navigator, loaded = state.loaded) {
+    // Import and export sit at the bottom, within reach of the thumb, as on One UI.
+    val importLabel = stringResource(R.string.feature_settings_block_import)
+    val exportLabel = stringResource(R.string.feature_settings_block_export)
+    val nothingToExport = stringResource(R.string.feature_settings_block_export_empty)
+    val actions = listOf(
+        BottomAction(ParloIcons.TrayArrowDown, importLabel, onClick = { importer.launch(arrayOf("text/plain")) }),
+        BottomAction(
+            ParloIcons.TrayArrowUp,
+            exportLabel,
+            // Always tappable, so an empty list can say why there is nothing to export.
+            onClick = {
+                if (state.blocked.isEmpty()) messenger.show(nothingToExport) else exporter.launch("blocked-numbers.txt")
+            },
+        ),
+    )
+    Page(R.string.feature_settings_block_numbers, navigator, loaded = state.loaded, bottomActions = actions) {
         defaultAppCard(
             held = state.isDefaultDialer,
             subtitle = R.string.feature_settings_block_needs_default,
@@ -149,27 +164,6 @@ internal fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsV
                 }
             } ?: listOf(
                 "none" to { ParloRow(title = stringResource(R.string.feature_settings_no_blocked)) },
-            ),
-        )
-        cardGroup(
-            "io",
-            rows = listOf(
-                { Link(R.string.feature_settings_block_import) { importer.launch(arrayOf("text/plain")) } },
-                {
-                    val canExport = state.blocked.isNotEmpty()
-                    ParloRow(
-                        title = stringResource(R.string.feature_settings_block_export),
-                        subtitle = if (canExport) {
-                            null
-                        } else {
-                            stringResource(
-                                R.string.feature_settings_block_export_empty,
-                            )
-                        },
-                        modifier = Modifier.dimmed(!canExport),
-                        onClick = if (canExport) ({ exporter.launch("blocked-numbers.txt") }) else null,
-                    )
-                },
             ),
         )
     }

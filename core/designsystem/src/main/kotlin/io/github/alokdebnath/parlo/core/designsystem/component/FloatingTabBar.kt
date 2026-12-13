@@ -58,6 +58,7 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                 .softShadow(shape)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
+                .shineEdge(shape)
                 .height(56.dp)
                 .padding(5.dp),
         ) {

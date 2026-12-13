@@ -1,6 +1,8 @@
 package io.github.alokdebnath.parlo.feature.settings
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
@@ -12,6 +14,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
+import io.github.alokdebnath.parlo.core.designsystem.component.BottomActionBar
 import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
@@ -46,12 +50,17 @@ internal fun Page(
     title: Int,
     navigator: SettingsNavigator,
     loaded: Boolean = true,
+    bottomActions: List<BottomAction> = emptyList(),
     content: LazyListScope.() -> Unit,
 ) {
-    LargeHeaderList(title = stringResource(title), navigationIcon = { ParloBackButton(navigator::back) }) {
-        // Placeholders until the saved settings are read, so switches never flip from defaults.
-        if (loaded) content() else skeletonCard("loading", rows = 3)
-        item(key = "bottom") { Spacer(Modifier.height(32.dp)) }
+    Box(Modifier.fillMaxSize()) {
+        LargeHeaderList(title = stringResource(title), navigationIcon = { ParloBackButton(navigator::back) }) {
+            // Placeholders until the saved settings are read, so switches never flip from defaults.
+            if (loaded) content() else skeletonCard("loading", rows = 3)
+            item(key = "bottom") { Spacer(Modifier.height(32.dp)) }
+        }
+        // The page's own actions sit at the bottom, within reach of the thumb, as on One UI.
+        if (bottomActions.isNotEmpty()) BottomActionBar(visible = loaded, actions = bottomActions)
     }
 }
 
