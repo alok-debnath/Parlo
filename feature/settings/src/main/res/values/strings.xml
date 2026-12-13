@@ -10,7 +10,7 @@
     <!-- Main list -->
     <string name="feature_settings_block_numbers">Block numbers</string>
     <string name="feature_settings_record_calls">Record calls</string>
-    <string name="feature_settings_record_calls_summary">Record both sides of a call, without root</string>
+    <string name="feature_settings_record_calls_summary">Record both sides of a call, with or without root</string>
     <string name="feature_settings_call_display">Call display while using apps</string>
     <string name="feature_settings_call_alerts">Call alerts and ringtone</string>
     <string name="feature_settings_answering">Answering and ending calls</string>
@@ -110,12 +110,6 @@
     <string name="feature_settings_dark_system">Follow system</string>
     <string name="feature_settings_dark_light">Light</string>
     <string name="feature_settings_dark_dark">Dark</string>
-    <string name="feature_settings_app_icon">App icon</string>
-    <string name="feature_settings_app_icon_note">Changes the Phone and Contacts icons together. The launcher may take a moment to show them.</string>
-    <string name="feature_settings_app_icon_cradle">Cradle</string>
-    <string name="feature_settings_app_icon_echo">Echo</string>
-    <string name="feature_settings_app_icon_embrace">Embrace</string>
-    <string name="feature_settings_app_icon_fold">Fold</string>
 
     <!-- Backup -->
     <string name="feature_settings_backup_export">Back up settings to a file</string>
@@ -165,4 +159,8 @@
     <string name="feature_settings_history_delete_all_message">Every call is removed from your call history. This can\'t be undone.</string>
     <string name="feature_settings_history_deleted">Call history deleted</string>
     <string name="feature_settings_history_delete_all_auth">Confirm it\'s you to delete all call history</string>
+    <string name="feature_settings_blur">Blur effects</string>
+    <string name="feature_settings_blur_summary">Frosted glass behind menus, the tab bar and call buttons. Turn off for a simpler, faster look.</string>
+    <string name="feature_settings_blur_paused">Paused for now: your phone has turned blur off, for example to save battery.</string>
+    <string name="feature_settings_blur_unsupported">Needs Android 12 or newer. Menus and call buttons use a solid look instead.</string>
 </resources>

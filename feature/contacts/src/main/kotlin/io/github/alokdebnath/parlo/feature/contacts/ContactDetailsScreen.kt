@@ -3,6 +3,7 @@ package io.github.alokdebnath.parlo.feature.contacts
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -288,7 +289,9 @@ private fun LazyListScope.detailSections(contact: ContactDetails, groups: List<S
             {
                 val context = LocalContext.current
                 val whatsApp = rememberWhatsAppFor(phone.value)
-                DetailRow(phone.value, phone.label(FieldKind.Phone), onClick = { onCall(phone.value) }) {
+                DetailRow(phone.value, phone.label(FieldKind.Phone), onClick = {
+                    onCall(phone.value)
+                }, copyable = true) {
                     // Both WhatsApp apps get a button when both are installed: a number may be on either.
                     WhatsApp.PACKAGES.forEach { pkg ->
                         val business = WhatsApp.isBusiness(pkg)
@@ -328,7 +331,7 @@ private fun LazyListScope.detailSections(contact: ContactDetails, groups: List<S
                 val context = LocalContext.current
                 DetailRow(email.value, email.label(FieldKind.Email), onClick = {
                     context.startActivity(Intent(Intent.ACTION_SENDTO, ("mailto:" + email.value).toUri()))
-                })
+                }, copyable = true)
             }
         },
     )
@@ -431,16 +434,35 @@ private fun DetailRow(
     value: String,
     label: String?,
     onClick: (() -> Unit)? = null,
+    /** A long press copies the value, with a haptic and a short confirmation. */
+    copyable: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val context = LocalContext.current
+    val messenger = rememberMessenger()
+    val copied = stringResource(R.string.feature_contacts_copied)
+    val copyLabel = stringResource(R.string.feature_contacts_copy)
+    val onCopy: (() -> Unit)? = if (copyable) {
+        {
+            ExternalActions.copy(context, label ?: "", value)
+            // Android 13+ confirms a copy itself; a second message would sit under its preview.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) messenger.show(copied)
+        }
+    } else {
+        null
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (onClick !=
-                    null
-                ) {
-                    Modifier.pressable(onClick = onClick, pressedScale = PressScale.Row, highlight = true)
+                if (onClick != null || onCopy != null) {
+                    Modifier.pressable(
+                        onClick = onClick,
+                        onLongClick = onCopy,
+                        onLongClickLabel = copyLabel.takeIf { onCopy != null },
+                        pressedScale = PressScale.Row,
+                        highlight = true,
+                    )
                 } else {
                     Modifier
                 },

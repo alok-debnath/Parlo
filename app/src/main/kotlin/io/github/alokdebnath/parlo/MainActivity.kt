@@ -20,21 +20,31 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.alokdebnath.parlo.core.data.appicon.AppIconSwitcher
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.component.KeyboardDismissOnTapOutside
+import io.github.alokdebnath.parlo.core.designsystem.component.ProvideBlurEffects
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
+import io.github.alokdebnath.parlo.core.telecom.DialerRole
 import io.github.alokdebnath.parlo.feature.contacts.ContactEditKey
+import io.github.alokdebnath.parlo.feature.onboarding.needsSetup
 import io.github.alokdebnath.parlo.navigation.ParloApp
 import io.github.alokdebnath.parlo.navigation.StartDestination
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: SettingsRepository
+
+    @Inject lateinit var appIconSwitcher: AppIconSwitcher
+
+    /** Whether to start on the first-run setup; null until the saved settings say. */
+    private val showSetup = mutableStateOf<Boolean?>(null)
 
     /** Where an incoming intent asked the app to go, waiting to be applied by the UI. */
     private val pendingDestination = mutableStateOf<StartDestination?>(null)
@@ -44,26 +54,63 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) {
-            handleIntent(intent)
-            askForNotifications()
+        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState?.getBoolean(KEY_SETUP_DECIDED) == true) {
+            // A restored app returns to the screens it had, the setup among them if it was open.
+            showSetup.value = false
+        } else {
+            lifecycleScope.launch { decideSetup() }
         }
+        // After an update that changed the default launcher names, or an interrupted icon switch.
+        lifecycleScope.launch { appIconSwitcher.repair() }
         setContent {
             val appearance by settingsRepository.appearance.collectAsState(AppearanceSettings())
             ParloTheme(style = appearance.themeStyle, darkMode = appearance.darkMode) {
-                KeyboardDismissOnTapOutside(Modifier.fillMaxSize()) {
-                    ParloApp(
-                        pendingDestination = pendingDestination.value,
-                        onDestinationConsumed = { pendingDestination.value = null },
-                    )
+                ProvideBlurEffects(userEnabled = appearance.blurEffects) {
+                    KeyboardDismissOnTapOutside(Modifier.fillMaxSize()) {
+                        // The settings take a moment to read on a cold start; until then only the
+                        // window's background shows, never a screen that the setup then replaces.
+                        showSetup.value?.let { setup ->
+                            ParloApp(
+                                pendingDestination = pendingDestination.value,
+                                onDestinationConsumed = { pendingDestination.value = null },
+                                showSetup = setup,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Turned before the settings were read, the app decides again rather than skip the setup.
+        outState.putBoolean(KEY_SETUP_DECIDED, showSetup.value != null)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
+    }
+
+    /**
+     * The first-run setup shows once, on a plain launch (or from the Contacts icon); opened to dial
+     * or show a contact, the app does that and the setup waits for the next launch. Someone
+     * updating a Parlo that is already their phone app never sees it; nor does someone whose setup
+     * was cut short after Parlo became the phone app, as the rest of it is optional.
+     */
+    private suspend fun decideSetup() {
+        val done = settingsRepository.setupDone.first()
+        val needed = needsSetup(done, DialerRole.isHeld(this))
+        if (!done && !needed) settingsRepository.markSetupDone()
+        val destination = pendingDestination.value
+        val plainLaunch = destination == null || destination == StartDestination.Contacts ||
+            destination == StartDestination.Recents
+        val setup = needed && plainLaunch
+        showSetup.value = setup
+        // The setup asks for notifications along with the rest.
+        if (!setup) askForNotifications()
     }
 
     /** Incoming calls appear as notifications, so Parlo needs this permission on Android 13+. */
@@ -78,9 +125,7 @@ class MainActivity : ComponentActivity() {
         val data = intent.data
         val isContactUri = data?.authority == ContactsContract.AUTHORITY
         when {
-            intent.component?.className?.substringAfterLast('.')?.startsWith(CONTACTS_ALIAS_PREFIX) == true ->
-                pendingDestination.value =
-                    StartDestination.Contacts
+            intent.action == ACTION_SHOW_CONTACTS -> pendingDestination.value = StartDestination.Contacts
 
             intent.action == ACTION_SHOW_RECENTS -> pendingDestination.value = StartDestination.Recents
 
@@ -129,8 +174,10 @@ class MainActivity : ComponentActivity() {
     }.getOrNull()
 
     companion object {
-        /** Class-name prefix of the Contacts launcher aliases (`ContactsCradle`, ...), which open on Contacts. */
-        private const val CONTACTS_ALIAS_PREFIX = "Contacts"
+        /** Sent by [LauncherActivity] for the Contacts launcher icons, which open on Contacts. */
+        const val ACTION_SHOW_CONTACTS = "io.github.alokdebnath.parlo.action.SHOW_CONTACTS"
+
+        private const val KEY_SETUP_DECIDED = "setup_decided"
 
         const val ACTION_SHOW_RECENTS = "io.github.alokdebnath.parlo.action.SHOW_RECENTS"
 

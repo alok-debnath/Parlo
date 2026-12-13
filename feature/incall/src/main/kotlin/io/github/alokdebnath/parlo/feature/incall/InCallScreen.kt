@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.rememberHazeState
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloMenu
+import io.github.alokdebnath.parlo.core.designsystem.component.animateFrost
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.model.CallState
@@ -90,21 +91,24 @@ internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = h
             is CallScreen.Assistant -> screen.call
         }
         val hazeState = rememberHazeState()
+        val frost = if (CanBlur) animateFrost() else 0f
         Box(Modifier.fillMaxSize()) {
-            Crossfade(poster, animationSpec = ParloMotion.standard(), label = "backdrop") { showPoster ->
-                if (showPoster) {
-                    PosterBackdrop(
-                        callId = subject?.id,
-                        caller = subject?.let(state::caller),
-                        ending = screen is CallScreen.Ended,
-                        hazeState = hazeState,
-                    )
-                } else {
-                    AuroraBackdrop()
+            CompositionLocalProvider(LocalCallFrost provides frost) {
+                Crossfade(poster, animationSpec = ParloMotion.standard(), label = "backdrop") { showPoster ->
+                    if (showPoster) {
+                        PosterBackdrop(
+                            callId = subject?.id,
+                            caller = subject?.let(state::caller),
+                            ending = screen is CallScreen.Ended,
+                            hazeState = hazeState,
+                        )
+                    } else {
+                        AuroraBackdrop()
+                    }
                 }
-            }
-            CompositionLocalProvider(LocalCallHaze provides hazeState.takeIf { poster }) {
-                CallSurface(scheme, state, viewModel, onFinished)
+                CompositionLocalProvider(LocalCallHaze provides hazeState.takeIf { poster }) {
+                    CallSurface(scheme, state, viewModel, onFinished)
+                }
             }
         }
     }

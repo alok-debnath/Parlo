@@ -1,10 +1,19 @@
 package io.github.alokdebnath.parlo.feature.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -14,13 +23,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.alokdebnath.parlo.core.designsystem.component.AppIconChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
 import io.github.alokdebnath.parlo.core.designsystem.component.BottomActionBar
+import io.github.alokdebnath.parlo.core.designsystem.component.DeviceCanBlur
 import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
+import io.github.alokdebnath.parlo.core.designsystem.component.LauncherNamesChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
+import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
+import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.cardItem
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberSystemBlurAllowed
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
@@ -69,7 +86,8 @@ internal fun Page(
 @Composable
 internal fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val appIcon by viewModel.appIcon.collectAsStateWithLifecycle()
+    val look by viewModel.launcherLook.collectAsStateWithLifecycle()
+    val systemBlur = rememberSystemBlurAllowed()
     val resources = LocalResources.current
     Page(R.string.feature_settings_appearance, navigator, loaded = state.loaded) {
         cardItem("theme") {
@@ -90,8 +108,54 @@ internal fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsVie
                 description = resources.getString(R.string.feature_settings_dark_mode),
             ) { mode -> DarkModePreview(mode) }
         }
+        cardGroup(
+            "blur",
+            rows = listOf {
+                // Before Android 12 there is no blur to turn on. While Android has turned blur off
+                // (battery saver), the switch keeps the user's choice and a note says why it rests.
+                Column {
+                    SwitchRow(
+                        stringResource(R.string.feature_settings_blur),
+                        state.appearance.blurEffects && DeviceCanBlur,
+                        { on -> viewModel.updateAppearance { it.copy(blurEffects = on) } },
+                        subtitle = stringResource(
+                            pick(
+                                DeviceCanBlur,
+                                R.string.feature_settings_blur_summary,
+                                R.string.feature_settings_blur_unsupported,
+                            ),
+                        ),
+                        enabled = DeviceCanBlur,
+                    )
+                    AnimatedVisibility(
+                        visible = DeviceCanBlur && !systemBlur && state.appearance.blurEffects,
+                        enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
+                        exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+                    ) {
+                        Text(
+                            stringResource(R.string.feature_settings_blur_paused),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(horizontal = ParloSpacing.rowInset)
+                                .padding(bottom = 14.dp),
+                        )
+                    }
+                }
+            },
+        )
         cardItem("icon") {
-            AppIconChoice(selected = appIcon, onSelect = viewModel::selectAppIcon)
+            AppIconChoice(
+                selected = look.icon,
+                onSelect = { icon -> viewModel.selectLauncherLook { it.copy(icon = icon) } },
+            )
+        }
+        cardItem("names") {
+            LauncherNamesChoice(
+                selected = look.names,
+                onSelect = { names -> viewModel.selectLauncherLook { it.copy(names = names) } },
+                icon = look.icon,
+            )
         }
     }
 }

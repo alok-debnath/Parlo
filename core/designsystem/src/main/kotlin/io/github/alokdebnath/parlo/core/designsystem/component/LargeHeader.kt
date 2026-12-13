@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import kotlin.math.roundToInt
@@ -429,6 +430,10 @@ fun HeroHeader(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    /** Long-pressing the title runs this (copying a number, say), with a haptic; [longPressLabel] names it for TalkBack. */
+    onTitleLongPress: (() -> Unit)? = null,
+    onSubtitleLongPress: (() -> Unit)? = null,
+    longPressLabel: String? = null,
     picture: @Composable () -> Unit,
 ) {
     Column(
@@ -450,7 +455,15 @@ fun HeroHeader(
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 16.dp).semantics { heading() },
+                modifier = Modifier
+                    .padding(top = 16.dp)
+                    .pressable(
+                        onClick = null,
+                        onLongClick = onTitleLongPress,
+                        role = null,
+                        onLongClickLabel = longPressLabel,
+                    )
+                    .semantics { heading() },
             )
         }
         AnimatedVisibility(
@@ -463,7 +476,14 @@ fun HeroHeader(
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .pressable(
+                        onClick = null,
+                        onLongClick = onSubtitleLongPress,
+                        role = null,
+                        onLongClickLabel = longPressLabel,
+                    ),
             )
         }
     }

@@ -1,6 +1,5 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -57,13 +56,16 @@ fun Modifier.frostSource(): Modifier = LocalHazeState.current?.let { hazeSource(
 
 /**
  * A floating surface (a menu, the tab bar, a bottom bar): the screen behind it blurred under a
- * tint of [color], or [color] opaque when there is no [LocalHazeState] or the phone can't blur
- * (before Android 12). The surface must not be inside the content marked with [frostSource].
+ * tint of [color], or [color] opaque when there is no [LocalHazeState], the phone can't blur
+ * (before Android 12) or blur is off ([LocalBlurEnabled]). Turning blur on or off crossfades
+ * between the two. The surface must not be inside the content marked with [frostSource].
  */
 @Composable
 fun rememberFrostedSurface(color: Color, surface: FrostedSurface = FrostedSurface.Popup): Modifier {
     val state = LocalHazeState.current
-    if (state == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Modifier.background(color)
+    if (state == null || !DeviceCanBlur) return Modifier.background(color)
+    val frost = animateFrost()
+    if (frost == 0f) return Modifier.background(color)
     val dark = color.luminance() < 0.5f
     val tint = color.copy(
         alpha = when (surface) {
@@ -84,6 +86,9 @@ fun rememberFrostedSurface(color: Color, surface: FrostedSurface = FrostedSurfac
         input = HazeInput.Sources(state),
         style = style,
         performanceMode = HazePerformanceMode.Performance,
+    ).then(
+        // While blur turns off (or on) the solid colour fades in over (or out from) the glass.
+        if (frost < 1f) Modifier.background(color.copy(alpha = color.alpha * (1f - frost))) else Modifier,
     )
 }
 

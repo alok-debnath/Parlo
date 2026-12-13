@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.alokdebnath.parlo.core.data.appicon.AppIcon
 import io.github.alokdebnath.parlo.core.data.appicon.AppIconSwitcher
 import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumber
 import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
@@ -21,6 +20,7 @@ import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.ContactSource
+import io.github.alokdebnath.parlo.core.model.LauncherLook
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -36,8 +36,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** [loaded] is false until the saved settings have been read; pages show placeholders until then. */
@@ -65,11 +63,10 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
     private val isDefault = MutableStateFlow(DialerRole.isHeld(context))
     private val accounts = MutableStateFlow<List<ContactAccount>>(emptyList())
-    private val appIconLock = Mutex()
-    private val _appIcon = MutableStateFlow(AppIcon.Cradle)
+    private val _launcherLook = MutableStateFlow(LauncherLook())
 
-    /** The launcher icon in use, read from the package manager. */
-    val appIcon: StateFlow<AppIcon> = _appIcon
+    /** The launcher icon and names in use, read from the package manager. */
+    val launcherLook: StateFlow<LauncherLook> = _launcherLook
 
     val uiState: StateFlow<SettingsUiState> = combine(
         settings.callSettings,
@@ -132,20 +129,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun refreshAppIcon() {
-        viewModelScope.launch { _appIcon.value = withContext(Dispatchers.IO) { appIcons.current() } }
+        viewModelScope.launch { _launcherLook.value = withContext(Dispatchers.IO) { appIcons.current() } }
     }
 
-    /** Switches the launcher icon. One switch at a time; afterwards the UI shows what the system really has. */
-    fun selectAppIcon(icon: AppIcon) {
-        _appIcon.value = icon
-        viewModelScope.launch {
-            _appIcon.value = withContext(Dispatchers.IO) {
-                appIconLock.withLock {
-                    runCatching { appIcons.select(icon) }.onFailure { Log.e(TAG, "App icon not switched", it) }
-                    appIcons.current()
-                }
-            }
-        }
+    /** Switches the launcher icon or names; afterwards the UI shows what the system really has. */
+    fun selectLauncherLook(transform: (LauncherLook) -> LauncherLook) {
+        _launcherLook.value = transform(_launcherLook.value)
+        viewModelScope.launch { _launcherLook.value = appIcons.update(transform) }
     }
 
     fun block(number: String) {

@@ -88,16 +88,142 @@
         </activity>
 
         <!--
-            The launcher icon. Exactly one of these is enabled; Settings switches between them
-            (core:data AppIconSwitcher), which reads the choice back from the package manager.
+            What every launcher alias opens: it hands over to MainActivity in MainActivity's own
+            task, so disabling the alias the app was opened from (switching icons) can't close it.
+            No affinity, so its task holds only itself and is gone once it finishes.
+        -->
+        <activity
+            android:name=".LauncherActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Parlo" />
+
+        <!--
+            The launcher icons: a Phone icon and a Contacts icon (which opens on Contacts, like
+            Samsung's Contacts app), per icon style and per set of names. Android can only rename a
+            launcher entry through a separate alias, so each style has a pair named "Phone" and
+            "Contacts" (…System) and a pair named "Parlo" and "Parlo Contacts". Exactly one pair is
+            enabled; Settings switches between them (core:data AppIconSwitcher), which reads the
+            choice back from the package manager. The Contacts aliases' names must start with
+            "Contacts" (LauncherActivity). Only Cradle with Phone and Contacts is on by default.
         -->
         <activity-alias
-            android:name=".IconCradle"
+            android:name=".IconCradleSystem"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_cradle"
             android:roundIcon="@mipmap/ic_launcher_cradle"
-            android:targetActivity=".MainActivity">
+            android:label="@string/launcher_phone_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconEchoSystem"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_echo"
+            android:roundIcon="@mipmap/ic_launcher_echo"
+            android:label="@string/launcher_phone_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconEmbraceSystem"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_embrace"
+            android:roundIcon="@mipmap/ic_launcher_embrace"
+            android:label="@string/launcher_phone_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconFoldSystem"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fold"
+            android:roundIcon="@mipmap/ic_launcher_fold"
+            android:label="@string/launcher_phone_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ContactsCradleSystem"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_cradle_contacts"
+            android:label="@string/launcher_contacts_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ContactsEchoSystem"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_echo_contacts"
+            android:label="@string/launcher_contacts_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ContactsEmbraceSystem"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_embrace_contacts"
+            android:label="@string/launcher_contacts_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ContactsFoldSystem"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fold_contacts"
+            android:label="@string/launcher_contacts_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconCradle"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_cradle"
+            android:roundIcon="@mipmap/ic_launcher_cradle"
+            android:targetActivity=".LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -110,7 +236,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_echo"
             android:roundIcon="@mipmap/ic_launcher_echo"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -123,7 +249,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_embrace"
             android:roundIcon="@mipmap/ic_launcher_embrace"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -136,24 +262,20 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_fold"
             android:roundIcon="@mipmap/ic_launcher_fold"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
 
-        <!--
-            A second launcher icon that opens straight to contacts, like Samsung's Contacts app. One alias per
-            icon style, enabled and disabled together with the phone alias of the same style.
-        -->
         <activity-alias
             android:name=".ContactsCradle"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_cradle_contacts"
             android:label="@string/contacts_app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -166,7 +288,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_echo_contacts"
             android:label="@string/contacts_app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -179,7 +301,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_embrace_contacts"
             android:label="@string/contacts_app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -192,7 +314,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_fold_contacts"
             android:label="@string/contacts_app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

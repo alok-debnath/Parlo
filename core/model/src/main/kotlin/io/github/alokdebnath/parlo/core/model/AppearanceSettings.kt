@@ -3,6 +3,11 @@ package io.github.alokdebnath.parlo.core.model
 data class AppearanceSettings(
     val themeStyle: ThemeStyle = ThemeStyle.Adaptive,
     val darkMode: DarkMode = DarkMode.System,
+    /**
+     * Frosted glass behind menus, the tab bar and call buttons. Off gives solid or translucent
+     * surfaces instead, which are simpler and cheaper to draw.
+     */
+    val blurEffects: Boolean = true,
 )
 
 /** Which palette Parlo uses. */

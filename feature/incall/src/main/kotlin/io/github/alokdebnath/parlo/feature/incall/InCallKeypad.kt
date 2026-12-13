@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -299,18 +300,19 @@ internal fun Modifier.inert(inert: Boolean): Modifier = if (!inert) {
  */
 @Composable
 internal fun KeypadVeil(progress: () -> Float, poster: Boolean) {
-    val haze = LocalCallHaze.current.takeIf { poster && CanBlur }
-    val style = remember {
+    val frost = LocalCallFrost.current
+    val haze = LocalCallHaze.current.takeIf { poster && CanBlur && frost > 0f }
+    val style = remember(frost) {
         HazeBlurStyle {
             blurRadius(VeilBlurRadius)
             noiseFactor(0f)
+            alpha(frost)
         }
     }
     // Without a blur to soften it, the photo needs a little more shade behind white keys.
     val dim = when {
         !poster -> 0.28f
-        haze != null -> 0.5f
-        else -> 0.62f
+        else -> lerp(0.62f, 0.5f, if (haze != null) frost else 0f)
     }
     Box(
         Modifier.fillMaxSize().graphicsLayer {

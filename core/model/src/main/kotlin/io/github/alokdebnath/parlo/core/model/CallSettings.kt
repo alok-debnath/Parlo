@@ -20,7 +20,7 @@ data class CallSettings(
     val blockHidden: Boolean = false,
     // Call display
     val callDisplay: CallDisplay = CallDisplay.PopUp,
-    val callStyle: CallStyle = CallStyle.OneUi,
+    val callStyle: CallStyle = CallStyle.Poster,
 ) {
     companion object {
         val DEFAULT_QUICK_DECLINE_MESSAGES = listOf(
@@ -39,9 +39,10 @@ data class CallSettings(
 enum class CallDisplay { FullScreen, PopUp }
 
 /**
- * How the call screens are laid out. [OneUi] centres the caller and answers with two circles
- * dragged outwards; [Classic] is the old OnePlus look: the name large on the left and a single
- * button swiped up to answer or down to decline; [Poster] fills the screen with the caller's photo
- * under frosted glass buttons and a soft blur.
+ * How the call screens are laid out, in the order the picker shows them. [Poster], the default,
+ * fills the screen with the caller's photo under frosted glass buttons and a soft blur; [OneUi]
+ * centres the caller and answers with two circles dragged outwards; [Classic] is the old OnePlus
+ * look: the name large on the left and a single button swiped up to answer or down to decline.
+ * Stored by name, so the order can change freely.
  */
-enum class CallStyle { OneUi, Classic, Poster }
+enum class CallStyle { Poster, OneUi, Classic }

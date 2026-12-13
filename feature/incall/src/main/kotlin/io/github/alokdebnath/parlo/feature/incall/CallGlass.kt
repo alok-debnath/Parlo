@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -27,6 +28,7 @@ import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
+import io.github.alokdebnath.parlo.core.designsystem.component.DeviceCanBlur
 import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
 
 // Frosted glass for every call screen. On the Poster the photo is a haze source: the controls blur
@@ -40,12 +42,20 @@ import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
 //   progressive fallback looks banded).
 // Below 12: no RenderEffect, so no blur: glass is a stronger translucent fill with a lit rim, and
 //   the foot is a darker multi-stop gradient.
+// Blur effects off (Settings, or Android's battery saver): the same looks as below 12. Switching
+// crossfades between the two by [LocalCallFrost].
 
 /** The Poster's photo, which glass controls blur. Null over the Aurora and in previews. */
 internal val LocalCallHaze = staticCompositionLocalOf<HazeState?> { null }
 
 // Blur needs RenderEffect, which starts at Android 12.
-internal val CanBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+internal val CanBlur: Boolean get() = DeviceCanBlur
+
+/**
+ * How frosted the call glass is: 1 with blur, 0 without it (before Android 12, or with blur
+ * effects off), and in between while it crossfades. Provided by the call screen.
+ */
+internal val LocalCallFrost = compositionLocalOf { if (CanBlur) 1f else 0f }
 
 // Haze draws a progressive blur with a RuntimeShader from Android 13.
 private val CanProgressiveBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -59,7 +69,8 @@ private const val GLASS_NOISE = 0.07f
 private val SoftStart = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
 
 /** The tint of a glass control: light over a blur, a little stronger where there is nothing to blur. */
-internal fun callGlassFill(): Color = Color.White.copy(alpha = if (CanBlur) 0.13f else 0.2f)
+@Composable
+internal fun callGlassFill(): Color = Color.White.copy(alpha = lerp(0.2f, 0.13f, LocalCallFrost.current))
 
 /**
  * Frosted glass for a control: the backdrop blurred behind it (Android 12+), a soft sheen across
@@ -69,7 +80,8 @@ internal fun callGlassFill(): Color = Color.White.copy(alpha = if (CanBlur) 0.13
  */
 @Composable
 internal fun Modifier.callGlass(shape: Shape = CircleShape, blur: Boolean = true): Modifier {
-    val haze = LocalCallHaze.current.takeIf { blur }
+    val frost = LocalCallFrost.current
+    val haze = LocalCallHaze.current.takeIf { blur && frost > 0f }
     val rim = Modifier
         .drawBehind {
             drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.09f), 0.55f to Color.Transparent))
@@ -79,10 +91,11 @@ internal fun Modifier.callGlass(shape: Shape = CircleShape, blur: Boolean = true
             Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.06f))),
             shape,
         )
-    val style = remember {
+    val style = remember(frost) {
         HazeBlurStyle {
             blurRadius(GlassBlurRadius)
             noiseFactor(GLASS_NOISE)
+            alpha(frost)
         }
     }
     if (haze == null || !CanBlur) return this.then(rim)
@@ -114,10 +127,12 @@ internal data class FootStyle(val blur: Dp, val heightFraction: Float, val tint:
  */
 @Composable
 internal fun CallFoot(hazeState: HazeState?, style: FootStyle, modifier: Modifier = Modifier) {
-    val blurStyle = remember(style) {
+    val frost = if (style.blur > 0.dp) LocalCallFrost.current else 0f
+    val blurStyle = remember(style, frost) {
         HazeBlurStyle {
             blurRadius(style.blur)
             noiseFactor(0f)
+            alpha(frost)
             if (CanProgressiveBlur) {
                 // The same ramp as over the whole foot, picked up where the blur starts to show.
                 progressive(
@@ -133,25 +148,25 @@ internal fun CallFoot(hazeState: HazeState?, style: FootStyle, modifier: Modifie
             }
         }
     }
-    val tint = remember(style) {
-        if (CanBlur && style.blur > 0.dp) {
-            Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.45f to Color.Black.copy(alpha = style.tint * 0.4f),
-                1f to Color.Black.copy(alpha = style.tint),
-            )
-        } else {
-            Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.25f to Color.Black.copy(alpha = style.tint * 0.2f),
-                0.5f to Color.Black.copy(alpha = style.tint * 0.5f),
-                0.75f to Color.Black.copy(alpha = style.tint * 0.9f),
-                1f to Color.Black.copy(alpha = (style.tint * 1.4f).coerceAtMost(0.85f)),
-            )
-        }
+    // The tint over the blur, and the darker fade that stands in for it without blur.
+    val blurTint = remember(style) {
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.45f to Color.Black.copy(alpha = style.tint * 0.4f),
+            1f to Color.Black.copy(alpha = style.tint),
+        )
+    }
+    val plainTint = remember(style) {
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.25f to Color.Black.copy(alpha = style.tint * 0.2f),
+            0.5f to Color.Black.copy(alpha = style.tint * 0.5f),
+            0.75f to Color.Black.copy(alpha = style.tint * 0.9f),
+            1f to Color.Black.copy(alpha = (style.tint * 1.4f).coerceAtMost(0.85f)),
+        )
     }
     Box(modifier.fillMaxWidth().fillMaxHeight(style.heightFraction)) {
-        if (hazeState != null && CanBlur && style.blur > 0.dp) {
+        if (hazeState != null && CanBlur && frost > 0f) {
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -168,7 +183,8 @@ internal fun CallFoot(hazeState: HazeState?, style: FootStyle, modifier: Modifie
                     ),
             )
         }
-        Box(Modifier.matchParentSize().background(tint))
+        if (frost > 0f) Box(Modifier.matchParentSize().background(blurTint, alpha = frost))
+        if (frost < 1f) Box(Modifier.matchParentSize().background(plainTint, alpha = 1f - frost))
     }
 }
 

@@ -29,4 +29,19 @@
     <string name="core_designsystem_unknown_caller">Unknown</string>
     <string name="core_designsystem_private_number">Private number</string>
     <string name="core_designsystem_payphone">Payphone</string>
+
+    <string name="core_designsystem_app_icon">App icon</string>
+    <string name="core_designsystem_app_icon_note">Changes the Phone and Contacts icons together.</string>
+    <string name="core_designsystem_app_icon_cradle">Cradle</string>
+    <string name="core_designsystem_app_icon_echo">Echo</string>
+    <string name="core_designsystem_app_icon_embrace">Embrace</string>
+    <string name="core_designsystem_app_icon_fold">Fold</string>
+    <string name="core_designsystem_launcher_names">Names on the home screen</string>
+    <string name="core_designsystem_launcher_names_note">Your launcher may take a moment to show the change. Icons you placed on the home screen may need adding again.</string>
+    <string name="core_designsystem_launcher_names_system">Phone / Contacts</string>
+    <string name="core_designsystem_launcher_names_parlo">Parlo / Parlo Contacts</string>
+    <string name="core_designsystem_launcher_phone">Phone</string>
+    <string name="core_designsystem_launcher_contacts">Contacts</string>
+    <string name="core_designsystem_launcher_parlo" translatable="false">Parlo</string>
+    <string name="core_designsystem_launcher_parlo_contacts">Parlo Contacts</string>
 </resources>

@@ -23,6 +23,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.component.HazeSourceHost
 import io.github.alokdebnath.parlo.core.designsystem.component.KeyboardDismissOnTapOutside
+import io.github.alokdebnath.parlo.core.designsystem.component.ProvideBlurEffects
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.AudioRoute
@@ -64,10 +65,12 @@ class InCallActivity : ComponentActivity() {
                 settingsRepository.appearance.collect { value = it }
             }.value
             ParloTheme(style = look.themeStyle, darkMode = DarkMode.Dark) {
-                // What the ⋮ menu blurs behind itself. It costs nothing while the menu is closed.
-                HazeSourceHost(Modifier.fillMaxSize()) {
-                    KeyboardDismissOnTapOutside(Modifier.fillMaxSize()) {
-                        InCallScreen(onFinished = ::finishAndRemoveTask, viewModel = viewModel)
+                ProvideBlurEffects(userEnabled = look.blurEffects) {
+                    // What the ⋮ menu blurs behind itself. It costs nothing while the menu is closed.
+                    HazeSourceHost(Modifier.fillMaxSize()) {
+                        KeyboardDismissOnTapOutside(Modifier.fillMaxSize()) {
+                            InCallScreen(onFinished = ::finishAndRemoveTask, viewModel = viewModel)
+                        }
                     }
                 }
             }

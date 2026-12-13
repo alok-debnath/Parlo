@@ -14,7 +14,6 @@ import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallSettings
-import io.github.alokdebnath.parlo.core.model.CallStyle
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.DarkMode
@@ -37,6 +36,11 @@ interface SettingsRepository {
 
     /** Speed dial: key 2–9 to the number it calls. */
     val speedDial: Flow<Map<Int, String>>
+
+    /** Whether the first-run setup was finished, skipped or found unnecessary; it never shows again. */
+    val setupDone: Flow<Boolean>
+
+    suspend fun markSetupDone()
 
     suspend fun updateCallSettings(transform: (CallSettings) -> CallSettings)
     suspend fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings)
@@ -115,6 +119,12 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         }
     }
 
+    override val setupDone: Flow<Boolean> = store.data.map { it[Keys.setupDone] ?: false }
+
+    override suspend fun markSetupDone() {
+        store.edit { it[Keys.setupDone] = true }
+    }
+
     private fun speedDialKey(key: Int) = stringPreferencesKey("speed_dial_$key")
 
     override suspend fun exportJson(): String {
@@ -186,7 +196,8 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
 
     override suspend fun updateCallSettings(transform: (CallSettings) -> CallSettings) {
         store.edit { prefs ->
-            val next = transform(prefs.toCallSettings())
+            val previous = prefs.toCallSettings()
+            val next = transform(previous)
             prefs[Keys.quickDecline] = next.quickDeclineMessages.joinToString(MESSAGE_SEPARATOR)
             prefs[Keys.volumeUpAnswers] = next.volumeUpAnswers
             prefs[Keys.autoAnswer] = next.autoAnswerOnHeadset
@@ -199,7 +210,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             prefs[Keys.blockUnknown] = next.blockUnknown
             prefs[Keys.blockHidden] = next.blockHidden
             prefs[Keys.callDisplay] = next.callDisplay.name
-            prefs[Keys.callStyle] = next.callStyle.name
+            prefs.writeCallStyle(previous.callStyle, next.callStyle)
         }
     }
 
@@ -208,6 +219,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             val next = transform(prefs.toAppearance())
             prefs[Keys.themeStyle] = next.themeStyle.name
             prefs[Keys.darkMode] = next.darkMode.name
+            prefs[Keys.blurEffects] = next.blurEffects
         }
     }
 
@@ -229,8 +241,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             callDisplay =
                 this[Keys.callDisplay]?.let { runCatching { CallDisplay.valueOf(it) }.getOrNull() }
                     ?: defaults.callDisplay,
-            callStyle = this[Keys.callStyle]?.let { runCatching { CallStyle.valueOf(it) }.getOrNull() }
-                ?: defaults.callStyle,
+            callStyle = callStyle(),
         )
     }
 
@@ -238,6 +249,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         themeStyle =
             this[Keys.themeStyle]?.let { runCatching { ThemeStyle.valueOf(it) }.getOrNull() } ?: ThemeStyle.Adaptive,
         darkMode = this[Keys.darkMode]?.let { runCatching { DarkMode.valueOf(it) }.getOrNull() } ?: DarkMode.System,
+        blurEffects = this[Keys.blurEffects] ?: true,
     )
 
     private object Keys {
@@ -253,9 +265,10 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val blockUnknown = booleanPreferencesKey("block_unknown")
         val blockHidden = booleanPreferencesKey("block_hidden")
         val callDisplay = stringPreferencesKey("call_display")
-        val callStyle = stringPreferencesKey("call_style")
         val themeStyle = stringPreferencesKey("theme_style")
         val darkMode = stringPreferencesKey("dark_mode")
+        val blurEffects = booleanPreferencesKey("blur_effects")
+        val setupDone = booleanPreferencesKey("setup_done")
         val sortByFamily = booleanPreferencesKey("contacts_sort_by_family")
         val familyFirst = booleanPreferencesKey("contacts_family_first")
         val askForAccount = booleanPreferencesKey("contacts_ask_for_account")

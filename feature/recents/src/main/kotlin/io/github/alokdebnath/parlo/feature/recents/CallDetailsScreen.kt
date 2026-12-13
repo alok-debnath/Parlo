@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.feature.recents
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -44,6 +45,8 @@ import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.icon
 import io.github.alokdebnath.parlo.core.designsystem.component.label
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
+import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDateAndTime
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDuration
@@ -78,6 +81,9 @@ fun CallDetailsScreen(
     val title = caller.name ?: number
     var confirmBlock by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val messenger = rememberMessenger()
+    val copiedText = stringResource(R.string.feature_recents_number_copied)
+    val copyLabel = stringResource(R.string.feature_recents_copy_number)
 
     ParloDialog(
         visible = confirmBlock,
@@ -116,7 +122,19 @@ fun CallDetailsScreen(
         },
     ) {
         item(key = "avatar") {
-            HeroHeader(title = title, subtitle = subtitle) {
+            // The number copies on a long press, wherever it shows: the title when there's no name.
+            val copyNumber = {
+                ExternalActions.copy(context, "number", number)
+                // Android 13+ confirms a copy itself; a second message would sit under its preview.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) messenger.show(copiedText)
+            }
+            HeroHeader(
+                title = title,
+                subtitle = subtitle,
+                onTitleLongPress = copyNumber.takeIf { caller.name == null },
+                onSubtitleLongPress = copyNumber.takeIf { caller.name != null },
+                longPressLabel = copyLabel,
+            ) {
                 Avatar(
                     name = caller.name,
                     photoUri = caller.photoUri,
@@ -169,12 +187,6 @@ fun CallDetailsScreen(
                         size = 56.dp,
                     )
                 }
-                RoundAction(
-                    ParloIcons.Copy,
-                    stringResource(R.string.feature_recents_copy_number),
-                    { ExternalActions.copy(context, "number", number) },
-                    size = 56.dp,
-                )
             }
         }
         stickySection(key = "history-header") { stringResource(R.string.feature_recents_history) }

@@ -176,4 +176,6 @@
     <string name="feature_contacts_phonetic_name">Phonetic name</string>
     <string name="feature_contacts_expanded">Expanded</string>
     <string name="feature_contacts_collapsed">Collapsed</string>
+    <string name="feature_contacts_copied">Copied</string>
+    <string name="feature_contacts_copy">Copy</string>
 </resources>

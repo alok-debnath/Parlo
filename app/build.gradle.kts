@@ -100,6 +100,7 @@ dependencies {
     implementation(projects.feature.recordings)
     implementation(projects.feature.settings)
     implementation(projects.feature.incall)
+    implementation(projects.feature.onboarding)
 
     "fullImplementation"(projects.core.recorder)
     "fullImplementation"(projects.feature.recorder)

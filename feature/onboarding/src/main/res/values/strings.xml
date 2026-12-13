@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_onboarding_progress">Step %1$d of %2$d</string>
+    <string name="feature_onboarding_next">Next</string>
+    <string name="feature_onboarding_continue">Continue</string>
+    <string name="feature_onboarding_done">Done</string>
+    <string name="feature_onboarding_not_now">Not now</string>
+
+    <string name="feature_onboarding_welcome_title">Welcome to Parlo</string>
+    <string name="feature_onboarding_welcome_body">A private phone app for your calls and contacts, with no ads and no tracking. Setup takes a minute.</string>
+    <string name="feature_onboarding_get_started">Get started</string>
+    <string name="feature_onboarding_skip_setup">Skip setup</string>
+
+    <string name="feature_onboarding_role_title">Make Parlo your phone app</string>
+    <string name="feature_onboarding_role_body">Your phone lets one app handle calls. Parlo needs to be that app to ring, answer and show who is calling.</string>
+    <string name="feature_onboarding_role_action">Make Parlo my phone app</string>
+    <string name="feature_onboarding_role_done">Parlo is your phone app</string>
+    <string name="feature_onboarding_role_done_body">Your calls now ring in Parlo.</string>
+
+    <string name="feature_onboarding_permissions_title">Allow what Parlo needs</string>
+    <string name="feature_onboarding_permissions_body">Your phone asks about each of these. Everything stays on your phone.</string>
+    <string name="feature_onboarding_permissions_action">Allow</string>
+    <string name="feature_onboarding_permissions_refused">Some were not allowed. Parlo asks again when it needs them, or you can allow them in app settings.</string>
+    <string name="feature_onboarding_open_app_settings">Open app settings</string>
+    <string name="feature_onboarding_permission_allowed">Allowed</string>
+    <string name="feature_onboarding_permission_not_allowed">Not allowed yet</string>
+    <string name="feature_onboarding_permission_contacts">Contacts</string>
+    <string name="feature_onboarding_permission_contacts_why">To show names and photos, and to add people</string>
+    <string name="feature_onboarding_permission_call_log">Call history</string>
+    <string name="feature_onboarding_permission_call_log_why">To show your recent calls</string>
+    <string name="feature_onboarding_permission_phone">Phone</string>
+    <string name="feature_onboarding_permission_phone_why">To make and answer calls</string>
+    <string name="feature_onboarding_permission_notifications">Notifications</string>
+    <string name="feature_onboarding_permission_notifications_why">To show incoming and missed calls</string>
+
+    <string name="feature_onboarding_look_title">Make it yours</string>
+    <string name="feature_onboarding_look_body">Pick an icon and the names under it. You can change them any time in Settings → Appearance.</string>
+
+    <string name="feature_onboarding_recording_title">Parlo can record calls</string>
+    <string name="feature_onboarding_recording_body">It needs a one-time setup that takes a few minutes — find it any time in Settings → Record calls.</string>
+    <string name="feature_onboarding_recording_now">Set it up now</string>
+</resources>

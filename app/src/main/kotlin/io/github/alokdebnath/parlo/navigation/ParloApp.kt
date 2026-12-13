@@ -74,6 +74,8 @@ import io.github.alokdebnath.parlo.feature.dialer.DialerKey
 import io.github.alokdebnath.parlo.feature.dialer.DialerScreen
 import io.github.alokdebnath.parlo.feature.dialer.SpeedDialKey
 import io.github.alokdebnath.parlo.feature.dialer.SpeedDialScreen
+import io.github.alokdebnath.parlo.feature.onboarding.OnboardingKey
+import io.github.alokdebnath.parlo.feature.onboarding.OnboardingScreen
 import io.github.alokdebnath.parlo.feature.recents.CallDetailsKey
 import io.github.alokdebnath.parlo.feature.recents.CallDetailsScreen
 import io.github.alokdebnath.parlo.feature.recents.RecentsKey
@@ -103,14 +105,19 @@ sealed interface StartDestination {
     data object RecorderSettings : StartDestination
 }
 
+/**
+ * The app's screens. [showSetup] starts on the first-run setup instead; it is only read when the
+ * app starts fresh, as a restored app comes back to the screens it had.
+ */
 @Composable
-fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () -> Unit) {
+fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () -> Unit, showSetup: Boolean = false) {
     // Opened for a tab (a tel: link, the Contacts icon), the app starts on it rather than
     // showing Recents for a frame first.
     val startKey = remember {
-        when (pendingDestination) {
-            is StartDestination.Keypad -> DialerKey(pendingDestination.number)
-            StartDestination.Contacts -> ContactsKey
+        when {
+            showSetup -> OnboardingKey
+            pendingDestination is StartDestination.Keypad -> DialerKey(pendingDestination.number)
+            pendingDestination == StartDestination.Contacts -> ContactsKey
             else -> RecentsKey
         }
     }
@@ -119,6 +126,12 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
     var keypadFromOutside by rememberSaveable { mutableStateOf(pendingDestination is StartDestination.Keypad) }
 
     LaunchedEffect(pendingDestination) {
+        // During the setup a tab asked for (by the Contacts icon, say) is let go: the setup ends on Recents.
+        val tab = pendingDestination == StartDestination.Recents || pendingDestination == StartDestination.Contacts
+        if (tab && backStack.lastOrNull() is OnboardingKey) {
+            onDestinationConsumed()
+            return@LaunchedEffect
+        }
         when (pendingDestination) {
             is StartDestination.Keypad -> {
                 keypadFromOutside = true
@@ -147,8 +160,9 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
     // Only a switch to another tab ends "opened by another app"; a page pushed over the keypad
     // (settings, a contact) keeps it, so Back still returns to that app.
     LaunchedEffect(top) { if (top is RecentsKey || top is ContactsKey) keypadFromOutside = false }
+    // Back on the setup's first page leaves the app, and the setup shows again next time.
     BackHandler(
-        enabled = backStack.size == 1 && backStack.lastOrNull() !is RecentsKey && !keypadFromOutside,
+        enabled = backStack.size == 1 && top !is RecentsKey && top !is OnboardingKey && !keypadFromOutside,
     ) {
         backStack.showTopLevel(RecentsKey)
     }
@@ -301,6 +315,15 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                                     ContactDuplicatesScreen(navigator = contactsNavigator)
                                 }
                                 entry<RecordingsKey> { RecordingsScreen(onBack = goBack) }
+                                entry<OnboardingKey> {
+                                    OnboardingScreen(
+                                        offerRecording = FlavorFeatures.RECORDING,
+                                        onFinished = { setUpRecording ->
+                                            backStack.showTopLevel(RecentsKey)
+                                            if (setUpRecording) FlavorFeatures.recorderSettingsKey?.let(backStack::add)
+                                        },
+                                    )
+                                }
                                 entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }
                                 entry<SettingsPageKey> { key ->
                                     SettingsPageScreen(page = key.page, navigator = settingsNavigator)
