@@ -35,7 +35,15 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
  * A card of quiet placeholder rows shown while a list loads, so the page has its shape at once
  * and the real rows fade in over it instead of popping onto an empty screen.
  */
-fun LazyListScope.skeletonCard(key: String, rows: Int = SKELETON_ROWS) {
+fun LazyListScope.skeletonCard(key: String, rows: Int = SKELETON_ROWS, caption: Boolean = false) {
+    // A list whose cards sit under captions reserves the caption's room too, so the real list
+    // lands exactly where the placeholder was.
+    if (caption) {
+        item(key = "$key-caption", contentType = "skeleton caption") {
+            // Room only; TalkBack skips it (the first row says the list is loading).
+            Box(Modifier.clearAndSetSemantics {}) { SectionHeader("\u00A0") }
+        }
+    }
     items(rows, key = { "$key-$it" }, contentType = { "skeleton" }) { index ->
         val loading = stringResource(R.string.core_designsystem_loading)
         // The first placeholder tells TalkBack the list is loading; the rest stay silent.

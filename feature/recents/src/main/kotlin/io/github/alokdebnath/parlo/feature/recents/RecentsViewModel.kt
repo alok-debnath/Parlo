@@ -226,7 +226,24 @@ class RecentsViewModel @Inject constructor(
             },
             voicemailSupported = voicemailSupported,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecentsUiState())
+    }.onEach { state ->
+        if (!state.loading) {
+            lastShown = state.copy(
+                filter = RecentsFilter.All,
+                expandedKey = null,
+                selected = emptySet(),
+                query = "",
+                searching = false,
+            )
+        }
+    }
+        // Back on the tab, the list it last showed is there at once while it refreshes, instead
+        // of a placeholder that would swap to it a moment later.
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            lastShown?.takeIf { hasPermission() } ?: RecentsUiState(),
+        )
 
     private data class ViewOptions(
         val filter: RecentsFilter,
@@ -356,6 +373,9 @@ class RecentsViewModel @Inject constructor(
         PackageManager.PERMISSION_GRANTED
 
     private companion object {
+        /** The list last shown, kept for the life of the process. */
+        @Volatile var lastShown: RecentsUiState? = null
+
         const val MAX_LOOKUPS = 300
         const val LOOKUP_BATCH = 50
     }

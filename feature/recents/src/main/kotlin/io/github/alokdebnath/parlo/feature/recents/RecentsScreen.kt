@@ -267,7 +267,7 @@ private fun RecentsList(
                 }
             }
         }
-        if (state.loading) skeletonCard(key = "loading")
+        if (state.loading) skeletonCard(key = "loading", caption = true)
         if (state.sections.isEmpty() && state.unmatchedVoiceMessages.isEmpty() && !state.loading) {
             item(key = "empty", contentType = "empty") {
                 EmptyState(

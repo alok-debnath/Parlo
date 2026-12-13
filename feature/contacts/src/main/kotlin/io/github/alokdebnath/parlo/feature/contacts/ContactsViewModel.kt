@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -194,7 +195,15 @@ class ContactsViewModel @Inject constructor(
             selected = selected,
             settings = list.settings,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContactsUiState())
+    }.onEach { state ->
+        if (!state.loading) lastShown = state.copy(selected = emptySet(), query = "", searching = false)
+    }
+        // Back on the tab, the list it last showed is there at once while it refreshes.
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            lastShown?.takeIf { hasPermission() } ?: ContactsUiState(),
+        )
 
     fun refreshPermission() {
         permission.value = hasPermission()
@@ -253,6 +262,11 @@ class ContactsViewModel @Inject constructor(
 
     private fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
         PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        /** The list last shown, kept for the life of the process. */
+        @Volatile var lastShown: ContactsUiState? = null
+    }
 }
 
 /** The index letter for a name: its first letter without accents, or # for anything else. */

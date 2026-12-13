@@ -354,7 +354,7 @@ private fun ContactsList(
                 }
             }
         }
-        if (state.loading) skeletonCard(key = "loading")
+        if (state.loading) skeletonCard(key = "loading", caption = true)
         if (state.sections.isEmpty() && !state.loading) {
             val noContacts = state.total == 0
             keyedItem(itemKeys, "empty") {
