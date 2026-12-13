@@ -238,7 +238,12 @@ private fun LargeHeaderContent(
                 (left / 2f).coerceIn(0f, radiusPx)
             }
         }
-        CompositionLocalProvider(LocalCardEdges provides remember { CardEdges() }) {
+        // One open swipe row per list, closed as soon as the list scrolls.
+        val openRow = remember { OpenSwipeRow() }
+        LaunchedEffect(state, openRow) {
+            snapshotFlow { state.isScrollInProgress }.collect { scrolling -> if (scrolling) openRow.closeAll() }
+        }
+        CompositionLocalProvider(LocalCardEdges provides remember { CardEdges() }, LocalOpenSwipeRow provides openRow) {
             LazyColumn(
                 state = state,
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + navigationBar),

@@ -124,14 +124,14 @@ internal fun RecentRow(
             ParloIcons.PhoneFill,
             stringResource(R.string.feature_recents_call),
             ParloGreen,
-            onCall,
+            onTrigger = onCall,
         )
             .takeIf { hasNumber },
         endAction = SwipeAction(
             ParloIcons.ChatCircleDotsFill,
             stringResource(R.string.feature_recents_message),
             MaterialTheme.colorScheme.primary,
-            onMessage,
+            onTrigger = onMessage,
         ).takeIf { hasNumber },
         enabled = !selecting,
         modifier = modifier,

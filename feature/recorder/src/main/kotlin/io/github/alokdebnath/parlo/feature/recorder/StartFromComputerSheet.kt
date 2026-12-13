@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
@@ -115,10 +115,11 @@ internal fun StartFromComputerSheet(viewModel: RecordingSettingsViewModel, onDis
             )
             CommandBlock("adb devices")
             CommandBlock(UsbStart.command(context.packageName))
-            Row(
-                Modifier.padding(horizontal = 20.dp).heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // One main action across the width; its answer sits centred under it.
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ParloButton(
                     text = stringResource(R.string.feature_recorder_computer_check),
@@ -131,6 +132,7 @@ internal fun StartFromComputerSheet(viewModel: RecordingSettingsViewModel, onDis
                     style = ButtonStyle.Tonal,
                     enabled = result != CheckResult.Checking,
                     icon = ParloIcons.Check,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 AnimatedContent(
                     targetState = result,
@@ -148,6 +150,7 @@ internal fun StartFromComputerSheet(viewModel: RecordingSettingsViewModel, onDis
                         Text(
                             stringResource(text),
                             style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
                             color = if (shown == CheckResult.Running) {
                                 MaterialTheme.colorScheme.primary
                             } else {

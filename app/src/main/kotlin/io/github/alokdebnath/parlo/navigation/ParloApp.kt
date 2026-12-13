@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,16 +104,36 @@ sealed interface StartDestination {
 
 @Composable
 fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () -> Unit) {
-    val backStack = rememberNavBackStack(DialerKey())
+    // Opened for a tab (a tel: link, the Contacts icon), the app starts on it rather than
+    // showing Recents for a frame first.
+    val startKey = remember {
+        when (pendingDestination) {
+            is StartDestination.Keypad -> DialerKey(pendingDestination.number)
+            StartDestination.Contacts -> ContactsKey
+            else -> RecentsKey
+        }
+    }
+    val backStack = rememberNavBackStack(startKey)
+    // A keypad another app opened (to dial a number) goes back to that app, not to Recents.
+    var keypadFromOutside by rememberSaveable { mutableStateOf(pendingDestination is StartDestination.Keypad) }
 
     LaunchedEffect(pendingDestination) {
         when (pendingDestination) {
-            is StartDestination.Keypad -> backStack.showTopLevel(DialerKey(pendingDestination.number))
+            is StartDestination.Keypad -> {
+                keypadFromOutside = true
+                backStack.showTopLevel(DialerKey(pendingDestination.number))
+            }
+
             StartDestination.Recents -> backStack.showTopLevel(RecentsKey)
+
             StartDestination.Contacts -> backStack.showTopLevel(ContactsKey)
+
             is StartDestination.ViewContact -> backStack.add(ContactDetailsKey(pendingDestination.contactId))
+
             is StartDestination.EditContact -> backStack.add(pendingDestination.key)
+
             StartDestination.RecorderSettings -> FlavorFeatures.recorderSettingsKey?.let(backStack::add)
+
             null -> return@LaunchedEffect
         }
         onDestinationConsumed()
@@ -120,9 +141,15 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
 
     val openSettings: () -> Unit = { backStack.add(SettingsKey) }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
-    // As on One UI, Back from the Recents or Contacts tab goes to the keypad before leaving.
-    BackHandler(enabled = backStack.size == 1 && backStack.lastOrNull() !is DialerKey) {
-        backStack.showTopLevel(DialerKey())
+    // Recents is home: Back from the Keypad or Contacts tab goes there before leaving the app.
+    val top = backStack.lastOrNull()
+    // Only a switch to another tab ends "opened by another app"; a page pushed over the keypad
+    // (settings, a contact) keeps it, so Back still returns to that app.
+    LaunchedEffect(top) { if (top is RecentsKey || top is ContactsKey) keypadFromOutside = false }
+    BackHandler(
+        enabled = backStack.size == 1 && backStack.lastOrNull() !is RecentsKey && !keypadFromOutside,
+    ) {
+        backStack.showTopLevel(RecentsKey)
     }
     val settingsNavigator = remember(backStack) {
         object : SettingsNavigator {
@@ -355,7 +382,7 @@ private fun BottomTabs(
     )
 }
 
-/** Tabs replace the whole stack, so Back from any tab leaves the app. */
+/** Tabs replace the whole stack; Back from a tab other than Recents goes to Recents first. */
 private fun NavBackStack<NavKey>.showTopLevel(key: NavKey) {
     if (size == 1 && lastOrNull() == key) return
     clear()

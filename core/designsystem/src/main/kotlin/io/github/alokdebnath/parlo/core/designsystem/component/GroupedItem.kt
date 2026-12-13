@@ -171,6 +171,8 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, rows: List<@Com
             Column(
                 Modifier
                     .animateItem()
+                    // Cards span the list's width whatever their content, so they never shrink to fit it.
+                    .fillMaxWidth()
                     .groupedItem(roundTop = index == 0, roundBottom = index == rows.size - 1),
             ) {
                 row()
@@ -193,7 +195,7 @@ fun LazyListScope.cardGroup(key: String, header: String? = null, keyedRows: List
     keyedRows.forEachIndexed { index, (rowKey, row) ->
         val last = index == keyedRows.lastIndex
         item(key = rowKey, contentType = if (last) CARD_END else null) {
-            Column(Modifier.animateItem().groupedItem(roundTop = index == 0, roundBottom = last)) {
+            Column(Modifier.animateItem().fillMaxWidth().groupedItem(roundTop = index == 0, roundBottom = last)) {
                 row()
                 AnimatedVisibility(
                     visible = !last,
@@ -215,11 +217,14 @@ fun LazyListScope.singleCard(key: String, content: @Composable ColumnScope.() ->
         Column(
             Modifier
                 .animateItem()
-                .padding(bottom = CARD_GAP)
+                .fillMaxWidth()
                 .groupedItem(roundTop = true, roundBottom = true),
             content = content,
         )
     }
+    // The gap is its own item, as in a card group, so the card item ends where the card does and
+    // the list's top edge rounds against the card, not the gap below it.
+    item(key = "$key-gap") { Spacer(Modifier.animateItem().height(CARD_GAP)) }
 }
 
 /** The space between consecutive cards in a list. */
@@ -309,6 +314,7 @@ private const val PINNED_SLOP = 1f
  */
 fun LazyListScope.cardItem(key: String, content: @Composable () -> Unit) {
     item(key = key, contentType = CARD_END) {
-        Box(Modifier.animateItem().padding(bottom = CARD_GAP)) { content() }
+        Box(Modifier.animateItem().fillMaxWidth()) { content() }
     }
+    item(key = "$key-gap") { Spacer(Modifier.animateItem().height(CARD_GAP)) }
 }

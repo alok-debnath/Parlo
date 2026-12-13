@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -91,9 +92,9 @@ internal fun NoticeCard(
         )
     }
     val busy = notice is RecentsNotice.RecordingPaused && notice.starting
-    // Icon and words on top, the action under them at the end, as One UI lays out its notices;
+    // Icon and words on top, the action under them in line with the words (past the icon);
     // the words wrap instead of being cut off.
-    Column(modifier.padding(start = ParloSpacing.rowInset, end = 6.dp, top = 14.dp, bottom = 6.dp)) {
+    Column(modifier.fillMaxWidth().padding(start = ParloSpacing.rowInset, end = 6.dp, top = 14.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
@@ -129,7 +130,8 @@ internal fun NoticeCard(
                 modifier = Modifier.offset(y = (-8).dp),
             )
         }
-        Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+        // Icon 40dp + gap 14dp, less the 22dp the button pads its text by.
+        Row(Modifier.padding(start = 32.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(
                 visible = busy,
                 enter = fadeIn(ParloMotion.standard()) + expandHorizontally(ParloMotion.gentle()),

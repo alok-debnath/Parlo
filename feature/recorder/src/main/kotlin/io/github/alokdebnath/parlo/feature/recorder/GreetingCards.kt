@@ -12,8 +12,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -113,7 +115,15 @@ private fun GreetingPreview(kind: GreetingChoice) {
 
 /** Play or Stop; the label and icon morph into each other instead of swapping. */
 @Composable
-private fun PlayStopButton(playing: Boolean, onClick: () -> Unit) {
+private fun PlayStopButton(
+    playing: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: ButtonStyle = ButtonStyle.Tonal,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+    /** The main action fills the card; a quiet one in a row keeps its own width. */
+    fillWidth: Boolean = false,
+) {
     AnimatedContent(
         targetState = playing,
         transitionSpec = {
@@ -122,14 +132,17 @@ private fun PlayStopButton(playing: Boolean, onClick: () -> Unit) {
                 .using(SizeTransform(clip = false))
         },
         label = "play or stop",
+        modifier = modifier,
     ) { isPlaying ->
         ParloButton(
             text = stringResource(
                 if (isPlaying) R.string.feature_recorder_assistant_stop else R.string.feature_recorder_assistant_play,
             ),
             onClick = onClick,
-            style = ButtonStyle.Tonal,
+            style = style,
+            contentPadding = contentPadding,
             icon = if (isPlaying) ParloIcons.StopFill else ParloIcons.PlayFill,
+            modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier,
         )
     }
 }
@@ -186,7 +199,7 @@ private fun SpokenGreeting(
                 )
             }
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ParloTextField(
                 value = input,
                 onValueChange = {
@@ -199,7 +212,12 @@ private fun SpokenGreeting(
                 singleLine = false,
                 minLines = 3,
             )
-            PlayStopButton(playing = previewing, onClick = { actions.viewModel.previewSpoken(slot, input) })
+            PlayStopButton(
+                playing = previewing,
+                onClick = { actions.viewModel.previewSpoken(slot, input) },
+                modifier = Modifier.fillMaxWidth(),
+                fillWidth = true,
+            )
         }
     }
 }
@@ -208,7 +226,7 @@ private fun SpokenGreeting(
 private fun RecordedGreeting(slot: GreetingSlot, clip: GreetingClipState, actions: GreetingActions) {
     val haptics = rememberHaptics()
     val viewModel = actions.viewModel
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val seconds = (if (clip.recording) clip.elapsedMillis else clip.lengthMillis) / 1000
         Text(
             text = when {
@@ -232,8 +250,10 @@ private fun RecordedGreeting(slot: GreetingSlot, clip: GreetingClipState, action
                     .using(SizeTransform(clip = false))
             },
             label = "greeting actions",
+            modifier = Modifier.fillMaxWidth(),
         ) { (recording, exists) ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Recording is the one main action, full width; playing and deleting sit quieter under it.
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (recording) {
                     ParloButton(
                         text = stringResource(R.string.feature_recorder_assistant_stop),
@@ -241,6 +261,7 @@ private fun RecordedGreeting(slot: GreetingSlot, clip: GreetingClipState, action
                             haptics.confirm()
                             viewModel.stopRecording()
                         },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
                     ParloButton(
@@ -252,14 +273,26 @@ private fun RecordedGreeting(slot: GreetingSlot, clip: GreetingClipState, action
                             },
                         ),
                         onClick = { actions.onRecord(slot) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     if (exists) {
-                        PlayStopButton(playing = clip.playing, onClick = { viewModel.togglePlayback(slot) })
-                        ParloButton(
-                            text = stringResource(R.string.feature_recorder_assistant_delete),
-                            onClick = { viewModel.deleteRecording(slot) },
-                            style = ButtonStyle.Text,
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        ) {
+                            PlayStopButton(
+                                playing = clip.playing,
+                                onClick = { viewModel.togglePlayback(slot) },
+                                style = ButtonStyle.Text,
+                                contentPadding = QuietButtonPadding,
+                            )
+                            ParloButton(
+                                text = stringResource(R.string.feature_recorder_assistant_delete),
+                                onClick = { viewModel.deleteRecording(slot) },
+                                style = ButtonStyle.Text,
+                                contentPadding = QuietButtonPadding,
+                            )
+                        }
                     }
                 }
             }

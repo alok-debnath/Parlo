@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -65,6 +68,7 @@ fun CarrierVoicemailCard(
                     .using(SizeTransform(clip = false))
             },
             label = "carrier voicemail",
+            modifier = Modifier.fillMaxWidth(),
         ) { kind ->
             when (kind) {
                 Kind.Checking -> Body(R.string.feature_recorder_carrier_checking)
@@ -74,6 +78,7 @@ fun CarrierVoicemailCard(
                         text = stringResource(R.string.feature_recorder_carrier_check),
                         onClick = viewModel::startAndRefresh,
                         enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
@@ -96,12 +101,14 @@ fun CarrierVoicemailCard(
                                 text = stringResource(R.string.feature_recorder_carrier_wait_longer, advice.seconds),
                                 onClick = { viewModel.setTimer(advice.seconds) },
                                 enabled = !state.busy,
+                                modifier = Modifier.fillMaxWidth(),
                             )
 
                             is CarrierAdvice.LowerRing -> ParloButton(
                                 text = stringResource(R.string.feature_recorder_carrier_answer_sooner, advice.seconds),
                                 onClick = { viewModel.setRingSeconds(advice.seconds) },
                                 enabled = !state.busy,
+                                modifier = Modifier.fillMaxWidth(),
                             )
 
                             CarrierAdvice.Fine -> Unit
@@ -111,6 +118,7 @@ fun CarrierVoicemailCard(
                             onClick = { confirmTurnOff = true },
                             style = ButtonStyle.Text,
                             enabled = !state.busy,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
                     }
                 }
@@ -169,8 +177,8 @@ private fun Fine(text: Int, vararg args: Any) {
 }
 
 @Composable
-private fun Body(text: Int, vararg args: Any, actions: (@Composable () -> Unit)? = null) {
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Body(text: Int, vararg args: Any, actions: (@Composable ColumnScope.() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.feature_recorder_carrier_title), style = MaterialTheme.typography.titleLarge)
         Text(
             stringResource(text, *args),
@@ -178,7 +186,9 @@ private fun Body(text: Int, vararg args: Any, actions: (@Composable () -> Unit)?
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (actions != null) {
-            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                actions()
+            }
         }
     }
 }
