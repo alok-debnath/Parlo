@@ -63,7 +63,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -139,6 +138,9 @@ private val ShadowMargin = 28.dp
 private val CardShape = RoundedCornerShape(CARD_RADIUS)
 private val PillInset = 6.dp
 
+/** The least room kept between a menu and the screen's edges, clear of rounded corners. */
+private val MenuEdgeGap = 8.dp
+
 /** How long the menu takes to fade once a row is picked: about as fast as Android clears its own. */
 private const val PICKED_FADE = 70
 private val PillShape = 18.dp
@@ -153,8 +155,8 @@ private fun MenuPopup(
     val density = LocalDensity.current
     val inset = with(density) { 4.dp.roundToPx() }
     val margin = with(density) { ShadowMargin.roundToPx() }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val origin = TransformOrigin(if (rtl) 0f else 1f, 0f)
+    val edgeGap = with(density) { MenuEdgeGap.roundToPx() }
+    val position = remember(inset, margin, edgeGap) { OverAnchorPosition(inset, margin, edgeGap) }
     val maxHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() } - 96.dp
     val title = stringResource(R.string.core_designsystem_menu)
     val haptics = rememberHaptics()
@@ -221,7 +223,7 @@ private fun MenuPopup(
     val glass = rememberFrostedSurface(containerColor)
 
     Popup(
-        popupPositionProvider = remember(inset, margin) { OverAnchorPosition(inset, margin) },
+        popupPositionProvider = position,
         onDismissRequest = onDismiss,
         // Unclipped: by default Android pushes a popup below the status bar, so a menu for a button
         // at the very top would open beneath the button instead of over it. The position provider
@@ -235,7 +237,7 @@ private fun MenuPopup(
                     this.scaleX = scaleX
                     this.scaleY = scaleY
                     this.alpha = alpha
-                    transformOrigin = origin
+                    transformOrigin = position.origin
                 },
         ) {
             val pillColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
@@ -456,22 +458,44 @@ fun MoreMenuButton(
  * menu covers its button; keeps it on screen. The popup is [margin] larger than the card on each
  * side, for its shadow.
  */
-private class OverAnchorPosition(private val inset: Int, private val margin: Int) : PopupPositionProvider {
+private class OverAnchorPosition(private val inset: Int, private val margin: Int, private val edgeGap: Int) :
+    PopupPositionProvider {
+    /** The corner the card grows from, the one over its button; read while drawing. */
+    var origin = TransformOrigin(1f, 0f)
+        private set
+
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val x = if (layoutDirection == LayoutDirection.Ltr) {
-            anchorBounds.right - popupContentSize.width - inset + margin
+        // The card covers its button from the corner nearest the screen's middle, so a button near
+        // an edge or the bottom opens the menu towards the room there is, clear of the rounded
+        // screen corners.
+        val centre = anchorBounds.center
+        val towardsEnd = if (layoutDirection == LayoutDirection.Ltr) {
+            centre.x < windowSize.width / 2
         } else {
-            anchorBounds.left + inset - margin
+            centre.x > windowSize.width / 2
         }
-        val y = anchorBounds.top + inset - margin
+        val upward = centre.y > windowSize.height / 2
+        val growsRight = towardsEnd == (layoutDirection == LayoutDirection.Ltr)
+        val x = if (growsRight) {
+            anchorBounds.left + inset - margin
+        } else {
+            anchorBounds.right - popupContentSize.width - inset + margin
+        }
+        val y = if (upward) {
+            anchorBounds.bottom - popupContentSize.height - inset + margin
+        } else {
+            anchorBounds.top + inset - margin
+        }
+        origin = TransformOrigin(if (growsRight) 0f else 1f, if (upward) 1f else 0f)
+        val low = edgeGap - margin
         return IntOffset(
-            x.coerceIn(-margin, (windowSize.width - popupContentSize.width + margin).coerceAtLeast(-margin)),
-            y.coerceIn(-margin, (windowSize.height - popupContentSize.height + margin).coerceAtLeast(-margin)),
+            x.coerceIn(low, (windowSize.width - popupContentSize.width - low).coerceAtLeast(low)),
+            y.coerceIn(low, (windowSize.height - popupContentSize.height - low).coerceAtLeast(low)),
         )
     }
 }
