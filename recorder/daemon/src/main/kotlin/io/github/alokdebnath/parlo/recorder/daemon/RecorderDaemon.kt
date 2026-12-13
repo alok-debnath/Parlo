@@ -33,6 +33,9 @@ object RecorderDaemon {
             DaemonLog.error("Uncaught on ${thread.name}", error)
             if (thread == Looper.getMainLooper()?.thread) exitProcess(1)
         }
+        // Whatever ends the process (exit, a quit, SIGTERM), a call this daemon muted gets its
+        // sound back. Only a kill without warning leaves it, which the next daemon or the app undoes.
+        Runtime.getRuntime().addShutdownHook(Thread { CallMute.releaseOwn() })
         // Files are readable by the shell user only; the app fetches them over the socket.
         Os.umask(PRIVATE_UMASK)
         val directory = File(Protocol.WORK_DIR).apply { mkdirs() }

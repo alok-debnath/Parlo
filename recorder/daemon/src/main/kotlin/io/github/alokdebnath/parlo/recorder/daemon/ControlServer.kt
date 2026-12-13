@@ -3,6 +3,7 @@ package io.github.alokdebnath.parlo.recorder.daemon
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.net.BindException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -19,21 +20,42 @@ import java.net.SocketTimeoutException
  * [SessionManager]'s business.
  */
 internal class ControlServer(private val token: ByteArray, private val build: String, private val directory: File) {
-    private val sessions = SessionManager(
+    private val sessions: SessionManager = SessionManager(
         openCapture = { id -> CallCapture(id, directory).also { it.start() } },
-        openAnswer = { request -> CallAnswerer(request, directory).also { it.start() } },
+        openAnswer = { request -> CallAnswerer(request, directory, onDone = { messageEnded(it) }).also { it.start() } },
         routeProblem = GreetingPlayer::routeProblem,
+        setCallMuted = CallMute::set,
     )
+
+    private fun messageEnded(session: AnswerSession) = sessions.messageEnded(session)
 
     @Volatile private var lastHeartbeat = System.currentTimeMillis()
 
     fun serve(onQuit: () -> Unit) {
         Thread(::watchHeartbeat, "heartbeat").apply { isDaemon = true }.start()
-        ServerSocket(Protocol.PORT, BACKLOG, InetAddress.getByName(Protocol.HOST)).use { server ->
+        bind().use { server ->
             DaemonLog.info("Listening on ${server.localSocketAddress}")
+            // Only the daemon that holds the port may know no session of an earlier one is running.
+            CallMute.releaseLeftover()
             while (true) {
                 val socket = server.accept()
                 Thread({ handle(socket, onQuit) }, "client").apply { isDaemon = true }.start()
+            }
+        }
+    }
+
+    /**
+     * Opens the port, waiting for a predecessor that is handing over to let go of it. The
+     * predecessor starts this daemon first and exits right after, so the port frees within moments.
+     */
+    private fun bind(): ServerSocket {
+        val deadline = System.currentTimeMillis() + BIND_WAIT_MILLIS
+        while (true) {
+            try {
+                return ServerSocket(Protocol.PORT, BACKLOG, InetAddress.getByName(Protocol.HOST))
+            } catch (e: BindException) {
+                if (System.currentTimeMillis() > deadline) throw e
+                Thread.sleep(BIND_RETRY_MILLIS)
             }
         }
     }
@@ -92,6 +114,8 @@ internal class ControlServer(private val token: ByteArray, private val build: St
                 output.writeByte(fault.code.toInt())
             }
 
+            Protocol.LISTEN -> output.writeByte(sessions.listen(input.readBoolean()).code.toInt())
+
             Protocol.ANSWER_STATUS -> sessions.answerStatus().writeTo(output)
 
             Protocol.STATUS -> sessions.status().writeTo(output)
@@ -119,6 +143,15 @@ internal class ControlServer(private val token: ByteArray, private val build: St
 
             Protocol.WIRELESS_DEBUGGING_OFF -> output.writeBoolean(wirelessDebuggingOff())
 
+            Protocol.HANDOFF -> {
+                val fault = handOff(input)
+                output.writeByte(fault.code.toInt())
+                if (fault == Fault.None) {
+                    output.flush()
+                    onQuit()
+                }
+            }
+
             Protocol.QUIT -> {
                 sessions.stop()
                 output.writeBoolean(true)
@@ -126,6 +159,33 @@ internal class ControlServer(private val token: ByteArray, private val build: St
                 onQuit()
             }
         }
+    }
+
+    /**
+     * Starts the newer build's daemon and reports whether it is on its way; the caller then
+     * exits, which frees the port. Refused while a recording or message is in progress, which
+     * exiting would cut off. The new daemon is started before this one lets go, so a failure
+     * leaves this one serving.
+     */
+    private fun handOff(input: DataInputStream): Fault {
+        val request = runCatching { HandoffRequest.readFrom(input) }.getOrNull() ?: return Fault.BadRequest
+        val ownApk = System.getProperty("java.class.path").orEmpty()
+        if (!request.isAcceptableFrom(ownApk)) {
+            DaemonLog.warn("Refused a handoff to an unexpected APK")
+            return Fault.BadRequest
+        }
+        // A start that races in after the claim is refused, so the exit cuts nothing off.
+        val claim = sessions.beginHandoff()
+        if (claim != Fault.None) return claim
+        DaemonLog.info("Handing over to build ${request.build}")
+        return runCatching { Handoff.start(request, directory) }.fold(
+            onSuccess = { Fault.None },
+            onFailure = {
+                DaemonLog.warn("Handoff failed: $it")
+                sessions.cancelHandoff()
+                Fault.Failed
+            },
+        )
     }
 
     private fun fetch(id: String, output: DataOutputStream) {
@@ -168,6 +228,8 @@ internal class ControlServer(private val token: ByteArray, private val build: St
 
     private companion object {
         const val BACKLOG = 8
+        const val BIND_WAIT_MILLIS = 15_000L
+        const val BIND_RETRY_MILLIS = 100L
         const val READ_TIMEOUT_MILLIS = 15_000
         const val FETCH_CHUNK = 64 * 1024
         const val HEARTBEAT_CHECK_MILLIS = 15_000L

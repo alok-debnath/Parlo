@@ -142,7 +142,12 @@ class CallRecorder @Inject constructor(
             return@withLock
         }
         val id = "call_${System.currentTimeMillis()}"
-        val fault = recorder.startRecording(id)
+        var fault = recorder.startRecording(id)
+        if (fault == Fault.Busy || fault == null) {
+            // A daemon that is handing over to a newer build refuses, then goes: give it a moment.
+            delay(HANDOVER_RETRY_MILLIS)
+            if (recorder.ensureRunning()) fault = recorder.startRecording(id)
+        }
         if (fault != Fault.None) {
             _lastError.value = fault.toStartProblem()
             Log.w(TAG, "Recording didn't start: $fault")
@@ -240,5 +245,6 @@ class CallRecorder @Inject constructor(
     private companion object {
         const val TAG = "CallRecorder"
         const val HEARTBEAT_MILLIS = 30_000L
+        const val HANDOVER_RETRY_MILLIS = 1_500L
     }
 }

@@ -18,7 +18,7 @@ import dagger.hilt.components.SingletonComponent
 
 /**
  * Starts the recorder for the voicemail notice's "Turn on" button, or quietly by itself after a
- * restart or once Shizuku is up, for the ways that need no tap ([RecorderManager.wantsAutoStart]).
+ * restart, an app update or once Shizuku is up, for the ways that need no tap ([RecorderManager.wantsAutoStart]).
  * Starting can take longer than a broadcast receiver may run, so receivers only queue this work.
  */
 internal class StartRecorderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -40,7 +40,12 @@ internal class StartRecorderWorker(context: Context, params: WorkerParameters) :
             return Result.success()
         }
         val recorder = access.recorder()
-        if (recorder.wantsAutoStart()) recorder.ensureRunning()
+        if (recorder.wantsAutoStart()) {
+            recorder.ensureRunning()
+        } else {
+            // A daemon left over from before an update hands over to this build's.
+            recorder.refresh()
+        }
         // Tells the user if voicemail is down (after a restart, or a start that failed).
         access.notifier().checkNow()
         return Result.success()

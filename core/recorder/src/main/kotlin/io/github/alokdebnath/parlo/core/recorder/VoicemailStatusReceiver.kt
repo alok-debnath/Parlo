@@ -12,7 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Buttons on the "Voicemail is paused" notice, and the phone finishing a restart, after which the
+ * Buttons on the "Voicemail is paused" notice, the phone finishing a restart and Parlo being updated, after which the
  * recorder is certainly not running: the ways that start by themselves start it again, the others
  * tell the user if voicemail depends on it.
  */
@@ -27,7 +27,9 @@ class VoicemailStatusReceiver : BroadcastReceiver() {
             ACTION_TURN_ON -> StartRecorderWorker.enqueue(context)
 
             // The work starts the ways that start by themselves, then updates the notice.
-            Intent.ACTION_BOOT_COMPLETED -> StartRecorderWorker.enqueue(context, quiet = true)
+            // After an update the running daemon is the old build's; the work has it hand over.
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
+                StartRecorderWorker.enqueue(context, quiet = true)
         }
     }
 

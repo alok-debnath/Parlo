@@ -8,7 +8,7 @@ data class CallAssistantSettings(
     /** The longest message taken; the call ends after this. */
     val maxMessageSeconds: Int = DEFAULT_MAX_MESSAGE_SECONDS,
     /** When true, calls from numbers saved as contacts keep ringing and are never answered. */
-    val skipContacts: Boolean = true,
+    val skipContacts: Boolean = false,
     /** What callers hear; also what contacts hear when [separateUnknownGreeting] is off. */
     val greeting: Greeting = Greeting(),
     /** When true, callers who are not in the contacts hear [unknownGreeting] instead. */

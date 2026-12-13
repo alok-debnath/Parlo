@@ -103,6 +103,7 @@
     <string name="feature_incall_recording_problem_audio">The call audio is not available on this phone</string>
     <string name="feature_incall_recording_problem_finish">The recording could not be finished</string>
     <string name="feature_incall_recording_problem_silent">The recording is silent: this phone may not share call audio</string>
+    <string name="feature_incall_audio_muted">Call audio is muted. Press volume up to hear the caller.</string>
     <string name="feature_incall_recording_problem_copy">The recording could not be copied from the recorder</string>
     <string name="feature_incall_hold_call">Hold call</string>
     <string name="feature_incall_resume_call">Resume call</string>

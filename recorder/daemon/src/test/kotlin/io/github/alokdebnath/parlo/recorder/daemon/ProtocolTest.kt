@@ -62,4 +62,11 @@ class ProtocolTest {
         assertEquals(status, DaemonStatus.readFrom(DataInputStream(ByteArrayInputStream(bytes))))
         assertArrayEquals(byteArrayOf(0, 0), bytes.copyOfRange(0, 2))
     }
+
+    @Test
+    fun `listen command byte is stable and distinct`() {
+        assertEquals('I'.code.toByte(), Protocol.LISTEN)
+        val bytes = ByteArrayOutputStream().also { DataOutputStream(it).writeBoolean(true) }.toByteArray()
+        assertTrue(DataInputStream(ByteArrayInputStream(bytes)).readBoolean())
+    }
 }

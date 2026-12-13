@@ -90,17 +90,34 @@ class AssistantEngineTest {
 
     private class FakeDaemon(var speechMillis: Long = 3_000, var up: Boolean = true, val donePolls: Int = 3) :
         AssistantDaemon {
+        /** What start answers; null is a lost reply, after the daemon did start. */
+        var startReply: Fault? = Fault.None
+
+        /** How many stop requests fail to reach the daemon before one does. */
+        var stopFailures = 0
+
+        /** What the daemon says to "play the caller". */
+        var listenWorks = true
+        var stopAttempts = 0
         val started = mutableListOf<AnswerRequest>()
         var stops = 0
         val discarded = mutableListOf<String>()
+
+        /** Every "play the caller" (true) or "mute" (false) sent while a message was running. */
+        val listens = mutableListOf<Boolean>()
         private var polls = 0
+
+        override suspend fun listen(on: Boolean): Boolean {
+            listens += on
+            return listenWorks
+        }
 
         override suspend fun ensureRunning() = up
 
-        override suspend fun start(request: AnswerRequest): Fault {
+        override suspend fun start(request: AnswerRequest): Fault? {
             started += request
             polls = 0
-            return Fault.None
+            return startReply
         }
 
         override suspend fun status(): AnswerStatus {
@@ -110,7 +127,12 @@ class AssistantEngineTest {
             return AnswerStatus(id, phase, 5_000, speechMillis, 9_000, EndReason.Silence, Fault.None)
         }
 
-        override suspend fun stop(): StopResult {
+        override suspend fun stop(): StopResult? {
+            stopAttempts++
+            if (stopFailures > 0) {
+                stopFailures--
+                return null
+            }
             stops++
             return StopResult(true, started.lastOrNull()?.id.orEmpty(), 100, 5_000, 9_000, Fault.None)
         }
@@ -131,8 +153,8 @@ class AssistantEngineTest {
         val events = mutableListOf<String>()
         override var pending = false
 
-        override fun lower() {
-            events += "lower"
+        /** A volume an older version left low. */
+        fun leaveLow() {
             pending = true
         }
 
@@ -232,10 +254,10 @@ class AssistantEngineTest {
     }
 
     @Test
-    fun `leaves contacts ringing`() = runTest {
+    fun `leaves contacts ringing when asked to skip them`() = runTest {
         val calls = FakeCalls()
         contact = true
-        rig(calls, FakeDaemon())
+        rig(calls, FakeDaemon(), settings = CallAssistantSettings(enabled = true, ringSeconds = 5, skipContacts = true))
         calls.ring()
         advanceUntilIdle()
         assertTrue(calls.answered.isEmpty())
@@ -357,60 +379,110 @@ class AssistantEngineTest {
     }
 
     @Test
-    fun `the call is silent while the message is taken and the volume comes back`() = runTest {
+    fun `the call stays on the earpiece while the message is taken, and the daemon mutes it`() = runTest {
         val calls = FakeCalls()
-        val rig = rig(calls, FakeDaemon())
+        val daemon = FakeDaemon()
+        val rig = rig(calls, daemon)
         calls.ring()
         advanceUntilIdle()
         assertEquals(listOf(AudioRoute.Earpiece), calls.routes)
-        assertEquals(listOf("lower", "restore"), volume.events)
-        assertFalse(volume.pending)
+        // The daemon mutes by itself when it starts the message; the app lowers nothing.
+        assertEquals(1, daemon.started.size)
+        assertTrue(volume.events.none { it == "lower" })
+        assertTrue(daemon.stops >= 1)
         assertNull(rig.engine.active.value)
     }
 
     @Test
-    fun `listening in restores the volume and plays on the speaker, then goes silent again`() = runTest {
+    fun `listening in plays the caller on the speaker, then goes silent again`() = runTest {
         val calls = FakeCalls()
-        val rig = rig(calls, FakeDaemon(donePolls = 100))
+        val daemon = FakeDaemon(donePolls = 100)
+        val rig = rig(calls, daemon)
         calls.ring()
         rig.engine.sendToAssistant("call-1")
         advanceTimeBy(1_200)
+        daemon.listens.clear()
         rig.engine.setListening("call-1", true)
         advanceTimeBy(100)
         assertEquals(true, rig.engine.active.value?.listening)
         assertEquals(AudioRoute.Speaker, calls.routes.last())
-        assertEquals(listOf("lower", "restore"), volume.events)
+        assertEquals(listOf(true), daemon.listens)
         rig.engine.setListening("call-1", false)
         advanceTimeBy(200)
         assertEquals(AudioRoute.Earpiece, calls.routes.last())
-        assertEquals(listOf("lower", "restore", "lower"), volume.events)
+        assertEquals(listOf(true, false), daemon.listens)
+        val stopsBefore = daemon.stops
         rig.engine.takeOver("call-1")
         advanceUntilIdle()
-        assertEquals("restore", volume.events.last())
-        assertFalse(volume.pending)
+        // Taking over ends the daemon's session, which gives the call its sound back.
+        assertTrue(daemon.stops > stopsBefore)
     }
 
     @Test
-    fun `without an earpiece the volume of the output in use is left alone`() = runTest {
-        val calls = FakeCalls().apply {
-            hasEarpiece = false
-            state.value = state.value.copy(audio = state.value.audio.copy(route = AudioRoute.WiredHeadset))
+    fun `listen in chosen before the daemon has the message is applied once it does`() = runTest {
+        val calls = FakeCalls()
+        val daemon = FakeDaemon(donePolls = 100)
+        val rig = rig(calls, daemon)
+        calls.ring()
+        rig.engine.sendToAssistant("call-1")
+        advanceTimeBy(1)
+        rig.engine.setListening("call-1", true)
+        advanceTimeBy(2_000)
+        assertTrue(true in daemon.listens)
+    }
+
+    @Test
+    fun `the daemon session is stopped when the session is cancelled`() = runTest {
+        val calls = FakeCalls()
+        val daemon = FakeDaemon(donePolls = 100)
+        val rig = rig(calls, daemon)
+        calls.ring()
+        rig.engine.sendToAssistant("call-1")
+        advanceTimeBy(1_500)
+        assertEquals(1, daemon.started.size)
+        val before = daemon.stops
+        rig.service.cancel()
+        advanceUntilIdle()
+        assertTrue(daemon.stops > before)
+    }
+
+    @Test
+    fun `a lost reply to the start still gets the daemon stopped, retrying a failed stop`() = runTest {
+        val calls = FakeCalls()
+        val daemon = FakeDaemon(donePolls = 100).apply {
+            startReply = null
+            stopFailures = 2
         }
-        rig(calls, FakeDaemon())
+        rig(calls, daemon)
         calls.ring()
         advanceUntilIdle()
-        assertTrue("lower" !in volume.events)
+        // The session ended (no answer from the daemon); stop reached it on the third try.
+        assertEquals(1, daemon.stops)
+        assertEquals(3, daemon.stopAttempts)
     }
 
     @Test
-    fun `a volume left low after the call ended is put back on the next earpiece call`() = runTest {
+    fun `listening in that the daemon could not do is not shown as listening`() = runTest {
+        val calls = FakeCalls()
+        val daemon = FakeDaemon(donePolls = 100).apply { listenWorks = false }
+        val rig = rig(calls, daemon)
+        calls.ring()
+        rig.engine.sendToAssistant("call-1")
+        advanceTimeBy(1_500)
+        rig.engine.setListening("call-1", true)
+        advanceTimeBy(200)
+        assertEquals(false, rig.engine.active.value?.listening)
+    }
+
+    @Test
+    fun `a volume left low by an older version is put back on the next earpiece call`() = runTest {
         val calls = FakeCalls()
         rig(calls, FakeDaemon())
-        volume.lower()
+        volume.leaveLow()
         calls.ring("call-2")
         calls.update("call-2", CallState.Active)
         advanceUntilIdle()
-        assertEquals(listOf("lower", "restore"), volume.events)
+        assertEquals(listOf("restore"), volume.events)
     }
 
     @Test

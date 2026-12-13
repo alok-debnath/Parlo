@@ -57,6 +57,15 @@ object Protocol {
      */
     const val ANSWER: Byte = 'V'.code.toByte()
 
+    /**
+     * Turn the caller's voice on or off for the answered call. Args: boolean, true to hear the
+     * caller. [ANSWER] silences the call's playback (the voice-call stream, muted, so nothing
+     * comes out of the earpiece, speaker or headset) and ending the session restores it; this
+     * flips it in between, for "Listen in". Reply: a [Fault] code, [Fault.NotRecording] when no
+     * message session is running. STABLE: older daemons close the connection on it.
+     */
+    const val LISTEN: Byte = 'I'.code.toByte()
+
     /** Progress of the latest [ANSWER], kept until the next one. Reply: an [AnswerStatus]. */
     const val ANSWER_STATUS: Byte = 'U'.code.toByte()
 
@@ -74,6 +83,17 @@ object Protocol {
      * keeping the number, or 0 to switch no-answer forwarding off. Reply: a [ForwardingWrite].
      */
     const val FORWARDING_SET: Byte = 'N'.code.toByte()
+
+    /**
+     * Replace this daemon with a newer build's, so an app update needs no help from the user. Args:
+     * a [HandoffRequest]. Reply: a [Fault] code; on [Fault.None] the new daemon has been started
+     * and this one exits at once, which frees the port the new one waits for.
+     *
+     * STABLE: this command, its byte and its [HandoffRequest] layout must never change. Daemons
+     * of every past build receive it from the newest app, so a change would strand them. A daemon
+     * from before this command existed closes the connection without a reply.
+     */
+    const val HANDOFF: Byte = 'H'.code.toByte()
 
     /** Stop recording and exit. Reply: ok. */
     const val QUIT: Byte = 'Q'.code.toByte()
@@ -379,5 +399,49 @@ data class ForwardingWrite(val ok: Boolean, val message: String) {
 
     companion object {
         fun readFrom(input: DataInputStream) = ForwardingWrite(input.readBoolean(), input.readUTF())
+    }
+}
+
+/**
+ * What a daemon needs to start its successor: the new build's APK, the new token and the new
+ * build id. The daemon never runs anything the app sends. It runs one fixed command line, only
+ * after [isAcceptableFrom] has checked that the APK is this app's own, installed by the system.
+ * See [Protocol.HANDOFF]: this layout is stable and must never change.
+ */
+class HandoffRequest(val apkPath: String, val token: String, val build: String) {
+    fun writeTo(out: DataOutputStream) {
+        out.writeUTF(apkPath)
+        out.writeUTF(token)
+        out.writeUTF(build)
+    }
+
+    /**
+     * True when the fields are well formed and [apkPath] is the base APK of the package that the
+     * running daemon's class path ([ownClassPath], `:`-separated) belongs to. A fresh install or
+     * update puts the package in a new folder, so the folder's random part may differ but the
+     * package may not.
+     */
+    fun isAcceptableFrom(ownClassPath: String): Boolean {
+        val ownPackage = ownClassPath.split(':').firstNotNullOfOrNull(::packageOf) ?: return false
+        return packageOf(apkPath) == ownPackage &&
+            token.length == TOKEN_LENGTH && TOKEN_PATTERN.matches(token) &&
+            BUILD_PATTERN.matches(build)
+    }
+
+    companion object {
+        const val TOKEN_LENGTH = 64
+        private val TOKEN_PATTERN = Regex("[0-9a-f]+")
+        private val BUILD_PATTERN = Regex("[A-Za-z0-9._-]{1,64}")
+
+        // /data/app/[~~random/]<package>-<random>/base.apk
+        private val APK_PATTERN =
+            Regex(
+                "/data/app/(?:~~[A-Za-z0-9+=_-]+/)?([A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)*)-[A-Za-z0-9+=_-]+/base\\.apk",
+            )
+
+        /** The package an installed base APK path belongs to, or null if it isn't one. */
+        fun packageOf(apkPath: String): String? = APK_PATTERN.matchEntire(apkPath)?.groupValues?.get(1)
+
+        fun readFrom(input: DataInputStream) = HandoffRequest(input.readUTF(), input.readUTF(), input.readUTF())
     }
 }

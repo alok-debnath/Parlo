@@ -29,7 +29,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,21 +54,18 @@ internal interface AssistantCalls {
 }
 
 /**
- * Turns the call volume down while the assistant takes a message and puts it back afterwards;
- * [CallVolumeKeeper][io.github.alokdebnath.parlo.core.telecom.CallVolumeKeeper].
+ * Puts back a call volume an older version left lowered;
+ * [CallVolumeKeeper][io.github.alokdebnath.parlo.core.telecom.CallVolumeKeeper]. The message is
+ * silenced by the daemon, which mutes the call, so nothing is lowered any more.
  */
 internal interface AssistantVolume {
     /** True while a volume the user had is waiting to be put back. */
     val pending: Boolean
 
-    fun lower()
-
     fun restore()
 
     object None : AssistantVolume {
         override val pending = false
-
-        override fun lower() = Unit
 
         override fun restore() = Unit
     }
@@ -81,6 +77,12 @@ internal interface AssistantDaemon {
 
     /** The daemon's answer, [Fault.None] on success; null when it could not be reached. */
     suspend fun start(request: AnswerRequest): Fault?
+
+    /**
+     * Plays the caller ([on]) or mutes the call again; true when the daemon did it. The daemon
+     * mutes the call by itself when it starts the message.
+     */
+    suspend fun listen(on: Boolean): Boolean
 
     suspend fun status(): AnswerStatus?
 
@@ -186,24 +188,26 @@ internal class AssistantEngine(
     }
 
     /**
-     * Earpiece first, then the lowest call volume. The volume belongs to the output in use, so it
-     * only goes down on the earpiece: without one (a headset is in), it stays where it is rather
-     * than change the headset's own call volume.
+     * Silent: the call stays on the earpiece, never the speaker or a headset, and the daemon mutes
+     * its playback. Before the daemon has the message the mute comes with it, see [runSession].
      */
     private suspend fun hush() {
         calls.setRoute(AudioRoute.Earpiece)
-        val onEarpiece = withTimeoutOrNull(ROUTE_TIMEOUT_MILLIS) {
-            while (calls.state.value.audio.route != AudioRoute.Earpiece) delay(ROUTE_POLL_MILLIS)
-        } != null
-        // Cancelled meanwhile (the session ended, or the user chose to listen): leave the volume.
-        currentCoroutineContext().ensureActive()
-        if (onEarpiece) volume.lower()
+        daemon.listen(false)
     }
 
-    private fun unhush() {
+    private suspend fun unhush() {
         volume.restore()
+        if (!daemon.listen(true) && messageRunning) {
+            // The daemon couldn't play the caller: don't show "listening" over silence.
+            _active.value = _active.value?.copy(listening = false)
+            return
+        }
         calls.setRoute(listenRoute(calls.state.value.audio.available))
     }
+
+    /** True from the moment the daemon may hold a message (and have the call muted) until it is stopped. */
+    @Volatile private var messageRunning = false
 
     private fun onCallsChanged(state: CallsState) {
         // A message ended after its call, so the earpiece volume was never put back: do it as
@@ -328,21 +332,30 @@ internal class AssistantEngine(
             return
         }
         run.id = "vm_${now()}"
-        val fault = daemon.start(
-            AnswerRequest(
-                id = run.id,
-                maxMillis = config.maxMessageSeconds * MILLIS.toInt(),
-                silenceMillis = SILENCE_MILLIS,
-                route = config.uplinkRoute.code(),
-                greeting = words,
-            ),
+        // Not cancellable: the daemon mutes the call once it starts, and must be stopped to unmute it.
+        val request = AnswerRequest(
+            id = run.id,
+            maxMillis = config.maxMessageSeconds * MILLIS.toInt(),
+            silenceMillis = SILENCE_MILLIS,
+            route = config.uplinkRoute.code(),
+            greeting = words,
         )
+        val fault = withContext(NonCancellable) {
+            // No answer at all may be a lost reply after the daemon began: stop it in that case too.
+            daemon.start(request).also {
+                if (it == Fault.None || it == null) {
+                    run.daemonRunning = true
+                    messageRunning = true
+                }
+            }
+        }
         if (fault != Fault.None) {
             _lastError.value = fault.toAssistantProblem()
             log("Assistant could not start: $fault", null)
             return
         }
-        run.daemonRunning = true
+        // "Listen in" may have been chosen before the daemon had the message.
+        if (_active.value?.listening == true) daemon.listen(true)
         val last = followMessage(run.callId, config)
         _active.value = _active.value?.copy(phase = AssistancePhase.Saving)
         finish(run, last)
@@ -392,7 +405,10 @@ internal class AssistantEngine(
     /** Closes the daemon's file and saves the message if the caller said something. */
     private suspend fun finish(run: SessionRun, seen: AnswerStatus?) {
         val result = daemon.stop()
-        run.daemonRunning = false
+        if (result != null) {
+            run.daemonRunning = false
+            messageRunning = false
+        }
         val status = daemon.status() ?: seen
         if (status != null && status.fault != Fault.None) _lastError.value = status.fault.toAssistantProblem()
         val speech = status?.speechMillis ?: 0
@@ -439,8 +455,13 @@ internal class AssistantEngine(
     private suspend fun cleanUp(run: SessionRun) {
         if (run.daemonRunning) {
             // Cancelled or failed mid-message: close the daemon's file so it does not run on.
-            daemon.stop()
+            // Ending the daemon's session gives the call its sound back, so it is tried again.
+            for (attempt in 1..STOP_ATTEMPTS) {
+                if (daemon.stop() != null) break
+                if (attempt < STOP_ATTEMPTS) delay(STOP_RETRY_MILLIS)
+            }
             daemon.discard(run.id)
+            messageRunning = false
         }
         // Finished before restoring, so a hush that was under way can't lower the volume afterwards.
         audioJob?.cancelAndJoin()
@@ -487,12 +508,12 @@ internal class AssistantEngine(
 
     private companion object {
         const val MILLIS = 1_000L
+        const val STOP_ATTEMPTS = 3
+        const val STOP_RETRY_MILLIS = 500L
         const val POLL_MILLIS = 500L
         const val MUTE_POLL_MILLIS = 100L
         const val MUTE_TIMEOUT_MILLIS = 1_500L
         const val ANSWER_TIMEOUT_MILLIS = 10_000L
-        const val ROUTE_TIMEOUT_MILLIS = 2_000L
-        const val ROUTE_POLL_MILLIS = 50L
 
         /** How long a caller may pause before the message counts as finished. */
         const val SILENCE_MILLIS = 3_000

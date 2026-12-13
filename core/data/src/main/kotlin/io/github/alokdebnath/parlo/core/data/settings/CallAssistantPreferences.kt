@@ -57,7 +57,7 @@ internal fun Preferences.toCallAssistantSettings() = CallAssistantSettings(
         .coerceIn(CallAssistantSettings.MIN_RING_SECONDS, CallAssistantSettings.MAX_RING_SECONDS),
     maxMessageSeconds = (this[AssistantKeys.maxSeconds] ?: CallAssistantSettings.DEFAULT_MAX_MESSAGE_SECONDS)
         .coerceIn(CallAssistantSettings.MIN_MESSAGE_SECONDS, CallAssistantSettings.MAX_MESSAGE_SECONDS),
-    skipContacts = this[AssistantKeys.skipContacts] ?: true,
+    skipContacts = this[AssistantKeys.skipContacts] ?: false,
     greeting = greeting(AssistantKeys.standard),
     separateUnknownGreeting = this[AssistantKeys.separateUnknown] ?: false,
     unknownGreeting = greeting(AssistantKeys.unknown),

@@ -84,6 +84,8 @@ class CallAssistant @Inject constructor(
 
             override suspend fun start(request: AnswerRequest): Fault? = recorder.startAnswering(request)
 
+            override suspend fun listen(on: Boolean): Boolean = recorder.listen(on) == Fault.None
+
             override suspend fun status(): AnswerStatus? = recorder.answerStatus()
 
             override suspend fun stop(): StopResult? = recorder.stopRecording()
@@ -109,8 +111,6 @@ class CallAssistant @Inject constructor(
         sessionScope = sessionScope,
         volume = object : AssistantVolume {
             override val pending get() = callVolume.pending
-
-            override fun lower() = callVolume.lower()
 
             override fun restore() = callVolume.restore()
         },

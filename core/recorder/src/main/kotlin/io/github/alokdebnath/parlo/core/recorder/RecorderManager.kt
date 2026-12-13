@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.core.recorder
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -19,11 +20,10 @@ import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.DaemonStatus
 import io.github.alokdebnath.parlo.recorder.daemon.Fault
 import io.github.alokdebnath.parlo.recorder.daemon.ForwardingStatus
+import io.github.alokdebnath.parlo.recorder.daemon.HandoffRequest
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 import io.github.alokdebnath.parlo.recorder.daemon.StopResult
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -115,9 +115,9 @@ class RecorderManager @Inject constructor(
     private val settings: SettingsRepository,
 ) {
     private val directory = File(context.noBackupFilesDir, "recorder")
-    private val tokenFile = File(directory, "token")
+    private val tokens = TokenStore(directory)
     private val discovery by lazy { AdbDiscovery(context) }
-    private val client = DaemonClient(::token)
+    private val client = DaemonClient(tokens)
     private val launchLock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val tokenLock = Any()
@@ -133,11 +133,88 @@ class RecorderManager @Inject constructor(
 
     private val key by lazy { AdbKey.loadOrCreate(directory) }
 
-    /** Checks whether the daemon is up and current, and updates [state]. */
-    suspend fun refresh(): Boolean = io {
-        val running = client.ping() == buildId
+    /**
+     * Checks whether the daemon is up and current, and updates [state]. A daemon left over from
+     * before an app update is asked to hand over to this build's, so an update needs no help
+     * from the user; that is tried again at most every [UPGRADE_RETRY_MILLIS] when it fails.
+     */
+    suspend fun refresh(): Boolean {
+        if (refreshOnce()) return true
+        val stale = io { client.probe()?.isStale(buildId) == true }
+        if (!stale || System.currentTimeMillis() < upgradeRetryAt) return false
+        return launchLock.withLock { refreshOnce() || upgradeStale() == UpgradeOutcome.Upgraded }
+    }
+
+    /**
+     * Whether this build's daemon answers. The first answer under a token is also checked with an
+     * authenticated request: a daemon whose token the app doesn't hold (a handover or a computer's
+     * start that went wrong) answers pings but can't record, and counts as not running, so a
+     * start replaces it.
+     */
+    private suspend fun refreshOnce(): Boolean = io {
+        var running = client.ping() == buildId
+        if (running && verifiedGeneration != tokens.generation) running = authenticates()
         publishRunning(running)
+        releaseStrandedMute(daemonRuns = running)
         running
+    }
+
+    @Volatile private var verifiedGeneration = -1
+
+    /** True when the daemon accepts a saved token (a pending one then becomes the current one). */
+    private fun authenticates(): Boolean = runCatching { client.status() }.isSuccess.also {
+        if (it) verifiedGeneration = tokens.generation
+    }
+
+    @Volatile private var upgradeRetryAt = 0L
+
+    /**
+     * Has a stale daemon start this build's in its place (see [upgradeStaleDaemon]). The new token
+     * is saved as pending before the old daemon, which knows the old one, is asked, and becomes
+     * the current one when the new daemon accepts it. Needs [launchLock]. From the daemon's
+     * agreement until the new one answers, which takes a second or so, requests to start a
+     * recording are refused (Busy) or find nothing; [CallRecorder] retries once for that.
+     */
+    private suspend fun upgradeStale(): UpgradeOutcome = io {
+        val newToken = Protocol.newToken()
+        val request = HandoffRequest(context.applicationInfo.sourceDir, newToken, buildId)
+        val outcome = try {
+            upgradeStaleDaemon(
+                probe = client::probe,
+                buildId = buildId,
+                handOff = {
+                    _state.update { it.copy(availability = RecorderAvailability.Starting, problem = null) }
+                    if (!tokens.savePending(newToken)) {
+                        HandoffResult.Failed
+                    } else {
+                        client.handoff(request).also {
+                            // After a broken connection the successor may have started with this token.
+                            if (it == HandoffResult.Busy || it == HandoffResult.Unsupported ||
+                                it == HandoffResult.Failed
+                            ) {
+                                tokens.dropPending()
+                            }
+                        }
+                    }
+                },
+                awaitNew = {
+                    launching = null
+                    awaitDaemon() && authenticates()
+                },
+            )
+        } finally {
+            endStarting()
+        }
+        if (outcome != UpgradeOutcome.NotStale) {
+            upgradeRetryAt =
+                if (outcome == UpgradeOutcome.Upgraded) 0 else System.currentTimeMillis() + UPGRADE_RETRY_MILLIS
+        }
+        outcome
+    }
+
+    /** A start that ended, or was cancelled, must not leave the state at Starting. */
+    private fun endStarting() = _state.update {
+        if (it.availability == RecorderAvailability.Starting) it.copy(availability = availabilityAtRest()) else it
     }
 
     /** Also finds a daemon the app did not start (from a computer), so the screen shows it. */
@@ -189,7 +266,15 @@ class RecorderManager @Inject constructor(
      * the user's recording mode says whether to.
      */
     suspend fun ensureRunning(): Boolean = launchLock.withLock {
-        if (refresh()) return@withLock true
+        if (refreshOnce()) return@withLock true
+        when (upgradeStale()) {
+            UpgradeOutcome.Upgraded -> return@withLock true
+
+            // Starting another daemon would end the recording the old one is making.
+            UpgradeOutcome.Busy -> return@withLock false
+
+            else -> Unit
+        }
         val state = _state.value
         start(state.workingRoute ?: state.route)
     }
@@ -199,7 +284,7 @@ class RecorderManager @Inject constructor(
      * is running, so the way is proven to work (and replaces that daemon).
      */
     suspend fun startForSetup(): Boolean = launchLock.withLock {
-        if (refresh() && _state.value.setUp) return@withLock true
+        if (refreshOnce() && _state.value.setUp) return@withLock true
         start(_state.value.route)
     }
 
@@ -227,16 +312,7 @@ class RecorderManager @Inject constructor(
             }
         } finally {
             launching = null
-            // A cancelled start must not leave the state at Starting.
-            _state.update {
-                if (it.availability ==
-                    RecorderAvailability.Starting
-                ) {
-                    it.copy(availability = availabilityAtRest())
-                } else {
-                    it
-                }
-            }
+            endStarting()
         }
     }
 
@@ -361,14 +437,42 @@ class RecorderManager @Inject constructor(
         runCatching { client.start(id) }.getOrNull()
     }
 
-    internal suspend fun stopRecording(): StopResult? = io { runCatching { client.stop() }.getOrNull() }
+    internal suspend fun stopRecording(): StopResult? = io {
+        runCatching { client.stop() }.getOrNull()?.also { unmark(MUTE_MARKER) }
+    }
 
     internal suspend fun status(): DaemonStatus? = io { runCatching { client.status() }.getOrNull() }
 
-    /** The daemon's answer, [Fault.None] on success; null when the daemon could not be reached. */
+    /**
+     * The daemon's answer, [Fault.None] on success; null when the daemon could not be reached,
+     * which may be a lost reply after it muted the call. The mute is noted first, so a daemon that
+     * dies mid-message can't leave the call silent for good: see [releaseStrandedMute].
+     */
     internal suspend fun startAnswering(request: AnswerRequest): Fault? = io {
-        runCatching { client.answer(request) }.getOrNull()
+        mark(MUTE_MARKER)
+        val fault = runCatching { client.answer(request) }.getOrNull()
+        if (fault != null && fault != Fault.None) unmark(MUTE_MARKER)
+        fault
     }
+
+    /**
+     * The call is muted by the daemon during a message and unmuted when it ends or exits. A daemon
+     * killed without warning can't, so while the mute is noted and no daemon runs, the app tries to
+     * unmute (a default phone app may not be allowed to; then the next daemon start does it).
+     */
+    private fun releaseStrandedMute(daemonRuns: Boolean) {
+        if (!File(directory, MUTE_MARKER).isFile) return
+        val audio = context.getSystemService(AudioManager::class.java)
+        if (!audio.isStreamMute(AudioManager.STREAM_VOICE_CALL)) {
+            unmark(MUTE_MARKER)
+        } else if (!daemonRuns && client.probe() == null) {
+            runCatching { audio.adjustStreamVolume(AudioManager.STREAM_VOICE_CALL, AudioManager.ADJUST_UNMUTE, 0) }
+            if (!audio.isStreamMute(AudioManager.STREAM_VOICE_CALL)) unmark(MUTE_MARKER)
+        }
+    }
+
+    /** The daemon's answer; null when it could not be reached or does not know the command. */
+    internal suspend fun listen(on: Boolean): Fault? = io { runCatching { client.listen(on) }.getOrNull() }
 
     internal suspend fun answerStatus(): AnswerStatus? = io { runCatching { client.answerStatus() }.getOrNull() }
 
@@ -446,22 +550,9 @@ class RecorderManager @Inject constructor(
      * starts.
      */
     internal fun usbStartScript(): String = synchronized(tokenLock) {
-        val token = savedToken() ?: newSavedToken()
+        val token = tokens.currentOrNew()
         watchForDaemon()
         launchCommand(token) + "\n"
-    }
-
-    /** The saved token, or null when there is none or it is damaged. */
-    private fun savedToken(): String? = runCatching {
-        tokenFile.readText().trim().also { Protocol.tokenBytes(it) }
-    }.getOrNull()?.takeIf { it.length == TOKEN_LENGTH }
-
-    /** Writes to a temporary file and renames it, so a reader never sees half a token. */
-    private fun saveToken(token: String) {
-        directory.mkdirs()
-        val temporary = File(directory, "token.tmp")
-        temporary.writeText(token)
-        Files.move(temporary.toPath(), tokenFile.toPath(), StandardCopyOption.ATOMIC_MOVE)
     }
 
     /** Records [name] as true, with the time it became so. */
@@ -475,7 +566,7 @@ class RecorderManager @Inject constructor(
     }
 
     /** A new token, saved where [DaemonClient] looks, for the daemon about to be launched. */
-    private fun newSavedToken(): String = Protocol.newToken().also { synchronized(tokenLock) { saveToken(it) } }
+    private fun newSavedToken(): String = tokens.newCurrent()
 
     /** Notices a daemon started from outside the app, giving the script time to run. */
     private fun watchForDaemon() {
@@ -670,8 +761,6 @@ class RecorderManager @Inject constructor(
         "${info.longVersionCode}-${info.lastUpdateTime}"
     }
 
-    private fun token(): ByteArray? = runCatching { Protocol.tokenBytes(tokenFile.readText().trim()) }.getOrNull()
-
     /** Stopped (a pause, with its notice) while some way can start the recorder; else not set up. */
     private fun availabilityAtRest() =
         if (_state.value.workingRoute != null) RecorderAvailability.Stopped else RecorderAvailability.NotSetUp
@@ -697,9 +786,10 @@ class RecorderManager @Inject constructor(
         const val ROOT_START_TIMEOUT_MILLIS = 30_000L
         const val SHIZUKU_START_TIMEOUT_MILLIS = 15_000L
         const val CARRIER_OFF_MARKER = "carrier_off"
+        const val MUTE_MARKER = "call_muted"
+        const val UPGRADE_RETRY_MILLIS = 30_000L
         const val START_POLLS = 20
         const val START_POLL_MILLIS = 250L
         const val WATCH_FIRST_POLL_MILLIS = 1_000L
-        const val TOKEN_LENGTH = 64
     }
 }

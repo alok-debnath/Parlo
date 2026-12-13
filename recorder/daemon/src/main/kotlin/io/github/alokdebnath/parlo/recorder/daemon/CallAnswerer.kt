@@ -17,7 +17,12 @@ import java.io.File
  * Nothing here hangs up: the app watches [status] and ends the call. [stop] never waits on the
  * worker thread for long and holds no lock the server needs, so status requests stay answerable.
  */
-internal class CallAnswerer(private val request: AnswerRequest, private val directory: File) : AnswerSession {
+internal class CallAnswerer(
+    private val request: AnswerRequest,
+    private val directory: File,
+    /** Called when the message is over by itself (not by [stop]), so the call can get its sound back. */
+    private val onDone: (AnswerSession) -> Unit = {},
+) : AnswerSession {
     private val player = GreetingPlayer()
     private val stopLock = Any()
     private var thread: Thread? = null
@@ -80,7 +85,10 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
             problem = e.toFault()
         }
         // Done also covers a failure: the app reads [problem] and finishes the session with STOP.
-        if (!cancelled) phase = AnswerPhase.Done
+        if (!cancelled) {
+            phase = AnswerPhase.Done
+            onDone(this)
+        }
     }
 
     private fun record() {

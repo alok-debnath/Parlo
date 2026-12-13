@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.feature.incall
 
+import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -79,6 +81,8 @@ private const val TYPED_ENDED_SCREEN_MILLIS = 6_000L
 /** Room under the avatar, kept on the live screen too so the avatar doesn't move when the call ends. */
 internal val DURATION_SLOT = 40.dp
 private const val RECORDING_NOTICE_MILLIS = 4_000L
+private const val MUTED_CHECK_MILLIS = 1_000L
+private const val MUTED_CHECKS = 2
 
 @Composable
 internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = hiltViewModel()) {
@@ -441,6 +445,7 @@ private fun ActiveCall(
                         }
                     }
                     RecordingNotice(viewModel)
+                    MutedAudioNotice(active = call.state == CallState.Active)
                     CallControlGrid(
                         call = call,
                         state = state,
@@ -538,16 +543,51 @@ private fun ColumnScope.RecordingNotice(viewModel: CallActions) {
         enter = fadeIn(ParloMotion.standard()) + expandVertically(ParloMotion.standard()),
         exit = fadeOut(ParloMotion.standard()) + shrinkVertically(ParloMotion.standard()),
     ) {
-        Text(
-            lastNotice?.let { stringResource(it.message()) }.orEmpty(),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.colorOf(Backdrop.Overlay))
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-        )
+        NoticeText(lastNotice?.let { stringResource(it.message()) }.orEmpty())
+    }
+}
+
+/** The quiet chip the notices above the buttons share, legible on any design's background. */
+@Composable
+private fun NoticeText(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.colorOf(Backdrop.Overlay))
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/**
+ * Tells the user when the call's sound is muted, which only a recorder that died mid-message can
+ * leave behind (the call assistant's own silent message has its own screen); the volume keys undo
+ * it. Checked once a second while the call is up, and shown once two checks in a row agree, so
+ * the moment between a message ending and its sound returning shows nothing.
+ */
+@Composable
+private fun ColumnScope.MutedAudioNotice(active: Boolean) {
+    val audio = LocalContext.current.getSystemService(AudioManager::class.java)
+    var muted by remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        var streak = 0
+        while (active) {
+            streak = if (audio.isStreamMute(AudioManager.STREAM_VOICE_CALL)) streak + 1 else 0
+            muted = streak >= MUTED_CHECKS
+            delay(MUTED_CHECK_MILLIS)
+        }
+        muted = false
+    }
+    AnimatedVisibility(
+        visible = muted,
+        modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 32.dp, vertical = 12.dp),
+        enter = fadeIn(ParloMotion.standard()) + expandVertically(ParloMotion.standard()),
+        exit = fadeOut(ParloMotion.standard()) + shrinkVertically(ParloMotion.standard()),
+    ) {
+        NoticeText(stringResource(R.string.feature_incall_audio_muted))
     }
 }
 
