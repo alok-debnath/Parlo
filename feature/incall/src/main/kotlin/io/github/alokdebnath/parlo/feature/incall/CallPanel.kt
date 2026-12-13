@@ -278,7 +278,7 @@ internal fun CallPanel(
                 stateDescription = if (audio.muted) on else off,
             )
             CallControl(
-                icon = ParloIcons.DotsNine,
+                icon = ParloIcons.Keypad,
                 label = stringResource(
                     if (keypadShown) R.string.feature_incall_hide_keypad else R.string.feature_incall_keypad,
                 ),

@@ -263,7 +263,7 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
         actions = {
             if (!items.isNullOrEmpty()) {
                 ParloIconButton(
-                    ParloIcons.Broom,
+                    ParloIcons.EmptyTrash,
                     stringResource(R.string.feature_contacts_empty_trash),
                     onClick = { confirmEmpty = true },
                 )

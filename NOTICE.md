@@ -14,9 +14,10 @@ The fonts are bundled unmodified.
 
 | Icons | Copyright | Licence | Files |
 |---|---|---|---|
-| [Phosphor](https://github.com/phosphor-icons/core) | Copyright (c) 2023 Phosphor Icons | MIT License ([text](third_party/icons/Phosphor-LICENSE.txt)) | `core/designsystem/src/main/kotlin/io/github/alokdebnath/parlo/core/designsystem/icon/ParloIcons.kt` |
+| [Solar Icons Set](https://www.figma.com/community/file/1166831539721848736) by 480 Design, via the [`@iconify-json/solar`](https://www.npmjs.com/package/@iconify-json/solar) package | Copyright 480 Design | CC BY 4.0 ([text](third_party/icons/Solar-LICENSE.txt)) | `core/designsystem/src/main/kotlin/io/github/alokdebnath/parlo/core/designsystem/icon/ParloIcons.kt` |
+| [Phosphor](https://github.com/phosphor-icons/core) (WhatsApp logo only) | Copyright (c) 2023 Phosphor Icons | MIT License ([text](third_party/icons/Phosphor-LICENSE.txt)) | the same file |
 
-The icon paths are copied unmodified from Phosphor's SVG files by `tools/icons/generate_icons.py`.
+Changes: the Linear icons are redrawn with a 1.75 stroke instead of 1.5, and converted to Android vector code by `tools/icons/generate_icons.py`. The keypad, voicemail and record icons are Parlo's own drawings in Solar's style. The WhatsApp paths are copied unmodified from Phosphor.
 
 ## Libraries
 

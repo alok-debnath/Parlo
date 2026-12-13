@@ -9,20 +9,20 @@ import io.github.alokdebnath.parlo.feature.contacts.ContactsKey
 import io.github.alokdebnath.parlo.feature.dialer.DialerKey
 import io.github.alokdebnath.parlo.feature.recents.RecentsKey
 
-/** The bottom tabs, in One UI's order. Recordings live inside Recents, as in One UI. */
+/** The bottom tabs: Recents first, as the screen Parlo opens on, then Keypad and Contacts. Recordings live inside Recents. */
 internal enum class TopLevelDestination(
     val key: NavKey,
     val icon: ImageVector,
     val selectedIcon: ImageVector,
     @StringRes val label: Int,
 ) {
-    Keypad(DialerKey(), ParloIcons.DotsNine, ParloIcons.DotsNine, R.string.nav_keypad),
     Recents(
         RecentsKey,
         ParloIcons.ClockCounterClockwise,
         ParloIcons.ClockCounterClockwiseFill,
         R.string.nav_recents,
     ),
+    Keypad(DialerKey(), ParloIcons.Keypad, ParloIcons.KeypadFill, R.string.nav_keypad),
     Contacts(ContactsKey, ParloIcons.User, ParloIcons.UserFill, R.string.nav_contacts),
     ;
 
