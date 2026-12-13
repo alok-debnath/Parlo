@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.parlo.android.application)
     alias(libs.plugins.parlo.android.compose)
@@ -5,8 +7,40 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The release key: from environment variables in CI (PARLO_KEYSTORE_FILE, PARLO_KEYSTORE_PASSWORD,
+// PARLO_KEY_ALIAS, PARLO_KEY_PASSWORD), or locally from ~/.config/parlo/keystore.properties. The
+// key itself never lives in this repository. Without either, release builds stay unsigned.
+val releaseSigning: Map<String, String>? = run {
+    val env = System.getenv()
+    if (env["PARLO_KEYSTORE_FILE"] != null) {
+        mapOf(
+            "storeFile" to env.getValue("PARLO_KEYSTORE_FILE"),
+            "storePassword" to env.getValue("PARLO_KEYSTORE_PASSWORD"),
+            "keyAlias" to env.getValue("PARLO_KEY_ALIAS"),
+            "keyPassword" to env.getValue("PARLO_KEY_PASSWORD"),
+        )
+    } else {
+        val local = File(System.getProperty("user.home"), ".config/parlo/keystore.properties")
+        local.takeIf { it.isFile }?.let { file ->
+            Properties().apply { file.inputStream().use(::load) }
+                .let { props -> props.stringPropertyNames().associateWith { props.getProperty(it) } }
+        }
+    }
+}
+
 android {
     namespace = "io.github.alokdebnath.parlo"
+
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = file(releaseSigning.getValue("storeFile"))
+                storePassword = releaseSigning.getValue("storePassword")
+                keyAlias = releaseSigning.getValue("keyAlias")
+                keyPassword = releaseSigning.getValue("keyPassword")
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.alokdebnath.parlo"
@@ -39,6 +73,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
