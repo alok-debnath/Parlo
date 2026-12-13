@@ -15,7 +15,12 @@ data class ContactMatch(
     val detail: String?,
     /** Ranges of [detail] to highlight. */
     val detailRanges: List<IntRange>,
-)
+    /** The phone number that matched; set only when the match was on a number. */
+    val number: String? = null,
+) {
+    /** The number to call or message: the one that matched when the match was on a number, else [first]. */
+    fun dialNumber(first: String?): String? = number ?: first
+}
 
 /**
  * The [contacts] that match [query] by shown name ([displayName]), phonetic name or phone number.
@@ -48,7 +53,14 @@ internal fun matchContacts(
         }
         val phone = phones[contact.id].orEmpty().firstOrNull { query.matchesDigits(it.digits) } ?: continue
         hits += Ranked(
-            ContactMatch(contact, MatchKind.Number, emptyList(), phone.number, query.numberRanges(phone.number)),
+            ContactMatch(
+                contact,
+                MatchKind.Number,
+                emptyList(),
+                phone.number,
+                query.numberRanges(phone.number),
+                number = phone.number,
+            ),
             SOURCE_NUMBER,
             shown,
         )

@@ -97,6 +97,7 @@ private fun SearchPill(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 12.dp)
+            .keyboardDismissTarget()
             .height(44.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
             .padding(start = 14.dp, end = 4.dp),

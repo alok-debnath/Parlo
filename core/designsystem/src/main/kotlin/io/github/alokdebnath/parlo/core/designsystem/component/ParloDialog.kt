@@ -101,122 +101,129 @@ fun ParloDialog(
         // The window's own dim would linger after the card has gone; this scrim fades with it.
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(0f) }
-        Box(Modifier.fillMaxSize()) {
-            AnimatedVisibility(
-                visibleState = state,
-                enter = fadeIn(ParloMotion.standard()),
-                exit = fadeOut(ParloMotion.standard()),
-            ) {
-                // The card fills the window, so a tap beside it lands here, not "outside".
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = SCRIM_ALPHA))
-                        .pointerInput(Unit) { detectTapGestures { cancel() } },
-                )
-            }
-        }
-        Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentAlignment = Alignment.BottomCenter) {
-            AnimatedVisibility(
-                visibleState = state,
-                // The card turns opaque quickly, so nothing behind it shows through as it rises.
-                enter = slideInVertically(ParloMotion.standard()) { it / 3 } +
-                    scaleIn(ParloMotion.standard(), initialScale = 0.94f) + fadeIn(tween(CARD_FADE_MILLIS)),
-                exit = slideOutVertically(ParloMotion.standard()) { it / 3 } +
-                    scaleOut(ParloMotion.standard(), targetScale = 0.94f) + fadeOut(tween(CARD_FADE_MILLIS)),
-            ) {
-                val shape = RoundedCornerShape(28.dp)
-                Column(
-                    modifier
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                        .widthIn(max = 520.dp)
-                        .fillMaxWidth()
-                        .softShadow(shape, Lift.Low)
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .shineEdge(shape)
-                        // Taps on the card itself must not reach the scrim and close it.
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .semantics { if (title != null) paneTitle = title }
-                        .padding(top = 24.dp, bottom = 8.dp),
+        // A dialog is its own window, so it watches for taps outside its text fields itself:
+        // around both the scrim and the card.
+        KeyboardDismissOnTapOutside(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
+                AnimatedVisibility(
+                    visibleState = state,
+                    enter = fadeIn(ParloMotion.standard()),
+                    exit = fadeOut(ParloMotion.standard()),
                 ) {
-                    if (title != null) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                        )
-                    }
-                    if (text != null) {
-                        Text(
-                            text,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(
-                                start = 24.dp,
-                                end = 24.dp,
-                                top = if (title != null) 12.dp else 0.dp,
-                            ),
-                        )
-                    }
-                    content?.invoke(this)
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 16.dp, start = 8.dp, end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    // The card fills the window, so a tap beside it lands here, not "outside".
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = SCRIM_ALPHA))
+                            .pointerInput(Unit) { detectTapGestures { cancel() } },
+                    )
+                }
+            }
+            Box(
+                Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                AnimatedVisibility(
+                    visibleState = state,
+                    // The card turns opaque quickly, so nothing behind it shows through as it rises.
+                    enter = slideInVertically(ParloMotion.standard()) { it / 3 } +
+                        scaleIn(ParloMotion.standard(), initialScale = 0.94f) + fadeIn(tween(CARD_FADE_MILLIS)),
+                    exit = slideOutVertically(ParloMotion.standard()) { it / 3 } +
+                        scaleOut(ParloMotion.standard(), targetScale = 0.94f) + fadeOut(tween(CARD_FADE_MILLIS)),
+                ) {
+                    val shape = RoundedCornerShape(28.dp)
+                    Column(
+                        modifier
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .widthIn(max = 520.dp)
+                            .fillMaxWidth()
+                            .softShadow(shape, Lift.Low)
+                            .clip(shape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .shineEdge(shape)
+                            // Taps on the card itself must not reach the scrim and close it.
+                            .pointerInput(Unit) { detectTapGestures { } }
+                            .semantics { if (title != null) paneTitle = title }
+                            .padding(top = 24.dp, bottom = 8.dp),
                     ) {
-                        ParloButton(
-                            text = dismissLabel,
-                            onClick = {
-                                if (!decided) {
-                                    decided = true
-                                    onCancel()
-                                    onDismiss()
-                                }
-                            },
-                            style = ButtonStyle.Text,
-                            modifier = Modifier.weight(1f),
-                        )
-                        DialogDivider()
-                        if (neutralLabel != null) {
+                        if (title != null) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 24.dp),
+                            )
+                        }
+                        if (text != null) {
+                            Text(
+                                text,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    start = 24.dp,
+                                    end = 24.dp,
+                                    top = if (title != null) 12.dp else 0.dp,
+                                ),
+                            )
+                        }
+                        content?.invoke(this)
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 16.dp, start = 8.dp, end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
                             ParloButton(
-                                text = neutralLabel,
+                                text = dismissLabel,
+                                onClick = {
+                                    if (!decided) {
+                                        decided = true
+                                        onCancel()
+                                        onDismiss()
+                                    }
+                                },
+                                style = ButtonStyle.Text,
+                                modifier = Modifier.weight(1f),
+                            )
+                            DialogDivider()
+                            if (neutralLabel != null) {
+                                ParloButton(
+                                    text = neutralLabel,
+                                    onClick = {
+                                        if (!decided) {
+                                            decided = true
+                                            onDismiss()
+                                            onNeutral()
+                                        }
+                                    },
+                                    style = ButtonStyle.Text,
+                                    contentColor = if (neutralDestructive) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                DialogDivider()
+                            }
+                            ParloButton(
+                                text = confirmLabel,
                                 onClick = {
                                     if (!decided) {
                                         decided = true
                                         onDismiss()
-                                        onNeutral()
+                                        onConfirm()
                                     }
                                 },
                                 style = ButtonStyle.Text,
-                                contentColor = if (neutralDestructive) {
+                                enabled = confirmEnabled,
+                                contentColor = if (destructive) {
                                     MaterialTheme.colorScheme.error
                                 } else {
                                     MaterialTheme.colorScheme.primary
                                 },
                                 modifier = Modifier.weight(1f),
                             )
-                            DialogDivider()
                         }
-                        ParloButton(
-                            text = confirmLabel,
-                            onClick = {
-                                if (!decided) {
-                                    decided = true
-                                    onDismiss()
-                                    onConfirm()
-                                }
-                            },
-                            style = ButtonStyle.Text,
-                            enabled = confirmEnabled,
-                            contentColor = if (destructive) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
                     }
                 }
             }

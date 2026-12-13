@@ -14,6 +14,28 @@ data class CallMatch(
     val numberRanges: List<IntRange>,
 )
 
+/** A line of [parts] joined by a separator, with the ranges of the match inside one of them. */
+internal data class DetailLine(val text: String, val ranges: List<IntRange>)
+
+/**
+ * Joins the non-null [parts] with [separator]. [ranges] index into the part at [matchedPart]
+ * (its position in [parts]); they are shifted by what comes before it, so they index the line.
+ */
+internal fun detailLine(
+    parts: List<String?>,
+    separator: String,
+    matchedPart: Int?,
+    ranges: List<IntRange>,
+): DetailLine {
+    // An empty part is no part: it gets no separator and shifts nothing.
+    val present = parts.map { it?.takeIf(String::isNotEmpty) }
+    val matched = matchedPart?.takeIf { present.getOrNull(it) != null }
+    val shift =
+        matched?.let { index -> present.take(index).filterNotNull().sumOf { it.length + separator.length } } ?: 0
+    val shown = if (matched == null) emptyList() else ranges.map { it.first + shift..it.last + shift }
+    return DetailLine(present.filterNotNull().joinToString(separator), shown)
+}
+
 /** The name a call shows: the current contact name, else the one Android cached; blank is no name. */
 internal fun CallLogEntry.shownName(resolved: String?): String? = (resolved ?: cachedName)?.takeIf { it.isNotBlank() }
 

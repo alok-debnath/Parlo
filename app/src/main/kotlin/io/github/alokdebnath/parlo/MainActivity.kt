@@ -12,13 +12,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.designsystem.component.KeyboardDismissOnTapOutside
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.feature.contacts.ContactEditKey
@@ -48,10 +51,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appearance by settingsRepository.appearance.collectAsState(AppearanceSettings())
             ParloTheme(style = appearance.themeStyle, darkMode = appearance.darkMode) {
-                ParloApp(
-                    pendingDestination = pendingDestination.value,
-                    onDestinationConsumed = { pendingDestination.value = null },
-                )
+                KeyboardDismissOnTapOutside(Modifier.fillMaxSize()) {
+                    ParloApp(
+                        pendingDestination = pendingDestination.value,
+                        onDestinationConsumed = { pendingDestination.value = null },
+                    )
+                }
             }
         }
     }

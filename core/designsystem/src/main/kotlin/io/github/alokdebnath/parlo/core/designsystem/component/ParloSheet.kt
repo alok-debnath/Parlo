@@ -1,6 +1,8 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -12,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -56,6 +59,7 @@ fun ParloSheet(
         shape = SheetShape,
         containerColor = containerColor,
     ) {
-        content(close)
+        // A sheet is its own window, so it watches for taps outside its text fields itself.
+        KeyboardDismissOnTapOutside(Modifier.fillMaxWidth()) { Column { content(close) } }
     }
 }

@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -128,25 +129,23 @@ internal fun RecentRow(
     val missed = call.type.isMissedKind
     val named = shownName != null
     val highlight = MaterialTheme.colorScheme.primary
-    // The title is the name, or the number when there is no name: highlight whichever it is.
+    // The title is the name, or the number when there is no name: highlight whichever it is. An
+    // unnamed title is call.number as stored, which is what numberRanges index.
     val titleText = remember(title, match, named, highlight) {
         highlightRanges(title, (if (named) match?.nameRanges else match?.numberRanges).orEmpty(), highlight)
     }
     // A number that matched is shown under the name, so the match can be seen.
     val showNumber = named && match?.numberRanges?.isNotEmpty() == true
     val account = call.account?.label
-    val detailText = remember(call, named, showNumber, match, highlight) {
+    val detailText = remember(account, call.cachedNumberLabel, call.number, call.location, named, match, highlight) {
         val second = when {
             showNumber -> call.number
             named -> call.cachedNumberLabel ?: call.number
             else -> call.location
         }
-        val shift = if (account != null && second != null) account.length + DETAIL_GAP.length else 0
-        highlightRanges(
-            listOfNotNull(account, second).joinToString(DETAIL_GAP),
-            if (showNumber) match?.numberRanges.orEmpty().map { it.first + shift..it.last + shift } else emptyList(),
-            highlight,
-        )
+        val line =
+            detailLine(listOf(account, second), DETAIL_GAP, if (showNumber) 1 else null, match?.numberRanges.orEmpty())
+        highlightRanges(line.text, line.ranges, highlight)
     }
 
     SwipeActionsRow(
@@ -192,8 +191,9 @@ internal fun RecentRow(
                     if (open) {
                         ExpandedHeader(
                             call = call,
-                            title = title,
-                            name = name,
+                            title = titleText,
+                            shownName = shownName,
+                            match = match,
                             recordings = recordings,
                             morph = morph,
                         )
@@ -371,12 +371,28 @@ internal fun RecentRow(
 @Composable
 private fun ExpandedHeader(
     call: CallLogEntry,
-    title: String,
-    name: String?,
+    /** The title with the search match highlighted, so it stays highlighted as the row expands. */
+    title: AnnotatedString,
+    shownName: String?,
+    match: CallMatch?,
     recordings: List<Recording>,
     morph: RowMorph,
 ) {
     val typeColor = call.type.tint()
+    val highlight = MaterialTheme.colorScheme.primary
+    val numberLine = remember(call.cachedNumberLabel, call.number, call.location, shownName, match, highlight) {
+        if (shownName == null) {
+            AnnotatedString(call.location.orEmpty())
+        } else {
+            val line = detailLine(
+                listOf(call.cachedNumberLabel, call.number.ifEmpty { null }),
+                " ",
+                1,
+                match?.numberRanges.orEmpty(),
+            )
+            highlightRanges(line.text, line.ranges, highlight)
+        }
+    }
     // The recording being played, if any: its player takes the whole width below the name.
     // Kept by id, so a recording removed meanwhile falls back to the pills. Collapsing the row
     // disposes the player, which stops the audio.
@@ -393,12 +409,7 @@ private fun ExpandedHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.morph(morph, MorphKey.Title),
                 )
-                val numberLine = if (name != null || call.cachedName != null) {
-                    listOfNotNull(call.cachedNumberLabel, call.number.ifEmpty { null }).joinToString(" ")
-                } else {
-                    call.location
-                }
-                if (!numberLine.isNullOrEmpty()) {
+                if (numberLine.isNotEmpty()) {
                     Text(
                         numberLine,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
@@ -409,7 +420,7 @@ private fun ExpandedHeader(
                 }
             }
             Avatar(
-                name = name ?: call.cachedName,
+                name = shownName,
                 photoUri = call.cachedPhotoUri,
                 size = 60.dp,
                 // Flies into the call details' large picture when Details opens.

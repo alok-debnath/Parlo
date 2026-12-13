@@ -89,7 +89,7 @@ fun ParloTextField(
             keyboard?.show()
         }
     }
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().keyboardDismissTarget()) {
         if (label != null) {
             Text(
                 label,

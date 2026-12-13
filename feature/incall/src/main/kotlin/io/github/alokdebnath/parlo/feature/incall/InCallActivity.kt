@@ -22,6 +22,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.component.HazeSourceHost
+import io.github.alokdebnath.parlo.core.designsystem.component.KeyboardDismissOnTapOutside
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.AudioRoute
@@ -64,7 +65,9 @@ class InCallActivity : ComponentActivity() {
             }.value
             ParloTheme(style = look.themeStyle, darkMode = DarkMode.Dark) {
                 HazeSourceHost(Modifier.fillMaxSize()) {
-                    InCallScreen(onFinished = ::finishAndRemoveTask, viewModel = viewModel)
+                    KeyboardDismissOnTapOutside(Modifier.fillMaxSize()) {
+                        InCallScreen(onFinished = ::finishAndRemoveTask, viewModel = viewModel)
+                    }
                 }
             }
         }

@@ -392,7 +392,7 @@ private fun ContactsList(
             val last = state.results.size - 1
             keyedItem(itemKeys, contact.id, contentType = if (index == last) CARD_END else "contact") {
                 ContactItem(
-                    contact, index, state.results.size, name(contact), numbers[contact.id], selecting,
+                    contact, index, state.results.size, name(contact), match.dialNumber(numbers[contact.id]), selecting,
                     contact.id in selected, onClick, onLongClick, { onCall(it) }, { onMessage(it) }, match,
                 )
             }

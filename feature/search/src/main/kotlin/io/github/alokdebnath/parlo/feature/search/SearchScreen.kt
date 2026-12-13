@@ -66,6 +66,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.displayName
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.highlightRanges
+import io.github.alokdebnath.parlo.core.designsystem.component.keyboardDismissTarget
 import io.github.alokdebnath.parlo.core.designsystem.component.label
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDayLabel
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
@@ -224,7 +225,8 @@ private fun SearchField(field: TextFieldState, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = ParloSpacing.cardMargin, vertical = 8.dp),
+            .padding(horizontal = ParloSpacing.cardMargin, vertical = 8.dp)
+            .keyboardDismissTarget(),
     ) {
         BasicTextField(
             state = field,

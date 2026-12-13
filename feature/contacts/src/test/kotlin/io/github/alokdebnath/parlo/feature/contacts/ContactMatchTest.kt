@@ -98,4 +98,32 @@ class ContactMatchTest {
         assertEquals(listOf("Zed Pgreis", "Ann Lee"), hits.map { it.contact.name })
         assertEquals(listOf(MatchKind.Substring, MatchKind.Prefix), hits.map { it.kind })
     }
+
+    @Test
+    fun dialsTheMatchedNumberOnlyForNumberMatches() {
+        assertEquals("555 9876", search("9876").single().dialNumber("555 1234"))
+        assertEquals("555 1234", search("alan").first().dialNumber("555 1234"))
+        assertEquals("555 1234", search("greis").single().dialNumber("555 1234"))
+        assertNull(search("greis").single().dialNumber(null))
+    }
+
+    @Test
+    fun aNameMatchKeepsTheFirstNumberEvenWhenAnotherHoldsTheDigits() {
+        val list = listOf(contact(1, "Alan 555"))
+        val numbers = mapOf(1L to listOf(phone(1, "100 2000"), phone(1, "555 1234")))
+        val hit = matchContacts(list, numbers, SearchQuery.parse("555")!!) { it.name }.single()
+        assertNull(hit.number)
+        assertEquals("100 2000", hit.dialNumber("100 2000"))
+    }
+
+    @Test
+    fun withSeveralNumbersTheFirstOneMatchingIsUsed() {
+        val list = listOf(contact(1, "Zoe"))
+        val numbers = mapOf(1L to listOf(phone(1, "555 1111"), phone(1, "555 2222")))
+        val hit = matchContacts(list, numbers, SearchQuery.parse("555")!!) { it.name }.single()
+        assertEquals("555 1111", hit.number)
+        assertEquals("555 1111", hit.dialNumber("555 1111"))
+        val second = matchContacts(list, numbers, SearchQuery.parse("2222")!!) { it.name }.single()
+        assertEquals("555 2222", second.dialNumber("555 1111"))
+    }
 }

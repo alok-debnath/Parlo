@@ -92,4 +92,39 @@ class CallMatchTest {
         assertEquals(MatchKind.Number, matchCall(query("555"), entry, emptyMap())?.kind)
         assertNull(matchCall(query("zzz"), entry, emptyMap()))
     }
+
+    @Test
+    fun detailLineShiftsRangesByWhatComesBefore() {
+        val line = detailLine(listOf("SIM 1", "+44 20 7946"), "  ", 1, listOf(4..5))
+        assertEquals("SIM 1  +44 20 7946", line.text)
+        assertEquals(listOf(11..12), line.ranges)
+        assertEquals("+44 20 7946".substring(4, 6), line.text.substring(11, 13))
+    }
+
+    @Test
+    fun detailLineSkipsMissingPartsWhenShifting() {
+        val line = detailLine(listOf(null, "5551234"), " ", 1, listOf(0..2))
+        assertEquals("5551234", line.text)
+        assertEquals(listOf(0..2), line.ranges)
+        assertEquals(
+            DetailLine("Home 5551234", listOf(5..7)),
+            detailLine(listOf("Home", "5551234"), " ", 1, listOf(0..2)),
+        )
+    }
+
+    @Test
+    fun detailLineWithoutAMatchedPartHasNoRanges() {
+        assertEquals(
+            DetailLine("SIM 1  Delhi", emptyList()),
+            detailLine(listOf("SIM 1", "Delhi"), "  ", null, listOf(0..1)),
+        )
+        assertEquals(emptyList<IntRange>(), detailLine(listOf("SIM 1", null), "  ", 1, listOf(0..1)).ranges)
+    }
+
+    @Test
+    fun emptyPartsGetNoSeparator() {
+        val line = detailLine(listOf("SIM 1", "", "5551234"), "  ", matchedPart = 2, ranges = listOf(0..2))
+        assertEquals("SIM 1  5551234", line.text)
+        assertEquals(listOf(7..9), line.ranges)
+    }
 }
