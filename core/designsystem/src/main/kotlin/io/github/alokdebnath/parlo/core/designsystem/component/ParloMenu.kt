@@ -1,6 +1,5 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
-import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -14,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -81,10 +79,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.hazeBlur
 import io.github.alokdebnath.parlo.core.designsystem.R
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -143,7 +137,6 @@ private val ShadowMargin = 28.dp
 private val CardShape = RoundedCornerShape(CARD_RADIUS)
 private val PillInset = 6.dp
 private val PillShape = 18.dp
-private val BlurRadius = 28.dp
 
 @Composable
 private fun MenuPopup(
@@ -207,7 +200,7 @@ private fun MenuPopup(
     val rowTops = remember(entries.size) { IntArray(entries.size) }
     val rowBottoms = remember(entries.size) { IntArray(entries.size) }
     val slide = remember(entries.size) { SlideHighlight() }
-    val glass = rememberGlassSurface(containerColor)
+    val glass = rememberFrostedSurface(containerColor)
 
     Popup(
         popupPositionProvider = remember(inset, margin) { OverAnchorPosition(inset, margin) },
@@ -342,25 +335,6 @@ private class SlideHighlight {
             launch { bottom.animateTo(newBottom, if (down) ParloMotion.press() else ParloMotion.bouncy()) }
         }
     }
-}
-
-/**
- * The card's surface: the screen behind it blurred under a tint of [color], or [color] opaque
- * when there is no [LocalHazeState] or the phone can't blur (before Android 12).
- */
-@Composable
-private fun rememberGlassSurface(color: Color): Modifier {
-    val state = LocalHazeState.current
-    if (state == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Modifier.background(color)
-    val tint = color.copy(alpha = if (color.luminance() < 0.5f) 0.7f else 0.78f)
-    val style = remember(tint) {
-        HazeBlurStyle {
-            blurRadius(BlurRadius)
-            noiseFactor(0f)
-            colorEffects(listOf(HazeColorEffect.tint(tint)))
-        }
-    }
-    return Modifier.hazeBlur(input = HazeInput.Sources(state), style = style)
 }
 
 /**

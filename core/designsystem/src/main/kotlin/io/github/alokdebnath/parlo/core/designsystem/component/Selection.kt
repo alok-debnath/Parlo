@@ -182,7 +182,8 @@ fun BoxScope.BottomActionBar(visible: Boolean, actions: List<BottomAction>, abov
                     .width(IntrinsicSize.Max)
                     .softShadow(shape)
                     .clip(shape)
-                    // A step lighter than the cards, so it reads as floating over them.
+                    // A step lighter than the cards, so it reads as floating over them. Solid, not
+                    // frosted: it lives inside the screen that frosted surfaces blur.
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .shineEdge(shape)
                     .height(BAR_HEIGHT)

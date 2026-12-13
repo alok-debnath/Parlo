@@ -57,7 +57,8 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                 .padding(horizontal = 24.dp)
                 .softShadow(shape)
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                // Frosted like the menus: the list behind shows through, blurred.
+                .then(rememberFrostedSurface(MaterialTheme.colorScheme.surfaceContainer, FrostedSurface.Bar))
                 .shineEdge(shape)
                 .height(56.dp)
                 .padding(5.dp),
