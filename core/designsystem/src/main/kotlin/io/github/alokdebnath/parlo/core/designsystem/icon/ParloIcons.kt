@@ -153,19 +153,6 @@ object ParloIcons {
             )
         }
     }
-    val DotsThree: ImageVector by lazy(PUBLICATION) {
-        icon("DotsThree") {
-            solid(
-                "M7 12C7 10.8954 6.10457 10 5 10C3.89543 10 3 10.8954 3 12C3 13.1046 3.89543 14 5 14C6.10457 14 7 13.1046 7 12Z",
-            )
-            solid(
-                "M14 12C14 10.8954 13.1046 10 12 10C10.8954 10 10 10.8954 10 12C10 13.1046 10.8954 14 12 14C13.1046 14 14 13.1046 14 12Z",
-            )
-            solid(
-                "M21 12C21 10.8954 20.1046 10 19 10C17.8954 10 17 10.8954 17 12C17 13.1046 17.8954 14 19 14C20.1046 14 21 13.1046 21 12Z",
-            )
-        }
-    }
     val DotsThreeVertical: ImageVector by lazy(PUBLICATION) {
         icon("DotsThreeVertical") {
             solid(
@@ -411,6 +398,14 @@ object ParloIcons {
         icon("Plus") {
             line("M4 12L20 12", 1.75f, round = true)
             line("M12.0204 4L12.0205 20.0003", 1.75f, round = true)
+        }
+    }
+    val PlusCircle: ImageVector by lazy(PUBLICATION) {
+        icon("PlusCircle") {
+            solid(
+                "M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22ZM12.75 9C12.75 8.58579 12.4142 8.25 12 8.25C11.5858 8.25 11.25 8.58579 11.25 9L11.25 11.25H9C8.58579 11.25 8.25 11.5858 8.25 12C8.25 12.4142 8.58579 12.75 9 12.75H11.25V15C11.25 15.4142 11.5858 15.75 12 15.75C12.4142 15.75 12.75 15.4142 12.75 15L12.75 12.75H15C15.4142 12.75 15.75 12.4142 15.75 12C15.75 11.5858 15.4142 11.25 15 11.25H12.75V9Z",
+                evenOdd = true,
+            )
         }
     }
     val Prohibit: ImageVector by lazy(PUBLICATION) {

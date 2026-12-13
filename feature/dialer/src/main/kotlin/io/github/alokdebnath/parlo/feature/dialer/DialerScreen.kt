@@ -12,7 +12,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -25,7 +24,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -130,11 +128,9 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedContainerAcrossScreens
-import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
-import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
 import io.github.alokdebnath.parlo.core.telecom.WhatsApp
@@ -292,7 +288,6 @@ fun DialerScreen(
                 matchCount = state.matches.size,
                 scrollable = listOverflows,
                 onName = { state.exactContact?.contactId?.let(onOpenContact) },
-                onAddContact = { onAddContact(viewModel.typed) },
             )
 
             Dialpad(
@@ -305,7 +300,9 @@ fun DialerScreen(
 
             CallRow(
                 accounts = state.accounts,
-                hasNumber = state.number.isNotEmpty(),
+                number = state.number,
+                isContact = state.exactContact != null,
+                onAddContact = { onAddContact(viewModel.typed) },
                 onCall = { account -> call(viewModel.typed, account) },
                 onDelete = viewModel::delete,
                 onClear = viewModel::clear,
@@ -360,19 +357,9 @@ fun DialerScreen(
     )
 }
 
-/**
- * The typed number, large and formatted, with who it belongs to under it and a small options
- * button at its right end (see [NumberOptions]).
- */
+/** The typed number, large and formatted, with who it belongs to under it. */
 @Composable
-private fun NumberDisplay(
-    number: String,
-    name: String?,
-    matchCount: Int,
-    scrollable: Boolean,
-    onName: () -> Unit,
-    onAddContact: () -> Unit,
-) {
+private fun NumberDisplay(number: String, name: String?, matchCount: Int, scrollable: Boolean, onName: () -> Unit) {
     val context = LocalContext.current
     val country = remember { phoneCountry(context) }
     val formatted = remember(number, country) { formatForDisplay(number, country) }
@@ -433,19 +420,12 @@ private fun NumberDisplay(
             while (start > 0 && formatted[start - 1] in SEPARATORS) start--
             start
         }
-        val optionsRoom by animateDpAsState(
-            if (number.isEmpty()) 0.dp else OPTIONS_ROOM,
-            ParloMotion.standard(),
-            label = "options room",
-        )
         // Numbers read left to right in every language.
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        // Room for the options button while it shows, so a long number never runs under it.
-                        .padding(horizontal = optionsRoom)
                         // One TalkBack item reading the whole number, not its two parts.
                         .clearAndSetSemantics { text = AnnotatedString(formatted) }
                         .fillMaxWidth()
@@ -480,7 +460,6 @@ private fun NumberDisplay(
                     }
                 }
             }
-            NumberOptions(number = number, country = country, isContact = name != null, onAddContact = onAddContact)
         }
         AnimatedContent(
             targetState = name,
@@ -503,41 +482,31 @@ private fun NumberDisplay(
     }
 }
 
-/** Width kept free at each side of the number for the options button, while a number is typed. */
-private val OPTIONS_ROOM = 44.dp
-
 /** One thing to do with the typed number, shown as a row of [NumberOptions]' menu. */
 private class NumberAction(val label: String, val onClick: () -> Unit)
 
 /**
- * The options for the typed number, tucked at its right end so they take no height: a small
- * round "…" that grows in with the first digit and folds away with the last. More actions go in
+ * The options for the typed number, in the call row opposite the backspace and shown like it: a
+ * "…" that pops in with the first digit and out with the last. More actions go in
  * [numberActions]'s list.
  */
 @Composable
-private fun BoxScope.NumberOptions(number: String, country: String, isContact: Boolean, onAddContact: () -> Unit) {
+private fun NumberOptions(number: String, isContact: Boolean, onAddContact: () -> Unit) {
+    val context = LocalContext.current
+    val country = remember { phoneCountry(context) }
     val actions = numberActions(number, country, isContact, onAddContact)
     // The last menu stays while the button folds away, so it doesn't empty out mid-animation.
     val shown = rememberLastNonNull(actions.takeIf { number.isNotEmpty() }) ?: emptyList()
     AnimatedVisibility(
         visible = number.isNotEmpty(),
-        modifier = Modifier.align(Alignment.CenterEnd),
         enter = scaleIn(ParloMotion.bouncy(), initialScale = 0.4f) + fadeIn(ParloMotion.standard()),
         exit = scaleOut(ParloMotion.standard(), targetScale = 0.4f) + fadeOut(ParloMotion.standard()),
     ) {
-        // A round chip with horizontal dots, so it isn't mistaken for the vertical More button above.
-        Box(
-            Modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape),
-        ) {
-            MoreMenuButton(
-                contentDescription = stringResource(R.string.feature_dialer_number_options),
-                entries = shown.map { MenuEntry(it.label, onClick = it.onClick) },
-                icon = ParloIcons.DotsThree,
-            )
-        }
+        MoreMenuButton(
+            contentDescription = stringResource(R.string.feature_dialer_number_options),
+            entries = shown.map { MenuEntry(it.label, onClick = it.onClick) },
+            icon = ParloIcons.PlusCircle,
+        )
     }
 }
 
@@ -803,7 +772,9 @@ private val MATCH_TEXT_START = MATCH_ROW_START + MATCH_AVATAR_SIZE + MATCH_ROW_G
 @Composable
 private fun CallRow(
     accounts: List<PhoneAccount>,
-    hasNumber: Boolean,
+    number: String,
+    isContact: Boolean,
+    onAddContact: () -> Unit,
     onCall: (PhoneAccount?) -> Unit,
     onDelete: () -> Unit,
     onClear: () -> Unit,
@@ -813,7 +784,9 @@ private fun CallRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Spacer(Modifier.size(56.dp))
+        Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+            NumberOptions(number = number, isContact = isContact, onAddContact = onAddContact)
+        }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             if (accounts.size > 1) {
                 accounts.forEach { account ->
@@ -828,7 +801,7 @@ private fun CallRow(
             }
         }
         Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-            BackspaceKey(visible = hasNumber, onDelete = onDelete, onClear = onClear)
+            BackspaceKey(visible = number.isNotEmpty(), onDelete = onDelete, onClear = onClear)
         }
     }
 }
