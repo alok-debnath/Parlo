@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -321,9 +322,11 @@ private fun Chevrons(up: Boolean, color: Color, fade: Float) {
 private fun CornerAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(48.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
             .pressable(onClick = onClick, pressedScale = 0.9f, role = Role.Button)
+            .size(52.dp)
+            .clip(CircleShape)
+            .callGlass()
+            .background(callGlassFill())
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

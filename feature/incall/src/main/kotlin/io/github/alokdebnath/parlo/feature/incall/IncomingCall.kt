@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,10 +54,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
-import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
-import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
@@ -298,23 +295,19 @@ private fun DragCircle(icon: ImageVector, label: String, color: Color, enabled: 
     }
 }
 
+/** A smaller glass button above the answer control: reply with a message, or the assistant. */
 @Composable
 private fun SecondaryAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .widthIn(min = 96.dp)
-            .pressable(onClick = onClick, pressedScale = PressScale.Button)
-            .padding(vertical = 8.dp),
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    RoundAction(
+        icon = icon,
+        label = label,
+        onClick = onClick,
+        modifier = Modifier.widthIn(min = 96.dp),
+        size = 52.dp,
+        containerColor = callGlassFill(),
+        contentColor = Color.White,
+        circleModifier = Modifier.callGlass(),
+    )
 }
 
 private const val PULSE_MILLIS = 2400

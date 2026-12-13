@@ -41,6 +41,16 @@
     <string name="feature_incall_speaker">Speaker</string>
     <string name="feature_incall_keypad">Keypad</string>
     <string name="feature_incall_hide_keypad">Hide keypad</string>
+    <string name="feature_incall_hide">Hide</string>
+    <string name="feature_incall_long_press_plus">Type +</string>
+    <!-- What was typed on the keypad, on the screen after the call -->
+    <string name="feature_incall_typed_label">Typed during call</string>
+    <string name="feature_incall_typed_copied">Copied</string>
+    <string name="feature_incall_typed_locked">Typed during call · Unlock to see</string>
+    <string name="feature_incall_typed_copy">Copy what was typed</string>
+    <string name="feature_incall_typed_call">Call what was typed</string>
+    <string name="feature_incall_typed_message">Message what was typed</string>
+    <string name="feature_incall_typed_add_contact">Add what was typed to contacts</string>
     <string name="feature_incall_hold">Hold</string>
     <string name="feature_incall_resume">Resume</string>
     <string name="feature_incall_add_call">Add call</string>

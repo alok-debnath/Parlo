@@ -1,19 +1,18 @@
 package io.github.alokdebnath.parlo.feature.incall
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,7 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,24 +44,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.rememberHazeState
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
-import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloMenu
-import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
-import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallStyle
 import io.github.alokdebnath.parlo.core.model.OngoingCall
@@ -68,6 +67,7 @@ import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import kotlinx.coroutines.delay
 
 private const val ENDED_SCREEN_MILLIS = 1_500L
+private const val TYPED_ENDED_SCREEN_MILLIS = 6_000L
 
 /** Room under the avatar, kept on the live screen too so the avatar doesn't move when the call ends. */
 internal val DURATION_SLOT = 40.dp
@@ -100,10 +100,10 @@ internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = h
                         hazeState = hazeState,
                     )
                 } else {
-                    Box(Modifier.fillMaxSize().callBackdrop())
+                    AuroraBackdrop()
                 }
             }
-            CompositionLocalProvider(LocalPosterHaze provides hazeState.takeIf { poster }) {
+            CompositionLocalProvider(LocalCallHaze provides hazeState.takeIf { poster }) {
                 CallSurface(scheme, state, viewModel, onFinished)
             }
         }
@@ -165,8 +165,9 @@ private fun InCallUiState.screen(): CallScreen {
 
 @Composable
 private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
-    // The ended screen stays up while a finger is on the screen.
+    // The ended screen stays up while a finger is on the screen, and a while after each action.
     var touching by remember { mutableStateOf(false) }
+    var acted by remember { mutableIntStateOf(0) }
     // The screen on show before this composition: a screen's content reads it once, as it enters.
     val shown = remember { arrayOfNulls<CallScreen>(1) }
     val current = state.screen()
@@ -213,15 +214,33 @@ private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFini
 
                 is CallScreen.Active -> ActiveCall(screen.call, screen.waiting, state, viewModel, poster)
 
-                is CallScreen.Ended -> screen.call?.let { EndedCall(it, state, viewModel, poster) }
+                is CallScreen.Ended -> screen.call?.let {
+                    EndedCall(it, state, viewModel, poster, onActed = { acted++ })
+                }
             }
         }
     }
-    // Close shortly after the last call ends; a new call arriving meanwhile cancels this.
-    val ended = state.screen() is CallScreen.Ended
-    LaunchedEffect(ended, touching, state.dialing) {
+    // Close shortly after the last call ends; a new call arriving meanwhile cancels this, and a
+    // touch or an action on the screen ([acted]) starts the wait again.
+    val endedScreen = state.screen() as? CallScreen.Ended
+    val ended = endedScreen != null
+    // What was typed on the keypad is offered on the ended screen: give time to act on it.
+    val typedShown = endedScreen?.call?.let(state::typed).orEmpty().isNotEmpty()
+    // With TalkBack or a longer "time to take action" setting, longer still.
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(ended, touching, state.dialing, typedShown, acted) {
         if (ended && !touching && !state.dialing) {
-            delay(ENDED_SCREEN_MILLIS)
+            val millis = if (typedShown) TYPED_ENDED_SCREEN_MILLIS else ENDED_SCREEN_MILLIS
+            delay(
+                accessibility?.calculateRecommendedTimeoutMillis(
+                    millis,
+                    containsIcons = true,
+                    containsText = true,
+                    containsControls = typedShown || endedScreen?.call?.number?.isNotEmpty() == true,
+                ) ?: millis,
+            )
+            // Whatever was typed was there to act on now; it goes with the screen.
+            viewModel.clearTyped()
             onFinished()
         }
     }
@@ -239,129 +258,151 @@ private fun ActiveCall(
     var showAudio by rememberSaveable { mutableStateOf(false) }
     var showConference by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    var typed by rememberSaveable { mutableStateOf("") }
     val audio = state.calls.audio
     val held = state.calls.held?.takeIf { it.id != call.id }
     val caller = state.caller(call)
     val recordingSince = state.recordingStartedAt.takeIf { state.recordingCallId == call.id }
+    // Kept in the view model, by call: hiding the keypad or ending the call doesn't lose it.
+    val typed = state.typed(call)
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        // Keep the last held call while the banner animates away.
-        var lastHeld by remember { mutableStateOf(held) }
-        if (held != null) lastHeld = held
-        AnimatedVisibility(
-            visible = held != null,
-            enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
-            exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
-        ) {
-            lastHeld?.let { HeldBanner(it, state, onSwap = viewModel::swap) }
+    // The keypad morph: one spring that the header, the controls and the keys all follow.
+    val keypadState = animateFloatAsState(if (showKeypad) 1f else 0f, ParloMotion.standard(), label = "keypad")
+    val keypad = remember(keypadState) { { keypadState.value } }
+    // The keys (and the blur behind them) are only there while any of them can be seen.
+    val keysOnScreen by remember { derivedStateOf { keypadState.value > 0.001f } }
+    // Back puts the keypad away before it leaves the call screen.
+    BackHandler(enabled = showKeypad) { showKeypad = false }
+    // A second call ringing in needs its Answer and Decline, which the keys would cover. If it is
+    // declined, the keypad comes back for the same call.
+    var reopenKeypadFor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(waiting?.id) {
+        if (waiting != null) {
+            if (showKeypad) reopenKeypadFor = call.id
+            showKeypad = false
+        } else {
+            if (reopenKeypadFor == call.id) showKeypad = true
+            reopenKeypadFor = null
         }
-        val menuEntries = callMenuEntries(call, held, state, onShowConference = { showConference = true }, viewModel)
-        // The header: status row, then name and number. The button sits at its top end and the
-        // menu is anchored at its bottom end, so the popup opens under the header.
-        Box(Modifier.fillMaxWidth()) {
-            if (poster) {
-                PosterHeader(call, state, recordingSince)
-            } else {
-                Column {
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CallStatusLine(call, recordingSince)
-                    }
-                    Spacer(Modifier.height(24.dp))
-                    CallTitle(call, state)
-                }
-            }
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).height(48.dp)) {
-                CallMenuButton(menuEntries.isNotEmpty()) { showMenu = true }
-            }
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 4.dp)) {
-                ParloMenu(
-                    expanded = showMenu,
-                    onDismiss = { showMenu = false },
-                    entries = menuEntries,
-                    // Opaque: the call screen's own surfaces are see-through.
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                )
-            }
-        }
+    }
+    // Tones go only to an active call; on hold or still dialling, the keys rest.
+    val canSendTones = call.state == CallState.Active
 
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            AnimatedContent(
-                targetState = showKeypad,
-                transitionSpec = {
-                    (fadeIn(ParloMotion.standard()) + slideInVertically(ParloMotion.standard()) { it / 6 }) togetherWith
-                        (fadeOut(ParloMotion.standard()) + slideOutVertically(ParloMotion.standard()) { it / 6 })
-                },
-                label = "keypad",
-            ) { keypad ->
-                if (keypad) {
-                    Column(
-                        modifier = if (poster) {
-                            // Over the photo the keys need something dark to read against.
-                            Modifier
-                                .clip(RoundedCornerShape(32.dp))
-                                .background(Color.Black.copy(alpha = 0.35f))
-                                .padding(vertical = 12.dp)
-                        } else {
-                            Modifier
-                        },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            typed,
-                            style = ParloThemeExtras.typography.numberLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.StartEllipsis,
-                        )
-                        Dialpad(
-                            onKey = { digit ->
-                                typed += digit
-                                viewModel.playDtmf(call, digit)
-                            },
-                            onKeyUp = { viewModel.stopDtmf(call) },
-                            showLetters = false,
-                        )
-                    }
-                } else {
-                    // The slot under the avatar is where the ended screen shows the duration.
-                    Column(
-                        Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        // The poster is the picture; there is no avatar on it.
-                        if (!call.isConference && !poster) {
-                            Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
-                        }
-                        Spacer(Modifier.height(DURATION_SLOT))
-                    }
-                }
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = waiting != null && !showKeypad,
-                enter = fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.bouncy(), initialScale = 0.9f),
-                exit = fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 0.95f),
+    Box(Modifier.fillMaxSize()) {
+        if (keysOnScreen) KeypadVeil(keypad, poster)
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // Keep the last held call while the banner animates away.
+            var lastHeld by remember { mutableStateOf(held) }
+            if (held != null) lastHeld = held
+            AnimatedVisibility(
+                visible = held != null,
+                enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
+                exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
             ) {
-                var lastWaiting by remember { mutableStateOf(waiting) }
-                if (waiting != null) lastWaiting = waiting
-                lastWaiting?.let { CallWaitingCard(it, state, viewModel) }
+                lastHeld?.let { HeldBanner(it, state, onSwap = viewModel::swap) }
             }
+            val menuEntries = callMenuEntries(
+                call,
+                held,
+                state,
+                onShowConference = { showConference = true },
+                viewModel,
+            )
+            // The header: status row, then name and number, then the tones typed on the keypad.
+            // The button sits at its top end and the menu is anchored at its bottom end, so the
+            // popup opens under the header.
+            Box(Modifier.fillMaxWidth()) {
+                if (poster) {
+                    PosterHeader(call, state, recordingSince, keypad = keypad, digits = typed, keypadShown = showKeypad)
+                } else {
+                    Column {
+                        Box(
+                            Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CallStatusLine(call, recordingSince)
+                        }
+                        Spacer(Modifier.height(24.dp))
+                        CallTitle(call, state, compact = keypad)
+                        DtmfDigits(typed, keypad, shown = showKeypad)
+                    }
+                }
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).height(48.dp)) {
+                    CallMenuButton(menuEntries.isNotEmpty()) { showMenu = true }
+                }
+                Box(Modifier.align(Alignment.BottomEnd).padding(end = 4.dp)) {
+                    ParloMenu(
+                        expanded = showMenu,
+                        onDismiss = { showMenu = false },
+                        entries = menuEntries,
+                        // Opaque: the call screen's own surfaces are see-through.
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
+                }
+            }
+
+            // The stage: the avatar over the controls, or the keys in their place.
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize()) {
+                    // The slot under the avatar is where the ended screen shows the duration.
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Column(
+                            Modifier.graphicsLayer {
+                                val shown = 1f - keypad().coerceIn(0f, 1f)
+                                alpha = shown
+                                val scale = 0.85f + 0.15f * shown
+                                scaleX = scale
+                                scaleY = scale
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            // The poster is the picture; there is no avatar on it.
+                            if (!call.isConference && !poster) {
+                                Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
+                            }
+                            Spacer(Modifier.height(DURATION_SLOT))
+                        }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = waiting != null && !showKeypad,
+                            enter = fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.bouncy(), initialScale = 0.9f),
+                            exit =
+                                fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 0.95f),
+                        ) {
+                            var lastWaiting by remember { mutableStateOf(waiting) }
+                            if (waiting != null) lastWaiting = waiting
+                            lastWaiting?.let { CallWaitingCard(it, state, viewModel) }
+                        }
+                    }
+                    RecordingNotice(viewModel)
+                    CallControlGrid(
+                        call = call,
+                        state = state,
+                        onShowKeypad = { showKeypad = true },
+                        onShowAudio = { showAudio = true },
+                        viewModel = viewModel,
+                        poster = poster,
+                        modifier = Modifier.inert(showKeypad),
+                        keypad = keypad,
+                    )
+                }
+                if (keysOnScreen) {
+                    InCallKeypad(
+                        progress = keypad,
+                        onKey = { digit -> viewModel.playDtmf(call, digit) },
+                        onKeyUp = viewModel::stopTone,
+                        // Holding 0 types +, as when dialling; the 0 already sent can't be unsent.
+                        onPlus = { viewModel.typePlus(call) },
+                        enabled = showKeypad && canSendTones,
+                    )
+                }
+            }
+
+            EndCallRow(
+                onEnd = { viewModel.hangUp(call) },
+                keypadShown = showKeypad,
+                onHideKeypad = { showKeypad = false },
+                poster = poster,
+            )
         }
-
-        RecordingNotice(viewModel)
-
-        CallPanel(
-            call = call,
-            state = state,
-            keypadShown = showKeypad,
-            onToggleKeypad = { showKeypad = !showKeypad },
-            onShowAudio = { showAudio = true },
-            viewModel = viewModel,
-            glass = poster,
-        )
     }
 
     if (showAudio) AudioRouteSheet(audio, onSelect = viewModel::setRoute, onDismiss = { showAudio = false })

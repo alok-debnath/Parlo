@@ -5,32 +5,29 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -141,8 +138,8 @@ internal fun CallMenuButton(visible: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * One UI's call-screen button: an outlined icon in a subtle circle with a small label. A toggle
- * that is on gets a strong filled circle instead, which fades in.
+ * A call-screen button: an icon on a frosted glass circle with a small label. A toggle that is on
+ * gets a strong white fill instead, which fades in.
  */
 @Composable
 private fun CallControl(
@@ -153,7 +150,6 @@ private fun CallControl(
     checked: Boolean = false,
     enabled: Boolean = true,
     stateDescription: String? = null,
-    glass: Boolean = LocalGlassControls.current,
 ) {
     val haptics = rememberHaptics()
     val toggle = stateDescription != null
@@ -168,36 +164,32 @@ private fun CallControl(
         modifier = modifier.width(92.dp),
         checked = checked,
         enabled = enabled,
-        size = 56.dp,
-        // Every tile is a subtle circle; only a toggle that is on gets the strong fill.
-        containerColor = when {
-            checked -> null
-            glass -> posterGlassFill()
-            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
-        },
+        size = 60.dp,
+        // Every tile is glass; only a toggle that is on gets the strong fill.
+        containerColor = if (checked) null else callGlassFill(),
         stateDescription = stateDescription,
         haptic = !toggle,
-        circleModifier = if (glass) Modifier.posterGlass() else Modifier,
+        circleModifier = Modifier.callGlass(),
     )
 }
 
 /**
- * The bottom panel, as One UI lays it out: six plain buttons in two rows (Add call or Merge,
- * Record or Hold, Bluetooth; Speaker, Mute, Keypad) and the red end button under them. With
- * [glass] (the Poster design) the buttons are frosted over the photo, with no card behind them,
- * and rise in one after another.
+ * The six controls in two rows of three: Add call or Merge, Record or Hold, Bluetooth (or Hold,
+ * when there is no headset and Record took its place); Speaker, Mute, Keypad. Rarer actions live
+ * in the ⋮ menu. [keypad] is the keypad's progress: as it opens the controls fold away one after
+ * another to make room for the keys. On the [poster] they rise in one row after another.
  */
 @Composable
-internal fun CallPanel(
+internal fun CallControlGrid(
     call: OngoingCall,
     state: InCallUiState,
-    keypadShown: Boolean,
-    onToggleKeypad: () -> Unit,
+    onShowKeypad: () -> Unit,
     onShowAudio: () -> Unit,
     viewModel: InCallViewModel,
-    glass: Boolean = false,
+    poster: Boolean,
+    modifier: Modifier = Modifier,
+    keypad: () -> Float = { 0f },
 ) {
-    val haptics = rememberHaptics()
     val audio = state.calls.audio
     val on = stringResource(R.string.feature_incall_on)
     val off = stringResource(R.string.feature_incall_off)
@@ -208,122 +200,166 @@ internal fun CallPanel(
     val recording = state.recordingCallId == call.id
     val bluetooth = audio.available.filterIsInstance<AudioRoute.Bluetooth>()
     val onBluetooth = audio.route is AudioRoute.Bluetooth
+    // A Bluetooth button that can't do anything is a wasted slot; Hold, otherwise only in the menu, takes it.
+    val holdInBluetoothSlot = bluetooth.isEmpty() && !onBluetooth && state.canRecord && canHold
+
+    @Composable
+    fun Hold(modifier: Modifier) = CallControl(
+        icon = if (holding) ParloIcons.Play else ParloIcons.Pause,
+        label = stringResource(if (holding) R.string.feature_incall_resume else R.string.feature_incall_hold),
+        onClick = { viewModel.toggleHold(call) },
+        modifier = modifier,
+        checked = holding,
+        enabled = canHold,
+    )
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 10.dp)
-            .then(
-                if (glass) {
-                    Modifier.padding(bottom = 10.dp)
-                } else {
-                    Modifier
-                        .clip(RoundedCornerShape(32.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .padding(top = 18.dp, bottom = 20.dp)
-                },
-            ),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CompositionLocalProvider(
-            LocalGlassControls provides glass,
-            LocalTextStyle provides if (glass) posterTextStyle() else LocalTextStyle.current,
-        ) {
-            ButtonRow(if (glass) Modifier.riseIn(0) else Modifier) {
-                if (canMerge) {
-                    CallControl(
-                        ParloIcons.ArrowsMerge,
-                        stringResource(R.string.feature_incall_merge),
-                        viewModel::merge,
-                    )
-                } else {
-                    CallControl(
-                        ParloIcons.Plus,
-                        stringResource(R.string.feature_incall_add_call),
-                        onClick = { viewModel.requestAddCall() },
-                        enabled = state.calls.canAddCall,
-                    )
-                }
-                if (state.canRecord) {
-                    CallControl(
-                        icon = ParloIcons.Record,
-                        label = stringResource(
-                            if (recording) R.string.feature_incall_recording else R.string.feature_incall_record,
-                        ),
-                        onClick = { viewModel.toggleRecording(call) },
-                        checked = recording,
-                        stateDescription = if (recording) on else off,
-                    )
-                } else {
-                    CallControl(
-                        icon = if (holding) ParloIcons.Play else ParloIcons.Pause,
-                        label = stringResource(
-                            if (holding) R.string.feature_incall_resume else R.string.feature_incall_hold,
-                        ),
-                        onClick = { viewModel.toggleHold(call) },
-                        checked = holding,
-                        enabled = canHold,
-                    )
-                }
-                // One tap moves the sound to the headset and back; with several headsets, it asks which.
+        ButtonRow(if (poster) Modifier.riseIn(0) else Modifier) {
+            if (canMerge) {
                 CallControl(
-                    icon = ParloIcons.Bluetooth,
-                    label = (audio.route as? AudioRoute.Bluetooth)?.name
-                        ?: stringResource(R.string.feature_incall_route_bluetooth),
-                    onClick = {
-                        when {
-                            onBluetooth -> viewModel.setRoute(AudioRoute.Earpiece)
-                            bluetooth.size == 1 -> viewModel.setRoute(bluetooth.first())
-                            else -> onShowAudio()
-                        }
-                    },
-                    checked = onBluetooth,
-                    enabled = bluetooth.isNotEmpty(),
-                    stateDescription = if (onBluetooth) on else off,
+                    ParloIcons.ArrowsMerge,
+                    stringResource(R.string.feature_incall_merge),
+                    viewModel::merge,
+                    modifier = Modifier.morphOut(keypad, 0),
+                )
+            } else {
+                CallControl(
+                    ParloIcons.Plus,
+                    stringResource(R.string.feature_incall_add_call),
+                    onClick = { viewModel.requestAddCall() },
+                    modifier = Modifier.morphOut(keypad, 0),
+                    enabled = state.calls.canAddCall,
                 )
             }
-            ButtonRow(if (glass) Modifier.riseIn(1) else Modifier) {
+            if (state.canRecord) {
                 CallControl(
-                    icon = ParloIcons.SpeakerHigh,
-                    label = stringResource(R.string.feature_incall_speaker),
-                    onClick = viewModel::toggleSpeaker,
-                    checked = audio.route == AudioRoute.Speaker,
-                    stateDescription = if (audio.route == AudioRoute.Speaker) on else off,
-                )
-                CallControl(
-                    icon = if (audio.muted) ParloIcons.MicrophoneSlash else ParloIcons.Microphone,
-                    label = stringResource(R.string.feature_incall_mute),
-                    onClick = { viewModel.toggleMute(audio.muted) },
-                    checked = audio.muted,
-                    enabled = CallCapability.Mute in call.capabilities || audio.muted,
-                    stateDescription = if (audio.muted) on else off,
-                )
-                CallControl(
-                    icon = ParloIcons.Keypad,
+                    icon = ParloIcons.Record,
                     label = stringResource(
-                        if (keypadShown) R.string.feature_incall_hide_keypad else R.string.feature_incall_keypad,
+                        if (recording) R.string.feature_incall_recording else R.string.feature_incall_record,
                     ),
-                    onClick = onToggleKeypad,
-                    checked = keypadShown,
+                    onClick = { viewModel.toggleRecording(call) },
+                    modifier = Modifier.morphOut(keypad, 1),
+                    checked = recording,
+                    stateDescription = if (recording) on else off,
                 )
+            } else {
+                Hold(Modifier.morphOut(keypad, 1))
             }
-            Spacer(Modifier.height(6.dp))
-            RoundAction(
-                modifier = if (glass) Modifier.riseIn(2) else Modifier,
-                icon = ParloIcons.PhoneDisconnectFill,
-                label = stringResource(R.string.feature_incall_hang_up),
-                onClick = {
-                    haptics.reject()
-                    viewModel.hangUp(call)
-                },
-                containerColor = ParloRed,
-                contentColor = Color.White,
-                size = 64.dp,
-                showLabel = false,
-                haptic = false,
+            Crossfade(
+                holdInBluetoothSlot,
+                modifier = Modifier.morphOut(keypad, 2),
+                animationSpec = ParloMotion.standard(),
+                label = "third control",
+            ) { hold ->
+                if (hold) {
+                    Hold(Modifier)
+                } else {
+                    // One tap moves the sound to the headset and back; with several headsets, it asks which.
+                    CallControl(
+                        icon = ParloIcons.Bluetooth,
+                        label = (audio.route as? AudioRoute.Bluetooth)?.name
+                            ?: stringResource(R.string.feature_incall_route_bluetooth),
+                        onClick = {
+                            when {
+                                onBluetooth -> viewModel.setRoute(AudioRoute.Earpiece)
+                                bluetooth.size == 1 -> viewModel.setRoute(bluetooth.first())
+                                else -> onShowAudio()
+                            }
+                        },
+                        checked = onBluetooth,
+                        enabled = bluetooth.isNotEmpty(),
+                        stateDescription = if (onBluetooth) on else off,
+                    )
+                }
+            }
+        }
+        ButtonRow(if (poster) Modifier.riseIn(1) else Modifier) {
+            CallControl(
+                icon = ParloIcons.SpeakerHigh,
+                label = stringResource(R.string.feature_incall_speaker),
+                onClick = viewModel::toggleSpeaker,
+                modifier = Modifier.morphOut(keypad, 3),
+                checked = audio.route == AudioRoute.Speaker,
+                stateDescription = if (audio.route == AudioRoute.Speaker) on else off,
+            )
+            CallControl(
+                icon = if (audio.muted) ParloIcons.MicrophoneSlash else ParloIcons.Microphone,
+                label = stringResource(R.string.feature_incall_mute),
+                onClick = { viewModel.toggleMute(audio.muted) },
+                modifier = Modifier.morphOut(keypad, 4),
+                checked = audio.muted,
+                enabled = CallCapability.Mute in call.capabilities || audio.muted,
+                stateDescription = if (audio.muted) on else off,
+            )
+            CallControl(
+                icon = ParloIcons.Keypad,
+                label = stringResource(R.string.feature_incall_keypad),
+                onClick = onShowKeypad,
+                modifier = Modifier.morphOut(keypad, 5),
+                // Tones need an active call: not while it is on hold or still dialling.
+                enabled = call.state == CallState.Active,
             )
         }
+    }
+}
+
+/**
+ * The bottom row: the red end button in the middle, solid so it never reads as one more control,
+ * and, while the keypad is open, Hide beside it.
+ */
+@Composable
+internal fun EndCallRow(
+    onEnd: () -> Unit,
+    keypadShown: Boolean,
+    onHideKeypad: () -> Unit,
+    poster: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.weight(1f))
+        RoundAction(
+            modifier = if (poster) Modifier.riseIn(2) else Modifier,
+            icon = ParloIcons.PhoneDisconnectFill,
+            label = stringResource(R.string.feature_incall_hang_up),
+            onClick = {
+                haptics.reject()
+                onEnd()
+            },
+            containerColor = ParloRed,
+            contentColor = Color.White,
+            size = 68.dp,
+            showLabel = false,
+            haptic = false,
+        )
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = keypadShown,
+                enter = fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.bouncy(), initialScale = 0.8f),
+                exit = fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 0.8f),
+            ) {
+                HideKeypadButton(onHideKeypad)
+            }
+        }
+    }
+}
+
+/**
+ * The controls and the end button together, as the live call lays them out: the ended screen
+ * keeps an invisible copy so nothing moves when the call ends.
+ */
+@Composable
+internal fun CallPanel(call: OngoingCall, state: InCallUiState, viewModel: InCallViewModel, poster: Boolean) {
+    Column {
+        CallControlGrid(call, state, onShowKeypad = {}, onShowAudio = {}, viewModel = viewModel, poster = poster)
+        EndCallRow(onEnd = {}, keypadShown = false, onHideKeypad = {}, poster = poster)
     }
 }
 

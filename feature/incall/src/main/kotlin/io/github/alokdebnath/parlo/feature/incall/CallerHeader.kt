@@ -210,13 +210,20 @@ private fun RecordingTimer(sinceMillis: Long, style: androidx.compose.ui.text.Te
     }
 }
 
-/** The caller's name, large, and the number with its label under it. */
+/**
+ * The caller's name, large, and the number with its label under it. [compact] (0 to 1, read while
+ * drawing) shrinks both up towards the top, to make room for the in-call keypad.
+ */
 @Composable
-internal fun CallTitle(call: OngoingCall, state: InCallUiState) {
+internal fun CallTitle(call: OngoingCall, state: InCallUiState, compact: () -> Float = { 0f }) {
     val caller = state.caller(call)
     val conferenceSize = if (call.isConference) state.calls.childrenOf(call).size else 0
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp).animateContentSize(ParloMotion.standard()),
+        modifier = Modifier
+            .fillMaxWidth()
+            .shrinkTowardsTop { 1f - (1f - COMPACT_TITLE_SCALE) * compact().coerceIn(0f, 1f) }
+            .padding(horizontal = 28.dp)
+            .animateContentSize(ParloMotion.standard()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -234,6 +241,8 @@ internal fun CallTitle(call: OngoingCall, state: InCallUiState) {
                 style = ParloThemeExtras.typography.number,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
+                // Too small to read once the name has shrunk, so it fades away first.
+                modifier = Modifier.graphicsLayer { alpha = (1f - compact() * 2f).coerceIn(0f, 1f) },
             )
         }
     }

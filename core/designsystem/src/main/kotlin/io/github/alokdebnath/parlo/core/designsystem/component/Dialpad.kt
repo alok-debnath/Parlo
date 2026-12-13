@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,12 +22,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
@@ -67,20 +70,33 @@ fun Dialpad(
     keySize: Dp = KEY_SIZE,
     /** What a long press on a digit does, for TalkBack; null when it does nothing special. */
     longPressLabel: (Char) -> String? = { null },
+    /** Extra room between the rows of keys. */
+    rowSpacing: Dp = 4.dp,
+    /** Drawn inside each key's circle, under the digit: a fill or frosted glass. */
+    keyBackground: Modifier = Modifier,
+    /** How strongly the circle lights up while pressed: faint on a plain key, a glow on glass. */
+    pressedAlpha: Float = HIGHLIGHT_ALPHA,
+    /** Per key, by its place in reading order (0 is 1, 11 is #): for staggered entrances. */
+    keyModifier: (index: Int) -> Modifier = { Modifier },
+    /** False while the keypad goes away: the keys ignore touches, which pass to what is under them. */
+    enabled: Boolean = true,
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        KEYS.forEach { row ->
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(rowSpacing)) {
+        KEYS.forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                row.forEach { key ->
+                row.forEachIndexed { columnIndex, key ->
                     DialpadKey(
-                        key,
-                        showLetters,
-                        onKey,
-                        onLongPress,
-                        onKeyUp,
-                        keySize,
-                        longPressLabel(key.digit),
-                        Modifier.weight(1f),
+                        key = key,
+                        showLetters = showLetters,
+                        onKey = onKey,
+                        onLongPress = onLongPress,
+                        onKeyUp = onKeyUp,
+                        keySize = keySize,
+                        longPressLabel = longPressLabel(key.digit),
+                        keyBackground = keyBackground,
+                        enabled = enabled,
+                        pressedAlpha = pressedAlpha,
+                        modifier = Modifier.weight(1f).then(keyModifier(rowIndex * row.size + columnIndex)),
                     )
                 }
             }
@@ -98,6 +114,9 @@ private fun DialpadKey(
     keySize: Dp,
     longPressLabel: String?,
     modifier: Modifier,
+    keyBackground: Modifier,
+    pressedAlpha: Float,
+    enabled: Boolean,
 ) {
     val spoken = when (key.digit) {
         '*' -> stringResource(R.string.core_designsystem_key_star)
@@ -116,36 +135,33 @@ private fun DialpadKey(
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
-                .padding(vertical = 5.dp)
+                .padding(vertical = DialpadKeyPadding)
                 .size(keySize)
                 .graphicsLayer {
                     val scale = 1f - KEY_PRESS_DEPTH * highlight.value
                     scaleX = scale
                     scaleY = scale
                 }
-                .drawBehind { drawCircle(tint, alpha = HIGHLIGHT_ALPHA * highlight.value) }
-                // The digit is typed the moment the finger lands, not when it lifts; holding on
-                // then offers the key's long-press action, which replaces what was just typed.
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        down.consume()
+                .clip(CircleShape)
+                .then(keyBackground)
+                .drawBehind { drawCircle(tint, alpha = pressedAlpha * highlight.value) }
+                .keyTouches(
+                    enabled = enabled,
+                    onDown = {
                         scope.launch { highlight.animateTo(1f, ParloMotion.press()) }
                         haptics.tap()
                         currentOnKey(key.digit)
-                        // Null when the finger lifted or the gesture was taken over before the timeout.
-                        val held = awaitLongPressOrCancellation(down.id)
-                        if (held != null) {
-                            if (currentOnLongPress(key.digit)) haptics.longPress()
-                            waitForUpOrCancellation()
-                        }
+                    },
+                    onHeld = { if (currentOnLongPress(key.digit)) haptics.longPress() },
+                    onUp = {
                         scope.launch { highlight.animateTo(0f, ParloMotion.press()) }
                         currentOnKeyUp()
-                    }
-                }
+                    },
+                )
                 .semantics(mergeDescendants = true) {
                     contentDescription = spoken
                     role = Role.Button
+                    if (!enabled) disabled()
                     onClick {
                         onKey(key.digit)
                         onKeyUp()
@@ -187,7 +203,39 @@ private fun DialpadKey(
     }
 }
 
+/**
+ * A key's touches: [onDown] the moment the finger lands (the digit is typed then, not on lift),
+ * [onHeld] if it stays past the long-press timeout, and [onUp] when the gesture ends however it
+ * ends: lifted, taken over, or cut short because the key was disabled or left the screen, so a
+ * tone started on down is always stopped. A disabled key has no touch handler at all, so touches
+ * reach whatever is under it.
+ */
+private fun Modifier.keyTouches(enabled: Boolean, onDown: () -> Unit, onHeld: () -> Unit, onUp: () -> Unit): Modifier =
+    if (!enabled) {
+        this
+    } else {
+        pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                onDown()
+                try {
+                    // Null when the finger lifted or the gesture was taken over before the timeout.
+                    if (awaitLongPressOrCancellation(down.id) != null) {
+                        onHeld()
+                        waitForUpOrCancellation()
+                    }
+                } finally {
+                    onUp()
+                }
+            }
+        }
+    }
+
 private const val KEY_PRESS_DEPTH = 0.06f
 private const val HIGHLIGHT_ALPHA = 0.08f
 
 val KEY_SIZE = 72.dp
+
+/** The room above and below each key's circle. */
+val DialpadKeyPadding = 5.dp

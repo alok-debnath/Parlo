@@ -1,10 +1,13 @@
 package io.github.alokdebnath.parlo.core.telecom
 
 import android.content.ActivityNotFoundException
+import android.content.ClipDescription
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
 import android.provider.ContactsContract
 
 /** Hands work to other apps: messaging, and contacts until Parlo's own contacts screens open. */
@@ -31,10 +34,18 @@ object ExternalActions {
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null),
     )
 
-    /** Copies [text] to the clipboard. Android 13+ shows its own confirmation. */
-    fun copy(context: Context, label: String, text: String) {
-        context.getSystemService(android.content.ClipboardManager::class.java)
-            ?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+    /**
+     * Copies [text] to the clipboard. Android 13+ shows its own confirmation; a [sensitive] clip
+     * (a code, a PIN) is then shown masked in it and kept out of clipboard previews.
+     */
+    fun copy(context: Context, label: String, text: String, sensitive: Boolean = false) {
+        val clip = android.content.ClipData.newPlainText(label, text)
+        if (sensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
     }
 
     private fun start(context: Context, intent: Intent): Boolean = try {

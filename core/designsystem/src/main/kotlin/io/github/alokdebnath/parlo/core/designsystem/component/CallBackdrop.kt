@@ -28,6 +28,8 @@ private val AuroraGlows = listOf(
     Glow(Color(0xFF2F5BFF).copy(alpha = 0.50f), x = 0.15f, y = 0.12f, radius = 0.95f, phase = 0f),
     Glow(Color(0xFF8A3FFC).copy(alpha = 0.36f), x = 0.95f, y = 0.42f, radius = 0.85f, phase = 2.1f),
     Glow(Color(0xFF00A99D).copy(alpha = 0.30f), x = 0.25f, y = 0.92f, radius = 0.9f, phase = 4.2f),
+    // A smaller glow wandering behind the call controls, so their see-through glass has colour behind it.
+    Glow(Color(0xFF5B6CFF).copy(alpha = 0.26f), x = 0.78f, y = 0.8f, radius = 0.6f, phase = 1.2f),
 )
 
 private const val DRIFT_MILLIS = 24_000

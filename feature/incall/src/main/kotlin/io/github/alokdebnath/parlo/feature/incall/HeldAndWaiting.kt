@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
@@ -21,10 +22,11 @@ import io.github.alokdebnath.parlo.core.model.OngoingCall
 
 @Composable
 internal fun HeldBanner(held: OngoingCall, state: InCallUiState, onSwap: () -> Unit) {
+    val shape = MaterialTheme.shapes.large
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(shape).callGlass(shape),
+        shape = shape,
+        color = callGlassFill(),
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -49,10 +51,11 @@ internal fun HeldBanner(held: OngoingCall, state: InCallUiState, onSwap: () -> U
 @Composable
 internal fun CallWaitingCard(waiting: OngoingCall, state: InCallUiState, viewModel: InCallViewModel) {
     val caller = state.caller(waiting)
+    val shape = MaterialTheme.shapes.extraLarge
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(16.dp).clip(shape).callGlass(shape),
+        shape = shape,
+        color = callGlassFill(),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

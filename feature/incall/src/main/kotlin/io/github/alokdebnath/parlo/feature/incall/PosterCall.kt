@@ -2,7 +2,6 @@ package io.github.alokdebnath.parlo.feature.incall
 
 import android.content.ContentUris
 import android.net.Uri
-import android.os.Build
 import android.provider.ContactsContract
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -12,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +24,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,7 +34,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -45,7 +41,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
@@ -56,11 +51,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.component.avatarColors
@@ -75,11 +66,8 @@ import io.github.alokdebnath.parlo.core.model.OngoingCall
 import kotlinx.coroutines.delay
 
 // The Poster call design: the caller's photo fills the screen, the name sits on it at the top and
-// the controls are frosted glass over a blur that builds up towards the bottom. Only the
+// the controls are frosted glass (CallGlass.kt) over a blur that builds up towards the bottom. Only the
 // presentation lives here; the buttons and sheets are the same ones the other designs use.
-
-/** The poster's photo layer, which the glass buttons blur. Null outside the Poster design. */
-internal val LocalPosterHaze = staticCompositionLocalOf<HazeState?> { null }
 
 /**
  * False when the screen on show replaces another poster screen (answering, ending): its controls
@@ -92,45 +80,7 @@ internal val LocalRiseIn = compositionLocalOf { true }
 internal fun posterTextStyle(): TextStyle =
     LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 12f))
 
-/** True while [CallPanel] draws its buttons as glass. */
-internal val LocalGlassControls = compositionLocalOf { false }
-
-// Blur needs RenderEffect, which starts at Android 12.
-private val CanBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
-// Haze draws a progressive blur with a RuntimeShader from Android 13; on 12 it falls back to
-// stacked layers, which look banded.
-private val CanProgressiveBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-
-private const val GLASS_BLUR_RADIUS = 28
-private const val FOOT_BLUR_RADIUS = 36
-private const val FOOT_HEIGHT_FRACTION = 0.55f
 private const val ENTRANCE_STAGGER_MILLIS = 60L
-
-/** The tint of a glass button: light over a blur, a little stronger where there is nothing to blur. */
-internal fun posterGlassFill(): Color = Color.White.copy(alpha = if (CanBlur) 0.14f else 0.24f)
-
-/**
- * Frosted glass for a button: the photo behind it blurred (Android 12+), and a thin rim of light
- * that is brighter at the top. Add a translucent fill with [posterGlassFill].
- */
-@Composable
-internal fun Modifier.posterGlass(shape: Shape = CircleShape): Modifier {
-    val haze = LocalPosterHaze.current
-    val rim = Modifier.border(
-        0.75.dp,
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))),
-        shape,
-    )
-    if (haze == null || !CanBlur) return this.then(rim)
-    val style = remember {
-        HazeBlurStyle {
-            blurRadius(GLASS_BLUR_RADIUS.dp)
-            noiseFactor(0f)
-        }
-    }
-    return this.hazeBlur(input = HazeInput.Sources(haze), style = style).then(rim)
-}
 
 /**
  * Rises into place from below, fading in, [index] steps after the first. Springs, so the controls
@@ -159,6 +109,7 @@ internal fun Modifier.riseIn(index: Int): Modifier {
  */
 @Composable
 internal fun PosterBackdrop(callId: String?, caller: CallerInfo?, ending: Boolean, hazeState: HazeState) {
+    val dim = animateFloatAsState(if (ending) 0.4f else 0f, ParloMotion.gentle(), label = "poster dim")
     Box(Modifier.fillMaxSize().background(Color(0xFF0B0D12))) {
         // A new call's poster fades in over the last one; the same call keeps its poster through
         // answer and end, with the caller's name or photo updating in place.
@@ -185,66 +136,28 @@ internal fun PosterBackdrop(callId: String?, caller: CallerInfo?, ending: Boolea
                         PosterFill(shown.name)
                         PosterPhoto(shown)
                     }
+                    // Keeps the name legible on a bright photo. Part of what glass blurs, so a
+                    // blur laid over it carries the same shade instead of lifting it.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.4f)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.55f),
+                                        Color.Black.copy(alpha = 0.2f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            ),
+                    )
+                    // Darkens as the call ends; inside the source too, so glass darkens with it.
+                    Box(Modifier.matchParentSize().graphicsLayer { alpha = dim.value }.background(Color.Black))
                 }
             }
         }
-        // Keeps the name legible on a bright photo.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.4f)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.2f), Color.Transparent),
-                    ),
-                ),
-        )
-        PosterFoot(hazeState, Modifier.align(Alignment.BottomCenter))
-        val dim = animateFloatAsState(if (ending) 0.4f else 0f, ParloMotion.gentle(), label = "poster dim")
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = dim.value }.background(Color.Black))
-    }
-}
-
-/**
- * The foot of the poster: the photo blurred more and more towards the bottom (Android 12+), under
- * a gentle dark tint so white buttons keep their contrast on a bright photo. Before Android 12
- * the tint alone is a smooth multi-stop fade.
- */
-@Composable
-private fun PosterFoot(hazeState: HazeState, modifier: Modifier) {
-    val blurStyle = remember {
-        HazeBlurStyle {
-            blurRadius(FOOT_BLUR_RADIUS.dp)
-            noiseFactor(0f)
-            if (CanProgressiveBlur) {
-                progressive(HazeProgressive.verticalGradient(startIntensity = 0f, endIntensity = 1f))
-            } else {
-                // Android 12: Haze's progressive blur is only smooth with the shader of Android 13,
-                // so a plain blur fades in under a mask instead.
-                mask(Brush.verticalGradient(0f to Color.Transparent, 0.8f to Color.Black, 1f to Color.Black))
-            }
-        }
-    }
-    val tint = if (CanBlur) {
-        Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.5f to Color.Black.copy(alpha = 0.2f),
-            1f to Color.Black.copy(alpha = 0.55f),
-        )
-    } else {
-        Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.25f to Color.Black.copy(alpha = 0.1f),
-            0.5f to Color.Black.copy(alpha = 0.3f),
-            0.75f to Color.Black.copy(alpha = 0.55f),
-            1f to Color.Black.copy(alpha = 0.78f),
-        )
-    }
-    Box(modifier.fillMaxWidth().fillMaxHeight(FOOT_HEIGHT_FRACTION)) {
-        if (CanBlur) {
-            Box(Modifier.matchParentSize().hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle))
-        }
-        Box(Modifier.matchParentSize().background(tint))
+        CallFoot(hazeState, FootStyle.Poster, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -317,13 +230,22 @@ private fun fullPhotoUri(contactId: Long): String {
 
 /**
  * The name large at the top of the poster with the number and the status (SIM, running timer,
- * recording) under it, on a soft shadow. The top leaves room for the ⋮ button.
+ * recording) under it, on a soft shadow. The top leaves room for the ⋮ button. While the keypad
+ * opens ([keypad] towards 1) the name shrinks and the [digits] typed appear under it.
  */
 @Composable
-internal fun PosterHeader(call: OngoingCall, state: InCallUiState, recordingSince: Long?) {
+internal fun PosterHeader(
+    call: OngoingCall,
+    state: InCallUiState,
+    recordingSince: Long?,
+    keypad: () -> Float = { 0f },
+    digits: String? = null,
+    keypadShown: Boolean = false,
+) {
     CompositionLocalProvider(LocalTextStyle provides posterTextStyle()) {
         Column(Modifier.fillMaxWidth().padding(top = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            CallTitle(call, state)
+            CallTitle(call, state, compact = keypad)
+            if (digits != null) DtmfDigits(digits, keypad, shown = keypadShown)
             Spacer(Modifier.height(10.dp))
             CallStatusLine(call, recordingSince, sideClearance = 24.dp)
         }
@@ -394,7 +316,7 @@ internal fun PosterIncomingCall(call: OngoingCall, state: InCallUiState, viewMod
                     containerColor = ParloRed.copy(alpha = 0.78f),
                     contentColor = Color.White,
                     haptic = false,
-                    circleModifier = Modifier.posterGlass(),
+                    circleModifier = Modifier.callGlass(),
                 )
                 RoundAction(
                     icon = ParloIcons.PhoneFill,
@@ -406,7 +328,7 @@ internal fun PosterIncomingCall(call: OngoingCall, state: InCallUiState, viewMod
                     containerColor = ParloGreen,
                     contentColor = Color.White,
                     haptic = false,
-                    circleModifier = Modifier.posterGlass(),
+                    circleModifier = Modifier.callGlass(),
                 )
             }
         }
@@ -426,7 +348,7 @@ internal fun PosterIncomingCall(call: OngoingCall, state: InCallUiState, viewMod
 /** A smaller glass button above Decline and Answer: reply with a message, or the assistant. */
 @Composable
 private fun PosterSecondary(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    val fill by animateColorAsState(posterGlassFill(), ParloMotion.standard(), label = "secondary fill")
+    val fill by animateColorAsState(callGlassFill(), ParloMotion.standard(), label = "secondary fill")
     RoundAction(
         icon = icon,
         label = label,
@@ -434,6 +356,6 @@ private fun PosterSecondary(icon: androidx.compose.ui.graphics.vector.ImageVecto
         size = 52.dp,
         containerColor = fill,
         contentColor = Color.White,
-        circleModifier = Modifier.posterGlass(),
+        circleModifier = Modifier.callGlass(),
     )
 }

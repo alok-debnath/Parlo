@@ -52,8 +52,16 @@ data class InCallUiState(
     val assisting: ActiveAssistance? = null,
     /** True after Call back, until the new call shows up: keeps the ended screen from closing. */
     val dialing: Boolean = false,
+    /**
+     * What was typed on the in-call keypad, by call id: tones sent, plus a + typed by holding 0.
+     * Kept for as long as this screen lives, so it survives hiding the keypad and the call ending.
+     */
+    val typedDigits: Map<String, String> = emptyMap(),
 ) {
     fun caller(call: OngoingCall): CallerInfo = callers[call.number] ?: CallerInfo.unknown(call.number)
+
+    /** What was typed on the keypad during [call]; empty when nothing was. */
+    fun typed(call: OngoingCall): String = typedDigits[call.id].orEmpty()
 }
 
 private const val DIALING_TIMEOUT_MILLIS = 5_000L
@@ -63,6 +71,7 @@ private data class Extras(
     val recording: ActiveRecording?,
     val assisting: ActiveAssistance?,
     val dialing: Boolean,
+    val typedDigits: Map<String, String>,
 )
 
 @HiltViewModel
@@ -79,14 +88,15 @@ class InCallViewModel @Inject constructor(
     private val lastCall = MutableStateFlow<OngoingCall?>(null)
     private val accounts = MutableStateFlow<List<PhoneAccount>>(emptyList())
     private val dialing = MutableStateFlow(false)
+    private val typedDigits = MutableStateFlow<Map<String, String>>(emptyMap())
 
     val uiState: StateFlow<InCallUiState> = combine(
         controller.state,
         callers,
         settings.callSettings,
-        combine(accounts, callRecorder.active, callAssistance.active, dialing, ::Extras),
+        combine(accounts, callRecorder.active, callAssistance.active, dialing, typedDigits, ::Extras),
         lastCall,
-    ) { calls, callers, settings, (accounts, recording, assisting, dialing), last ->
+    ) { calls, callers, settings, (accounts, recording, assisting, dialing, typed), last ->
         InCallUiState(
             calls = calls,
             callers = callers,
@@ -99,6 +109,7 @@ class InCallViewModel @Inject constructor(
             canAssist = callAssistance.isSupported,
             assisting = assisting,
             dialing = dialing,
+            typedDigits = typed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InCallUiState())
 
@@ -107,6 +118,9 @@ class InCallViewModel @Inject constructor(
             controller.state.collect { state ->
                 if (state.calls.any { it.isLive }) dialing.value = false
                 state.calls.lastOrNull { it.parentId == null }?.let { lastCall.value = it }
+                // What was typed lives as long as its call, and then while the ended screen shows it.
+                val kept = state.calls.mapTo(mutableSetOf()) { it.id } + listOfNotNull(lastCall.value?.id)
+                typedDigits.update { TypedDigits.prune(it, kept) }
                 state.calls.map { it.number }.distinct().filter { it !in callers.value }.forEach(::lookUp)
                 if (state.calls.any { it.state == CallState.SelectingAccount } &&
                     accounts.value.isEmpty()
@@ -131,9 +145,16 @@ class InCallViewModel @Inject constructor(
     fun endAndAnswer(call: OngoingCall) = controller.endAndAnswer(call.id)
 
     /** Dials the number of a call that just ended. */
+    fun callBack(call: OngoingCall) = dial(call.number, call.account?.id)
+
+    /** Dials what was typed during [call], on the same SIM. */
+    fun callTyped(call: OngoingCall) {
+        typedDigits.value[call.id]?.takeIf { it.isNotEmpty() }?.let { dial(it, call.account?.id) }
+    }
+
     @Suppress("MissingPermission") // Parlo is the default dialer, which holds CALL_PHONE.
-    fun callBack(call: OngoingCall) {
-        if (runCatching { callPlacer.placeCall(call.number, call.account?.id) }.isFailure) return
+    private fun dial(number: String, accountId: String?) {
+        if (runCatching { callPlacer.placeCall(number, accountId) }.isFailure) return
         dialing.value = true
         // If the call never shows up, let the screen close after all.
         viewModelScope.launch {
@@ -158,9 +179,42 @@ class InCallViewModel @Inject constructor(
 
     fun setRoute(route: AudioRoute) = controller.setRoute(route)
 
-    fun playDtmf(call: OngoingCall, digit: Char) = controller.playDtmf(call.id, digit)
+    /** The call whose tone is playing while a key is held, so the tone is stopped on that call. */
+    private var toneCallId: String? = null
 
-    fun stopDtmf(call: OngoingCall) = controller.stopDtmf(call.id)
+    /**
+     * Sends [digit] as a tone on [call] and adds it to what was typed during the call. Only an
+     * active call can carry tones: on hold, still dialling or already gone, nothing is sent and
+     * nothing is kept.
+     */
+    fun playDtmf(call: OngoingCall, digit: Char) {
+        val current = controller.state.value.call(call.id) ?: return
+        if (current.state != CallState.Active) return
+        stopTone()
+        typedDigits.update { TypedDigits.type(it, call.id, digit) }
+        controller.playDtmf(call.id, digit)
+        toneCallId = call.id
+    }
+
+    /** Stops the tone of the key last pressed, if one is still playing. */
+    fun stopTone() {
+        toneCallId?.let(controller::stopDtmf)
+        toneCallId = null
+    }
+
+    /**
+     * Holding 0 types + instead. The 0's tone stops at once, so the other end hears only a short
+     * 0, and the 0 typed becomes +.
+     */
+    fun typePlus(call: OngoingCall) {
+        stopTone()
+        typedDigits.update { TypedDigits.plus(it, call.id) }
+    }
+
+    /** Forgets everything typed, once the ended screen that offers it has gone. */
+    fun clearTyped() {
+        typedDigits.value = emptyMap()
+    }
 
     fun continuePostDial(call: OngoingCall, proceed: Boolean) = controller.continuePostDial(call.id, proceed)
 
