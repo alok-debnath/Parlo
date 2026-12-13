@@ -205,7 +205,10 @@ private fun MenuPopup(
     Popup(
         popupPositionProvider = remember(inset, margin) { OverAnchorPosition(inset, margin) },
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
+        // Unclipped: by default Android pushes a popup below the status bar, so a menu for a button
+        // at the very top would open beneath the button instead of over it. The position provider
+        // keeps the card on screen itself.
+        properties = PopupProperties(focusable = true, clippingEnabled = false),
     ) {
         Box(
             Modifier
