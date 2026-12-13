@@ -82,6 +82,7 @@ internal fun CallDisplay.label() = when (this) {
 internal fun CallStyle.label() = when (this) {
     CallStyle.OneUi -> R.string.feature_settings_style_oneui
     CallStyle.Classic -> R.string.feature_settings_style_classic
+    CallStyle.Poster -> R.string.feature_settings_style_poster
 }
 
 @Composable

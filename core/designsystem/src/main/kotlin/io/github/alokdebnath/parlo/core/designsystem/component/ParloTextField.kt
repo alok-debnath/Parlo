@@ -30,21 +30,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,12 +103,28 @@ fun ParloTextField(
                 modifier = Modifier.padding(start = 20.dp, bottom = 6.dp).clearAndSetSemantics {},
             )
         }
+        // The clear button shows only while typing in this field, as on One UI and iOS: a form
+        // of filled fields stays calm instead of a column of crosses.
+        var focused by remember { mutableStateOf(false) }
         BasicTextField(
             state = state,
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
-                .semantics { contentDescription = if (label != null) "$label, $hint" else hint },
+                .onFocusChanged { focused = it.isFocused }
+                .semantics {
+                    contentDescription = if (label != null) "$label, $hint" else hint
+                    // TalkBack can clear the field without focusing it first, though the button
+                    // only shows while typing.
+                    if (singleLine && state.text.isNotEmpty()) {
+                        customActions = listOf(
+                            CustomAccessibilityAction(clearDescription) {
+                                state.clearText()
+                                true
+                            },
+                        )
+                    }
+                },
             lineLimits = if (singleLine) {
                 TextFieldLineLimits.SingleLine
             } else {
@@ -147,7 +168,7 @@ fun ParloTextField(
                     }
                     if (singleLine) {
                         AnimatedVisibility(
-                            visible = state.text.isNotEmpty(),
+                            visible = focused && state.text.isNotEmpty(),
                             enter = fadeIn(ParloMotion.standard()) +
                                 scaleIn(ParloMotion.bouncy(), initialScale = 0.6f),
                             exit = fadeOut(ParloMotion.standard()) +
@@ -164,12 +185,20 @@ fun ParloTextField(
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    ParloIcons.X,
-                                    contentDescription = clearDescription,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = colors.onSurfaceVariant,
-                                )
+                                // A small filled disc with a cross cut out of it.
+                                Box(
+                                    Modifier
+                                        .size(20.dp)
+                                        .background(colors.onSurfaceVariant.copy(alpha = 0.7f), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        ParloIcons.X,
+                                        contentDescription = clearDescription,
+                                        modifier = Modifier.size(12.dp),
+                                        tint = colors.surfaceContainerHigh,
+                                    )
+                                }
                             }
                         }
                     }

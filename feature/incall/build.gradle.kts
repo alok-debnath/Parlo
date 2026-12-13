@@ -8,4 +8,6 @@ dependencies {
     implementation(projects.core.recording)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.haze.blur)
+    implementation(libs.coil.compose)
 }

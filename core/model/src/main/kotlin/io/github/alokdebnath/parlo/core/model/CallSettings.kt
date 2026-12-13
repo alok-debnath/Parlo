@@ -39,6 +39,7 @@ enum class CallDisplay { FullScreen, PopUp }
 /**
  * How the call screens are laid out. [OneUi] centres the caller and answers with two circles
  * dragged outwards; [Classic] is the old OnePlus look: the name large on the left and a single
- * button swiped up to answer or down to decline.
+ * button swiped up to answer or down to decline; [Poster] fills the screen with the caller's photo
+ * under frosted glass buttons and a soft blur.
  */
-enum class CallStyle { OneUi, Classic }
+enum class CallStyle { OneUi, Classic, Poster }

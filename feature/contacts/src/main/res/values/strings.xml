@@ -174,4 +174,6 @@
     <string name="feature_contacts_same_number">Same phone number</string>
     <string name="feature_contacts_frequent">Frequently contacted</string>
     <string name="feature_contacts_phonetic_name">Phonetic name</string>
+    <string name="feature_contacts_expanded">Expanded</string>
+    <string name="feature_contacts_collapsed">Collapsed</string>
 </resources>

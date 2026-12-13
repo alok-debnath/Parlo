@@ -16,16 +16,19 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -157,8 +160,17 @@ fun BoxScope.BottomActionBar(visible: Boolean, actions: List<BottomAction>, abov
                 .background(
                     Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.4f to page.copy(alpha = 0.92f), 1f to page),
                 )
-                .then(if (aboveKeyboard) Modifier.imePadding() else Modifier)
-                .navigationBarsPadding()
+                // Above the keyboard, or the navigation bar, whichever is taller: never both, or a
+                // band of the fade's solid end shows between the bar and the keyboard.
+                .windowInsetsPadding(
+                    if (aboveKeyboard) {
+                        WindowInsets.navigationBars.union(
+                            WindowInsets.ime,
+                        )
+                    } else {
+                        WindowInsets.navigationBars
+                    },
+                )
                 .padding(top = 32.dp, bottom = 12.dp),
             contentAlignment = Alignment.Center,
         ) {

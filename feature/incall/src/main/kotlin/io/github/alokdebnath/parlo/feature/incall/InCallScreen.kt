@@ -2,6 +2,7 @@ package io.github.alokdebnath.parlo.feature.incall
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,7 +31,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chrisbanes.haze.rememberHazeState
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloMenu
@@ -76,15 +80,44 @@ internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = h
     val baseScheme = MaterialTheme.colorScheme
     val scheme = remember(baseScheme) { callColorScheme(baseScheme) }
     MaterialTheme(colorScheme = scheme) {
-        Box(Modifier.fillMaxSize().callBackdrop()) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = Color.Transparent,
-                contentColor = scheme.onSurface,
-            ) {
-                CallContent(state, viewModel, onFinished)
+        val screen = state.screen()
+        val poster = state.settings.callStyle == CallStyle.Poster && screen !is CallScreen.Assistant
+        // The poster follows the call on show; the ended screen keeps the last call.
+        val subject = when (screen) {
+            is CallScreen.Incoming -> screen.call
+            is CallScreen.Active -> screen.call
+            is CallScreen.Ended -> screen.call
+            is CallScreen.Assistant -> screen.call
+        }
+        val hazeState = rememberHazeState()
+        Box(Modifier.fillMaxSize()) {
+            Crossfade(poster, animationSpec = ParloMotion.standard(), label = "backdrop") { showPoster ->
+                if (showPoster) {
+                    PosterBackdrop(
+                        callId = subject?.id,
+                        caller = subject?.let(state::caller),
+                        ending = screen is CallScreen.Ended,
+                        hazeState = hazeState,
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize().callBackdrop())
+                }
+            }
+            CompositionLocalProvider(LocalPosterHaze provides hazeState.takeIf { poster }) {
+                CallSurface(scheme, state, viewModel, onFinished)
             }
         }
+    }
+}
+
+@Composable
+private fun CallSurface(scheme: ColorScheme, state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Color.Transparent,
+        contentColor = scheme.onSurface,
+    ) {
+        CallContent(state, viewModel, onFinished)
     }
 }
 
@@ -134,6 +167,10 @@ private fun InCallUiState.screen(): CallScreen {
 private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
     // The ended screen stays up while a finger is on the screen.
     var touching by remember { mutableStateOf(false) }
+    // The screen on show before this composition: a screen's content reads it once, as it enters.
+    val shown = remember { arrayOfNulls<CallScreen>(1) }
+    val current = state.screen()
+    SideEffect { shown[0] = current }
     AnimatedContent(
         targetState = state.screen(),
         modifier = Modifier.pointerInput(Unit) {
@@ -146,9 +183,13 @@ private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFini
         },
         contentKey = { it::class },
         transitionSpec = {
-            if (initialState is CallScreen.Active && targetState is CallScreen.Ended) {
+            val poster = state.settings.callStyle == CallStyle.Poster &&
+                initialState !is CallScreen.Assistant &&
+                targetState !is CallScreen.Assistant
+            if (poster || (initialState is CallScreen.Active && targetState is CallScreen.Ended)) {
                 // The ended screen shares the call's layout: a plain cross-fade keeps the caller's
-                // name and picture still instead of doubling them at two scales.
+                // name and picture still instead of doubling them at two scales. The Poster design
+                // does the same everywhere: the photo behind never scales with the controls.
                 fadeIn(ParloMotion.gentle()) togetherWith fadeOut(ParloMotion.standard())
             } else {
                 (fadeIn(ParloMotion.gentle()) + scaleIn(ParloMotion.gentle(), initialScale = 0.96f)) togetherWith
@@ -157,17 +198,23 @@ private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFini
         },
         label = "call screen",
     ) { screen ->
-        when (screen) {
-            is CallScreen.Assistant -> AssistantCall(screen.call, screen.assistance, state, viewModel)
+        val poster = state.settings.callStyle == CallStyle.Poster
+        // Controls rise in only when the screen is new, not when one poster screen replaces another.
+        val riseIn = remember { shown[0].let { it == null || it is CallScreen.Assistant || it is CallScreen.Ended } }
+        CompositionLocalProvider(LocalRiseIn provides riseIn) {
+            when (screen) {
+                is CallScreen.Assistant -> AssistantCall(screen.call, screen.assistance, state, viewModel)
 
-            is CallScreen.Incoming -> when (state.settings.callStyle) {
-                CallStyle.OneUi -> IncomingCall(screen.call, state, viewModel)
-                CallStyle.Classic -> ClassicIncomingCall(screen.call, state, viewModel)
+                is CallScreen.Incoming -> when (state.settings.callStyle) {
+                    CallStyle.OneUi -> IncomingCall(screen.call, state, viewModel)
+                    CallStyle.Classic -> ClassicIncomingCall(screen.call, state, viewModel)
+                    CallStyle.Poster -> PosterIncomingCall(screen.call, state, viewModel)
+                }
+
+                is CallScreen.Active -> ActiveCall(screen.call, screen.waiting, state, viewModel, poster)
+
+                is CallScreen.Ended -> screen.call?.let { EndedCall(it, state, viewModel, poster) }
             }
-
-            is CallScreen.Active -> ActiveCall(screen.call, screen.waiting, state, viewModel)
-
-            is CallScreen.Ended -> screen.call?.let { EndedCall(it, state, viewModel) }
         }
     }
     // Close shortly after the last call ends; a new call arriving meanwhile cancels this.
@@ -181,7 +228,13 @@ private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFini
 }
 
 @Composable
-private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUiState, viewModel: InCallViewModel) {
+private fun ActiveCall(
+    call: OngoingCall,
+    waiting: OngoingCall?,
+    state: InCallUiState,
+    viewModel: InCallViewModel,
+    poster: Boolean,
+) {
     var showKeypad by rememberSaveable { mutableStateOf(false) }
     var showAudio by rememberSaveable { mutableStateOf(false) }
     var showConference by rememberSaveable { mutableStateOf(false) }
@@ -207,12 +260,19 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
         // The header: status row, then name and number. The button sits at its top end and the
         // menu is anchored at its bottom end, so the popup opens under the header.
         Box(Modifier.fillMaxWidth()) {
-            Column {
-                Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp), contentAlignment = Alignment.Center) {
-                    CallStatusLine(call, recordingSince)
+            if (poster) {
+                PosterHeader(call, state, recordingSince)
+            } else {
+                Column {
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CallStatusLine(call, recordingSince)
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    CallTitle(call, state)
                 }
-                Spacer(Modifier.height(24.dp))
-                CallTitle(call, state)
             }
             Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).height(48.dp)) {
                 CallMenuButton(menuEntries.isNotEmpty()) { showMenu = true }
@@ -238,7 +298,18 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
                 label = "keypad",
             ) { keypad ->
                 if (keypad) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = if (poster) {
+                            // Over the photo the keys need something dark to read against.
+                            Modifier
+                                .clip(RoundedCornerShape(32.dp))
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .padding(vertical = 12.dp)
+                        } else {
+                            Modifier
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(
                             typed,
                             style = ParloThemeExtras.typography.numberLarge,
@@ -261,7 +332,10 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (!call.isConference) Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
+                        // The poster is the picture; there is no avatar on it.
+                        if (!call.isConference && !poster) {
+                            Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
+                        }
                         Spacer(Modifier.height(DURATION_SLOT))
                     }
                 }
@@ -286,6 +360,7 @@ private fun ActiveCall(call: OngoingCall, waiting: OngoingCall?, state: InCallUi
             onToggleKeypad = { showKeypad = !showKeypad },
             onShowAudio = { showAudio = true },
             viewModel = viewModel,
+            glass = poster,
         )
     }
 

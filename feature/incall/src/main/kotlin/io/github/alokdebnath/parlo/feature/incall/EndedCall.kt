@@ -44,7 +44,7 @@ import io.github.alokdebnath.parlo.core.telecom.ExternalActions
  * where they were, with how long it lasted and one-tap Call back and Message.
  */
 @Composable
-internal fun EndedCall(call: OngoingCall, state: InCallUiState, viewModel: InCallViewModel) {
+internal fun EndedCall(call: OngoingCall, state: InCallUiState, viewModel: InCallViewModel, poster: Boolean) {
     val ended = call.copy(state = CallState.Disconnected)
     val context = LocalContext.current
     val caller = state.caller(call)
@@ -57,17 +57,21 @@ internal fun EndedCall(call: OngoingCall, state: InCallUiState, viewModel: InCal
     // Laid out exactly like ActiveCall: same header row, title, avatar area and bottom panel, so
     // nothing moves when the call ends; only the status text changes.
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp), contentAlignment = Alignment.Center) {
-            CallStatusLine(ended)
+        if (poster) {
+            PosterHeader(ended, state, recordingSince = null)
+        } else {
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(48.dp), contentAlignment = Alignment.Center) {
+                CallStatusLine(ended)
+            }
+            Spacer(Modifier.height(24.dp))
+            CallTitle(ended, state)
         }
-        Spacer(Modifier.height(24.dp))
-        CallTitle(ended, state)
         Column(
             Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!call.isConference) Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
+            if (!call.isConference && !poster) Avatar(name = caller.name, photoUri = caller.photoUri, size = 112.dp)
             Box(Modifier.height(DURATION_SLOT), contentAlignment = Alignment.Center) {
                 if (duration != null) {
                     Text(
@@ -91,7 +95,15 @@ internal fun EndedCall(call: OngoingCall, state: InCallUiState, viewModel: InCal
                         }
                     },
             ) {
-                CallPanel(ended, state, keypadShown = false, onToggleKeypad = {}, onShowAudio = {}, viewModel)
+                CallPanel(
+                    call = ended,
+                    state = state,
+                    keypadShown = false,
+                    onToggleKeypad = {},
+                    onShowAudio = {},
+                    viewModel = viewModel,
+                    glass = poster,
+                )
             }
             androidx.compose.animation.AnimatedVisibility(
                 visibleState = shown,
@@ -105,12 +117,16 @@ internal fun EndedCall(call: OngoingCall, state: InCallUiState, viewModel: InCal
                             label = stringResource(R.string.feature_incall_call_back),
                             onClick = { viewModel.callBack(call) },
                             size = 64.dp,
+                            containerColor = if (poster) posterGlassFill() else null,
+                            circleModifier = if (poster) Modifier.posterGlass() else Modifier,
                         )
                         RoundAction(
                             icon = ParloIcons.ChatCircleDots,
                             label = stringResource(R.string.feature_incall_message),
                             onClick = { ExternalActions.message(context, call.number) },
                             size = 64.dp,
+                            containerColor = if (poster) posterGlassFill() else null,
+                            circleModifier = if (poster) Modifier.posterGlass() else Modifier,
                         )
                     }
                 }

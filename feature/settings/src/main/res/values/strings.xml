@@ -58,6 +58,7 @@
     <string name="feature_settings_style_title">Call screen design</string>
     <string name="feature_settings_style_oneui">One UI</string>
     <string name="feature_settings_style_classic">Classic</string>
+    <string name="feature_settings_style_poster">Poster</string>
     <string name="feature_settings_display_summary">When the phone is locked, incoming calls always fill the screen.</string>
 
     <!-- Call alerts -->

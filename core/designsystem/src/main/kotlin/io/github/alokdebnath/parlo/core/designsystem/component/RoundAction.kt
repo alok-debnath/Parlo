@@ -49,6 +49,8 @@ fun RoundAction(
     shape: Shape = CircleShape,
     /** False when the caller plays its own haptic (a toggle's on/off, hang up's reject). */
     haptic: Boolean = true,
+    /** Extra drawing for the circle itself, applied inside its clip and under its colour: frosted glass, a rim. */
+    circleModifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
@@ -82,6 +84,7 @@ fun RoundAction(
             modifier = Modifier
                 .size(size)
                 .clip(shape)
+                .then(circleModifier)
                 // Scale the colour's own alpha: copy(alpha = 0.4f) would turn a transparent fill black.
                 .background(if (enabled) container else container.copy(alpha = container.alpha * 0.4f)),
             contentAlignment = Alignment.Center,

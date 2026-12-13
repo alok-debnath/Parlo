@@ -4,13 +4,17 @@ import android.Manifest
 import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.net.Uri
+import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.PhoneLookup
 import android.util.LruCache
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.model.CallerInfo
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -31,16 +35,42 @@ internal class ContactsCallerInfoRepository @Inject constructor(@ApplicationCont
     private val io: CoroutineDispatcher = Dispatchers.IO
     private val cache = LruCache<String, CallerInfo>(CACHE_SIZE)
 
+    // Any change to contacts (a new photo, a rename, a new number) clears the cache, so a call
+    // never shows a stale name or photo. Registered once contacts can be read.
+    private val watching = AtomicBoolean(false)
+
+    // Counts invalidations, so a lookup that raced one doesn't cache an out-of-date answer.
+    private val generation = AtomicInteger()
+    private val contactsChanged = object : ContentObserver(null) {
+        override fun onChange(selfChange: Boolean) = invalidate()
+    }
+
     override suspend fun lookup(number: String): CallerInfo {
         if (number.isBlank()) return CallerInfo.unknown(number)
         cache.get(number)?.let { return it }
         if (!canReadContacts()) return CallerInfo.unknown(number)
-        val info = withContext(io) { query(context.contentResolver, number) } ?: CallerInfo.unknown(number)
-        cache.put(number, info)
-        return info
+        return withContext(io) {
+            if (watching.compareAndSet(false, true)) {
+                runCatching {
+                    context.contentResolver.registerContentObserver(
+                        ContactsContract.AUTHORITY_URI,
+                        true,
+                        contactsChanged,
+                    )
+                }.onFailure { watching.set(false) }
+            }
+            val startedAt = generation.get()
+            val info = query(context.contentResolver, number) ?: CallerInfo.unknown(number)
+            // Contacts that changed during the query may have made this result stale: don't keep it.
+            if (generation.get() == startedAt) cache.put(number, info)
+            info
+        }
     }
 
-    override fun invalidate() = cache.evictAll()
+    override fun invalidate() {
+        generation.incrementAndGet()
+        if (cache.size() > 0) cache.evictAll()
+    }
 
     private fun canReadContacts() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
         PackageManager.PERMISSION_GRANTED

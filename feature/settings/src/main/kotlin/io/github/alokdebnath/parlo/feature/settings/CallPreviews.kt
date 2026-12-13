@@ -1,6 +1,7 @@
 package io.github.alokdebnath.parlo.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,6 +91,10 @@ internal fun CallDisplayPreview(display: CallDisplay) {
 internal fun CallStylePreview(style: CallStyle) {
     val white = Color.White.copy(alpha = 0.9f)
     val grey = Color.White.copy(alpha = 0.4f)
+    if (style == CallStyle.Poster) {
+        PosterPreview()
+        return
+    }
     Box(Modifier.fillMaxSize().callBackdrop(animate = false)) {
         when (style) {
             CallStyle.OneUi -> Column(
@@ -109,6 +115,8 @@ internal fun CallStylePreview(style: CallStyle) {
                     Dot(ParloRed, 14.dp)
                 }
             }
+
+            CallStyle.Poster -> Unit
 
             CallStyle.Classic -> Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp)) {
                 Line(34.dp, white, height = 6.dp)
@@ -140,4 +148,69 @@ internal fun CallStylePreview(style: CallStyle) {
             }
         }
     }
+}
+
+/** A tiny poster call screen: a photo-like gradient, the name on top, a blurred foot with glass dots. */
+@Composable
+private fun PosterPreview() {
+    val white = Color.White.copy(alpha = 0.9f)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.linearGradient(listOf(Color(0xFFE8935C), Color(0xFFB85C8A), Color(0xFF4A5DA8)))),
+    ) {
+        // The photo's face, a soft light blob.
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .padding(bottom = 22.dp)
+                .size(34.dp)
+                .background(
+                    Brush.radialGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent)),
+                    CircleShape,
+                ),
+        )
+        Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Line(34.dp, white, height = 6.dp)
+            Spacer(Modifier.height(5.dp))
+            Line(18.dp, Color.White.copy(alpha = 0.55f))
+        }
+        // The blur builds up from clear to strong towards the bottom.
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(64.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color(0xFF1B1530).copy(alpha = 0.55f),
+                            Color(0xFF1B1530).copy(alpha = 0.88f),
+                        ),
+                    ),
+                ),
+        )
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            repeat(3) { GlassDot(Color.White.copy(alpha = 0.28f), 11.dp) }
+        }
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Dot(ParloRed, 13.dp)
+        }
+    }
+}
+
+@Composable
+private fun GlassDot(color: Color, size: Dp) {
+    Box(
+        Modifier.size(
+            size,
+        ).clip(CircleShape).background(color).border(0.5.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+    )
 }
