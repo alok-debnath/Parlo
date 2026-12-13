@@ -26,4 +26,12 @@ Changes: the Linear icons are redrawn with a 1.75 stroke instead of 1.5, and con
 | [Haze](https://github.com/chrisbanes/haze) | Copyright Chris Banes | Apache License 2.0 |
 | [Conscrypt](https://github.com/google/conscrypt) | Copyright The Android Open Source Project | Apache License 2.0 |
 | [spake2-java](https://github.com/MuntashirAkon/spake2-java) | Copyright Muntashir Al-Islam | LGPL 3.0 |
+| [Coil](https://github.com/coil-kt/coil) | Copyright Coil Contributors | Apache License 2.0 |
+| [libphonenumber](https://github.com/google/libphonenumber) | Copyright The Libphonenumber Authors | Apache License 2.0 |
 | AndroidX, Jetpack Compose, Kotlin, Hilt | Copyright Google LLC and JetBrains s.r.o. | Apache License 2.0 |
+
+## Approaches adapted
+
+| Project | Copyright | Licence | Where |
+|---|---|---|---|
+| [scrcpy](https://github.com/Genymobile/scrcpy) `Workarounds` | Copyright Genymobile and Romain Vimont | Apache License 2.0 | `recorder/daemon/.../ShellEnvironment.kt` |

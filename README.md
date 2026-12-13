@@ -102,13 +102,26 @@ Before you open a pull request, run:
 
 ## Thanks
 
-Parlo learns from these open-source projects, and the roadmap follows their features:
+Parlo stands on the work of many open-source projects. Thank you to all of them.
 
-- [Fossify Phone](https://github.com/FossifyOrg/Phone) and [Fossify Contacts](https://github.com/FossifyOrg/Contacts)
-- [Koler](https://github.com/Chooloo/koler)
-- [ShizuCallRecorder](https://github.com/kitsumed/ShizuCallRecorder)
-- [JemRec](https://github.com/jemcik/JemRec)
-- [scrcpy](https://github.com/Genymobile/scrcpy), which showed that the shell user can record call audio
+**Ideas and features**
+
+- [Fossify Phone](https://github.com/FossifyOrg/Phone) and [Fossify Contacts](https://github.com/FossifyOrg/Contacts): the feature set Parlo's roadmap follows.
+- [Koler](https://github.com/Chooloo/koler): a modern take on what a dialer can look like.
+- [ShizuCallRecorder](https://github.com/kitsumed/ShizuCallRecorder): showed that two-way call recording works without root through a shell-level helper.
+- [JemRec](https://github.com/jemcik/JemRec): showed how to start that helper over the phone's own wireless debugging, without a computer.
+- [scrcpy](https://github.com/Genymobile/scrcpy): its audio workarounds showed how the shell user can capture call audio; Parlo's recorder follows the same approach.
+- [Shizuku](https://github.com/RikkaApps/Shizuku): the shell-access service Parlo can use to start its recorder.
+
+**Code and assets**
+
+- [spake2-java](https://github.com/MuntashirAkon/spake2-java) by Muntashir Al-Islam, for pairing with wireless debugging, and [libadb-android](https://github.com/MuntashirAkon/libadb-android), which showed how the pairing works.
+- [Haze](https://github.com/chrisbanes/haze) by Chris Banes, for the frosted-glass blur.
+- [Coil](https://github.com/coil-kt/coil), for loading contact photos.
+- [libphonenumber](https://github.com/google/libphonenumber), for understanding and formatting numbers.
+- [Solar icons](https://www.figma.com/community/file/1166831539721848736) by 480 Design, [Phosphor](https://github.com/phosphor-icons/core) for the WhatsApp logo, and the [Geist](https://github.com/vercel/geist-font) font.
+
+[NOTICE.md](NOTICE.md) lists the licences.
 
 ## License
 

@@ -88,6 +88,8 @@ Fix what it finds, or note why not, before the commit.
 
 ## Reusing other projects' code
 
+- Always credit what Parlo borrows, code or ideas: add the project to the Thanks section of README.md (what it gave Parlo, in one line) and, for code, assets or libraries, to NOTICE.md with its copyright and licence.
+
 - `kitsumed/ShizuCallRecorder` is GPL-3.0, so its code may be copied into Parlo.
 - `jemcik/JemRec`, `MuntashirAkon/libadb-android` (Apache-2.0 option) and `Genymobile/scrcpy` are Apache-2.0. Their code may be copied too, but keep their copyright notices and list them in a NOTICE file.
 - Never copy code from closed-source apps.
