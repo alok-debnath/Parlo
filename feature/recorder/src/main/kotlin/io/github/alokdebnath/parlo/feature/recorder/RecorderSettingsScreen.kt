@@ -122,6 +122,10 @@ fun RecorderSettingsScreen(
         viewModel.refresh()
         onPauseOrDispose {}
     }
+    var showComputer by remember { mutableStateOf(false) }
+    if (showComputer) {
+        StartFromComputerSheet(viewModel = viewModel, onDismiss = { showComputer = false })
+    }
     LargeHeaderList(
         title = stringResource(R.string.feature_recorder_record_calls),
         navigationIcon = {
@@ -203,6 +207,16 @@ fun RecorderSettingsScreen(
                     )
                 },
             ),
+        )
+        cardGroup(
+            "computer",
+            rows = listOf {
+                ParloRow(
+                    title = stringResource(R.string.feature_recorder_computer),
+                    subtitle = stringResource(R.string.feature_recorder_computer_summary),
+                    onClick = { showComputer = true },
+                )
+            },
         )
         item(key = "consent") {
             Text(

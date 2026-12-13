@@ -42,6 +42,14 @@ What to expect:
 - The recorder stops at every reboot. Starting it again needs Wi-Fi for a few seconds.
 - You need Developer options turned on once, for the pairing.
 
+Without Wi-Fi, you can start the recorder from a computer over USB instead. Turn on USB debugging, connect the phone, allow the prompt, then run (Record calls → Start from a computer shows this command for your install):
+
+```bash
+adb shell "content read --uri content://<package name>.recorder.start/script | sh"
+```
+
+Parlo serves that start script only to the shell user (or root), and each read creates a new token. The recorder keeps running after you unplug the cable while USB debugging stays on; run the command again after a restart.
+
 > [!WARNING]
 > Recording calls is illegal in some places without the consent of everyone on the call. Check the law where you live before you record.
 

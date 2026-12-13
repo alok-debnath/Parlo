@@ -116,4 +116,20 @@
     <string name="feature_recorder_carrier_turn_off_text">Unanswered calls will no longer go to your carrier\'s voicemail. If Parlo\'s recorder isn\'t running, they just keep ringing until the caller gives up. To turn it back on, dial **61*&lt;voicemail number&gt;**20# or use your phone\'s call forwarding settings.</string>
     <string name="feature_recorder_carrier_turn_off_confirm">Turn off</string>
     <string name="feature_recorder_carrier_failed">Your carrier or phone didn\'t accept the change. Try again.</string>
+    <string name="feature_recorder_computer">Start from a computer</string>
+    <string name="feature_recorder_computer_summary">Over a USB cable, without Wi-Fi</string>
+    <string name="feature_recorder_computer_intro">Use this if wireless debugging is not an option. A computer with a USB cable starts the recorder instead.</string>
+    <string name="feature_recorder_computer_step_tools">Install Android platform tools on the computer.</string>
+    <string name="feature_recorder_computer_tools_link">Get platform tools</string>
+    <string name="feature_recorder_computer_step_usb">On this phone, turn on USB debugging in Developer options.</string>
+    <string name="feature_recorder_computer_step_connect">Connect the phone with a cable and allow the prompt on its screen.</string>
+    <string name="feature_recorder_computer_step_run">Run these two commands in a terminal.</string>
+    <string name="feature_recorder_computer_step">%1$d. %2$s</string>
+    <string name="feature_recorder_computer_copy">Copy</string>
+    <string name="feature_recorder_computer_copied">Copied</string>
+    <string name="feature_recorder_computer_check">Check</string>
+    <string name="feature_recorder_computer_checking">Checking</string>
+    <string name="feature_recorder_computer_running">The recorder is running.</string>
+    <string name="feature_recorder_computer_not_running">The recorder is not running yet, or needs starting again.</string>
+    <string name="feature_recorder_computer_note">The recorder keeps running after you unplug the cable, as long as USB debugging stays on. After the phone restarts, run the second command again. No Wi-Fi is needed.</string>
 </resources>

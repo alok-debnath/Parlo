@@ -80,6 +80,9 @@ class RecordingSettingsViewModel @Inject constructor(
         viewModelScope.launch { recorder.refresh() }
     }
 
+    /** Whether the recorder answers and accepts the app right now; also updates the status card. */
+    suspend fun check(): Boolean = recorder.verify()
+
     fun startRecorder() {
         viewModelScope.launch {
             recorder.ensureRunning(settings.recordingSettings.first().mode == RecorderMode.KeepRunning)

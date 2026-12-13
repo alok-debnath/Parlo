@@ -32,6 +32,18 @@
     </queries>
 
     <application>
+        <!--
+            Exported so the shell user can read the start script from a computer over USB. The
+            provider itself refuses every other caller.
+        -->
+        <provider
+            android:name=".RecorderStartProvider"
+            android:authorities="${applicationId}.recorder.start"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:readPermission="android.permission.DUMP"
+            android:writePermission="android.permission.DUMP" />
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

@@ -14,17 +14,22 @@ import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.DaemonStatus
 import io.github.alokdebnath.parlo.recorder.daemon.ForwardingStatus
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
-import io.github.alokdebnath.parlo.recorder.daemon.RecorderDaemon
 import io.github.alokdebnath.parlo.recorder.daemon.StopResult
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -71,6 +76,11 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     private val discovery by lazy { AdbDiscovery(context) }
     private val client = DaemonClient(::token)
     private val launchLock = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val tokenLock = Any()
+
+    // Set from binder threads; guarded by tokenLock.
+    private var watchJob: Job? = null
 
     private val _state = MutableStateFlow(RecorderState(availabilityAtRest()))
     val state: StateFlow<RecorderState> = _state.asStateFlow()
@@ -80,6 +90,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     /** Checks whether the daemon is up and current, and updates [state]. */
     suspend fun refresh(): Boolean = io {
         val running = client.ping() == buildId()
+        // Also finds a daemon the app did not start (from a computer), so the screen shows it.
         _state.update {
             if (it.availability == RecorderAvailability.Starting) {
                 it
@@ -88,6 +99,14 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             }
         }
         running
+    }
+
+    /**
+     * Whether the daemon answers and accepts the saved token, which a computer's start may have
+     * left out of step. Also updates [state].
+     */
+    suspend fun verify(): Boolean = io {
+        client.ping() == buildId() && runCatching { client.status() }.isSuccess && refresh()
     }
 
     /**
@@ -192,6 +211,51 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
 
     fun isPaired(): Boolean = File(directory, PAIRED_MARKER).isFile && AdbKey.exists(directory)
 
+    /**
+     * The script a computer's `adb shell` runs to start the daemon over USB. The token it carries
+     * is the one already saved when that is valid, so reading the script again, or reading it
+     * without running it, never strands a running daemon; a new token is made only when none is
+     * saved. It is saved where [DaemonClient] looks, so the app can talk to the daemon the script
+     * starts.
+     */
+    internal fun usbStartScript(): String = synchronized(tokenLock) {
+        val token = savedToken() ?: Protocol.newToken().also(::saveToken)
+        watchForDaemon()
+        launchCommand(token) + "\n"
+    }
+
+    /** The saved token, or null when there is none or it is damaged. */
+    private fun savedToken(): String? = runCatching {
+        tokenFile.readText().trim().also { Protocol.tokenBytes(it) }
+    }.getOrNull()?.takeIf { it.length == TOKEN_LENGTH }
+
+    /** Writes to a temporary file and renames it, so a reader never sees half a token. */
+    private fun saveToken(token: String) {
+        directory.mkdirs()
+        val temporary = File(directory, "token.tmp")
+        temporary.writeText(token)
+        Files.move(temporary.toPath(), tokenFile.toPath(), StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    /** Notices a daemon started from outside the app, giving the script time to run. */
+    private fun watchForDaemon() {
+        watchJob?.cancel()
+        watchJob = scope.launch {
+            // The script first stops any older daemon, which would answer a poll made too early.
+            delay(WATCH_FIRST_POLL_MILLIS)
+            repeat(START_POLLS) {
+                if (client.ping() == buildId()) {
+                    // refresh leaves a launch that is in progress alone.
+                    refresh()
+                    return@launch
+                }
+                delay(START_POLL_MILLIS)
+            }
+        }
+    }
+
+    private fun launchCommand(token: String) = DaemonLaunch.command(context.applicationInfo.sourceDir, token, buildId())
+
     private suspend fun launch(keepRunning: Boolean): Boolean {
         val port = discovery.findConnectPort()
         if (port == null) {
@@ -201,7 +265,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         val token = Protocol.newToken()
         val launched = runCatching {
             AdbConnection.open(LOOPBACK, port, key).use { adb ->
-                tokenFile.writeText(token)
+                synchronized(tokenLock) { saveToken(token) }
                 adb.exec(launchCommand(token))
             }
         }
@@ -223,27 +287,6 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         Log.w(TAG, "The recorder did not answer after launch: ${launched.getOrNull()}")
         fail(RecorderProblem.DaemonDidNotStart, RecorderAvailability.Stopped)
         return false
-    }
-
-    /**
-     * Replaces any older daemon and starts this build's, detached from the ADB session so it
-     * keeps running after the connection closes. The token goes in the environment, which only
-     * the shell user can read, rather than in argv, which `ps` shows.
-     */
-    private fun launchCommand(token: String): String {
-        val dir = Protocol.WORK_DIR
-        val main = RecorderDaemon::class.java.name
-        return "mkdir -p $dir && chmod 700 $dir; " +
-            // -x matches the process name exactly; -f would also match this very shell, whose
-            // command line contains the name.
-            "pkill -x ${Protocol.PROCESS_NAME}; " +
-            "${Protocol.ENV_TOKEN}=$token ${Protocol.ENV_BUILD}=${buildId()} " +
-            "CLASSPATH=${context.applicationInfo.sourceDir} " +
-            "setsid nohup app_process / --nice-name=${Protocol.PROCESS_NAME} $main " +
-            "</dev/null >$dir/daemon.log 2>&1 & " +
-            // adbd ends the job when this command's stream closes, so stay until the daemon has
-            // detached into its own session and logged its first line.
-            "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -s $dir/daemon.log ] && break; sleep 0.2; done"
     }
 
     /** Changes whenever Parlo is updated, so an update replaces the running daemon. */
@@ -275,5 +318,7 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         const val PAIRED_MARKER = "paired"
         const val START_POLLS = 20
         const val START_POLL_MILLIS = 250L
+        const val WATCH_FIRST_POLL_MILLIS = 1_000L
+        const val TOKEN_LENGTH = 64
     }
 }
