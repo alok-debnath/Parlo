@@ -60,6 +60,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.MoreMenuButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ReportContentReady
 import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
@@ -100,6 +101,7 @@ fun RecentsScreen(
     viewModel: RecentsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    ReportContentReady(!state.loading)
     val notices by viewModel.notices.collectAsStateWithLifecycle()
     val openRecordingSettings by rememberUpdatedState(onOpenRecordingSettings)
     LaunchedEffect(viewModel) { viewModel.needsUser.collect { openRecordingSettings() } }
@@ -390,6 +392,9 @@ private fun RecentsList(
                                     viewModel.restoreTypedDigits(typed)
                                 }
                             },
+                            note = item.note,
+                            onSaveNote = viewModel::saveNote,
+                            onDeleteNote = viewModel::deleteNote,
                             onPlayVoiceMessage = viewModel::markHeard,
                             expanded = state.expandedKey == group.key,
                             selecting = state.selecting,

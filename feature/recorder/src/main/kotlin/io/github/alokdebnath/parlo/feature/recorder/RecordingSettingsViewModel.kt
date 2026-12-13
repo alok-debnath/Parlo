@@ -21,7 +21,6 @@ import io.github.alokdebnath.parlo.core.recorder.setupPhase
 import io.github.alokdebnath.parlo.core.recorder.shouldAutoStart
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +34,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class RecordingSettingsUiState(
     val recorder: RecorderState = RecorderState(),
@@ -44,7 +42,8 @@ data class RecordingSettingsUiState(
     val facts: SetupFacts? = null,
     /** A step's own action is under way (waiting for the root app or Shizuku's prompt). */
     val busyStep: SetupStep? = null,
-    val stoppedByUser: Boolean = false,
+    /** The user opened the method picker over a working setup; nothing is changed until they pick one. */
+    val changingRoute: Boolean = false,
     val assistantEnabled: Boolean = false,
     val assistantRingSeconds: Int = 0,
     val restore: RestoreStatus = RestoreStatus.Idle,
@@ -79,7 +78,7 @@ sealed interface RestoreStatus {
 private data class GuideState(
     val facts: SetupFacts? = null,
     val busyStep: SetupStep? = null,
-    val stoppedByUser: Boolean = false,
+    val changingRoute: Boolean = false,
 )
 
 @HiltViewModel
@@ -105,7 +104,7 @@ class RecordingSettingsViewModel @Inject constructor(
                 settings = recording,
                 facts = guideState.facts,
                 busyStep = guideState.busyStep,
-                stoppedByUser = guideState.stoppedByUser,
+                changingRoute = guideState.changingRoute,
                 assistantEnabled = assistant.enabled,
                 assistantRingSeconds = assistant.ringSeconds,
                 restore = restoreStatus,
@@ -127,7 +126,7 @@ class RecordingSettingsViewModel @Inject constructor(
                 // Only while the page is on screen, from facts read just now.
                 if (watching?.isActive != true) return@collect
                 val failed = state.recorder.problem != null
-                if (state.busyStep == null && shouldAutoStart(phase, state.stoppedByUser, state.starting, failed)) {
+                if (state.busyStep == null && !state.changingRoute && shouldAutoStart(phase, state.starting, failed)) {
                     startForSetup()
                 }
             }
@@ -155,11 +154,24 @@ class RecordingSettingsViewModel @Inject constructor(
 
     private suspend fun readFacts() {
         val facts = recorder.setupFacts()
-        val stopped = withContext(Dispatchers.IO) { recorder.isStoppedByUser() }
-        guide.update { it.copy(facts = facts, stoppedByUser = stopped) }
+        guide.update { it.copy(facts = facts) }
     }
 
-    fun chooseRoute(route: RecorderRoute?) {
+    /** Opens the method picker. Nothing is saved, so closing it leaves the recorder as it was. */
+    fun changeMethod() {
+        guide.update { it.copy(changingRoute = true) }
+    }
+
+    /** Closes the method picker and keeps the current method. */
+    fun keepMethod() {
+        guide.update { it.copy(changingRoute = false) }
+    }
+
+    /** A method was picked: the current one just closes the picker, another one becomes the chosen way. */
+    fun chooseRoute(route: RecorderRoute) {
+        val changing = guide.value.changingRoute
+        guide.update { it.copy(changingRoute = false) }
+        if (changing && route == recorder.state.value.route) return
         viewModelScope.launch {
             recorder.chooseRoute(route)
             readFacts()
@@ -194,13 +206,6 @@ class RecordingSettingsViewModel @Inject constructor(
     private suspend fun startForSetup() {
         recorder.startForSetup(settings.recordingSettings.first().mode == RecorderMode.KeepRunning)
         readFacts()
-    }
-
-    fun stopRecorder() {
-        viewModelScope.launch {
-            recorder.shutDown()
-            readFacts()
-        }
     }
 
     /** The audio permission was refused; [permanent] when the system will not ask again. */

@@ -1,6 +1,7 @@
 package io.github.alokdebnath.parlo.feature.incall
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -23,9 +24,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,14 +40,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import io.github.alokdebnath.parlo.core.recording.AssistancePhase
@@ -74,12 +82,31 @@ internal fun AssistantCall(
         )
         Spacer(Modifier.weight(1f))
         ListeningWave(active = assistance.phase == AssistancePhase.Recording)
-        Text(
-            text = stringResource(R.string.feature_incall_assistant_hint),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 40.dp, vertical = 16.dp),
+        AnimatedContent(
+            targetState = assistance.listening,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "assistant hint",
+            modifier = Modifier.fillMaxWidth(),
+        ) { listening ->
+            Text(
+                text = stringResource(
+                    if (listening) {
+                        R.string.feature_incall_assistant_hint_listening
+                    } else {
+                        R.string.feature_incall_assistant_hint
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 16.dp),
+            )
+        }
+        ListenToggle(
+            listening = assistance.listening,
+            enabled = assistance.phase != AssistancePhase.Saving,
+            onChange = { viewModel.setListening(call, it) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
         )
         Spacer(Modifier.weight(1f))
         Row(
@@ -102,6 +129,42 @@ internal fun AssistantCall(
                 enabled = assistance.phase != AssistancePhase.Saving,
             )
         }
+    }
+}
+
+/** "Listen in": hear the caller live. Off (the default) keeps the phone silent for a meeting. */
+@Composable
+private fun ListenToggle(
+    listening: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    val on = stringResource(R.string.feature_incall_listen_on)
+    val off = stringResource(R.string.feature_incall_listen_off)
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Card))
+            .toggleable(value = listening, enabled = enabled, role = Role.Switch) {
+                haptics.toggle(it)
+                onChange(it)
+            }
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .animateContentSize(ParloMotion.standard()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(ParloIcons.SpeakerHigh, contentDescription = null, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(stringResource(R.string.feature_incall_listen), style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (listening) on else off,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = listening, onCheckedChange = null, enabled = enabled)
     }
 }
 

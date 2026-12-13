@@ -42,7 +42,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
 //   progressive fallback looks banded).
 // Below 12: no RenderEffect, so no blur: glass is a stronger translucent fill with a lit rim, and
 //   the foot is a darker multi-stop gradient.
-// Blur effects off (Settings, or Android's battery saver): the same looks as below 12. Switching
+// Blur effects off (Settings, battery saver, or "Disable window blurs"): the same looks as below 12. Switching
 // crossfades between the two by [LocalCallFrost].
 
 /** The Poster's photo, which glass controls blur. Null over the Aurora and in previews. */

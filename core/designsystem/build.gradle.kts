@@ -10,4 +10,5 @@ dependencies {
     implementation(libs.haze.blur)
     implementation(libs.coil.compose)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
 }

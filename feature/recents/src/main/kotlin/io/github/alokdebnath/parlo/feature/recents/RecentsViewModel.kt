@@ -15,6 +15,7 @@ import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
 import io.github.alokdebnath.parlo.core.data.calllog.day
 import io.github.alokdebnath.parlo.core.data.calllog.groupCalls
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
+import io.github.alokdebnath.parlo.core.data.notes.CallNotesRepository
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
@@ -23,9 +24,11 @@ import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.SavedCallNote
 import io.github.alokdebnath.parlo.core.model.SavedTypedDigits
 import io.github.alokdebnath.parlo.core.model.SearchQuery
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
+import io.github.alokdebnath.parlo.core.model.assignCallNotes
 import io.github.alokdebnath.parlo.core.model.assignRecordings
 import io.github.alokdebnath.parlo.core.model.assignTypedDigits
 import io.github.alokdebnath.parlo.core.model.assignVoiceMessages
@@ -76,6 +79,8 @@ data class RecentItem(
     val voiceMessages: List<VoiceMessage>,
     /** What was typed on the keypad during the latest of these calls that has something kept. */
     val typedDigits: SavedTypedDigits? = null,
+    /** The note taken on the call screen during the latest of these calls that has one. */
+    val note: SavedCallNote? = null,
     /** Set while searching: how the call matched, for highlighting. */
     val match: CallMatch? = null,
 ) {
@@ -136,6 +141,7 @@ class RecentsViewModel @Inject constructor(
     recordingsRepository: RecordingsRepository,
     private val voiceMessagesRepository: VoiceMessagesRepository,
     private val typedDigitsRepository: TypedDigitsRepository,
+    private val notesRepository: CallNotesRepository,
     callAssistance: CallAssistance,
     private val callRecording: CallRecording,
     private val dismissals: RecentsDismissals,
@@ -219,7 +225,8 @@ class RecentsViewModel @Inject constructor(
         recordingsRepository.observeRecordings(),
         voiceMessagesRepository.observeMessages(),
         typedDigitsRepository.observe(),
-    ) { calls, recordings, messages, typed ->
+        notesRepository.observe(),
+    ) { calls, recordings, messages, typed, notes ->
         val byCall = assignVoiceMessages(calls, messages)
         val matched = byCall.values.flatten().map { it.id }.toSet()
         Attachments(
@@ -227,6 +234,7 @@ class RecentsViewModel @Inject constructor(
             byCall,
             messages.filter { it.id !in matched },
             assignTypedDigits(calls, typed),
+            assignCallNotes(calls, notes),
         )
     }.flowOn(Dispatchers.Default)
 
@@ -235,6 +243,7 @@ class RecentsViewModel @Inject constructor(
         val voiceMessages: Map<Long, List<VoiceMessage>>,
         val unmatched: List<VoiceMessage>,
         val typedDigits: Map<Long, SavedTypedDigits>,
+        val notes: Map<Long, SavedCallNote>,
     )
 
     /**
@@ -309,6 +318,7 @@ class RecentsViewModel @Inject constructor(
             } else {
                 entries.firstNotNullOfOrNull { attached.typedDigits[it.id] }
             },
+            note = if (attached.notes.isEmpty()) null else entries.firstNotNullOfOrNull { attached.notes[it.id] },
             match = match,
         )
 
@@ -538,6 +548,15 @@ class RecentsViewModel @Inject constructor(
     /** Brings back digits just forgotten, from the message's Undo. */
     fun restoreTypedDigits(typed: SavedTypedDigits) {
         committer.launch { typedDigitsRepository.save(typed.phoneNumber, typed.callStartedAt, typed.digits) }
+    }
+
+    /** Keeps [text] as the note of the call [note] belongs to; also brings back a deleted note. */
+    fun saveNote(note: SavedCallNote, text: String) {
+        committer.launch { notesRepository.save(note.phoneNumber, note.callStartedAt, text) }
+    }
+
+    fun deleteNote(note: SavedCallNote) {
+        committer.launch { notesRepository.delete(note) }
     }
 
     @android.annotation.SuppressLint("MissingPermission") // The default dialer holds CALL_PHONE.

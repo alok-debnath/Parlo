@@ -16,6 +16,8 @@ import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
 import io.github.alokdebnath.parlo.core.data.contacts.RoomContactTrashRepository
 import io.github.alokdebnath.parlo.core.data.contacts.SystemContactGroupsRepository
 import io.github.alokdebnath.parlo.core.data.contacts.SystemContactsRepository
+import io.github.alokdebnath.parlo.core.data.notes.CallNotesRepository
+import io.github.alokdebnath.parlo.core.data.notes.RoomCallNotesRepository
 import io.github.alokdebnath.parlo.core.data.repository.LocalRecordingsRepository
 import io.github.alokdebnath.parlo.core.data.repository.LocalVoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
@@ -57,4 +59,7 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindTypedDigitsRepository(impl: RoomTypedDigitsRepository): TypedDigitsRepository
+
+    @Binds
+    abstract fun bindCallNotesRepository(impl: RoomCallNotesRepository): CallNotesRepository
 }

@@ -3,6 +3,7 @@ package io.github.alokdebnath.parlo
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
+import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 import io.github.alokdebnath.parlo.core.data.updates.AppUpdates
 import javax.inject.Inject
@@ -14,6 +15,9 @@ class ParloApplication : Application() {
     @Inject lateinit var typedDigits: TypedDigitsRepository
 
     @Inject lateinit var appUpdates: AppUpdates
+
+    // Created at start-up so the recordings are already read when a screen asks for them.
+    @Inject lateinit var recordings: RecordingsRepository
 
     @Inject @ApplicationScope
     lateinit var appScope: CoroutineScope

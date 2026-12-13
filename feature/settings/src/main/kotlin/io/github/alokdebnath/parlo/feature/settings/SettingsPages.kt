@@ -30,11 +30,11 @@ import io.github.alokdebnath.parlo.core.designsystem.component.DeviceCanBlur
 import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.LauncherNamesChoice
+import io.github.alokdebnath.parlo.core.designsystem.component.LocalSystemBlurAllowed
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.cardItem
-import io.github.alokdebnath.parlo.core.designsystem.component.rememberSystemBlurAllowed
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
@@ -87,7 +87,7 @@ internal fun Page(
 internal fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val look by viewModel.launcherLook.collectAsStateWithLifecycle()
-    val systemBlur = rememberSystemBlurAllowed()
+    val systemBlur = LocalSystemBlurAllowed.current
     val resources = LocalResources.current
     Page(R.string.feature_settings_appearance, navigator, loaded = state.loaded) {
         cardItem("theme") {
@@ -112,7 +112,8 @@ internal fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsVie
             "blur",
             rows = listOf {
                 // Before Android 12 there is no blur to turn on. While Android has turned blur off
-                // (battery saver), the switch keeps the user's choice and a note says why it rests.
+                // (battery saver, or the developer option), the switch keeps the user's choice and a note says
+                // why it rests.
                 Column {
                     SwitchRow(
                         stringResource(R.string.feature_settings_blur),

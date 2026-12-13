@@ -64,6 +64,21 @@
     <string name="feature_recents_typed_add_contact">Add what was typed to contacts</string>
     <string name="feature_recents_typed_forgotten">Typed digits forgotten</string>
     <string name="feature_recents_typed_delete">Forget what was typed</string>
+    <string name="feature_recents_note_label">Note</string>
+    <string name="feature_recents_note_copied">Copied</string>
+    <string name="feature_recents_note_copy">Copy note</string>
+    <string name="feature_recents_note_edit">Edit note</string>
+    <string name="feature_recents_note_save">Save</string>
+    <string name="feature_recents_note_hint">Type a note…</string>
+    <string name="feature_recents_note_clear">Clear note</string>
+    <string name="feature_recents_note_delete">Delete note</string>
+    <string name="feature_recents_note_deleted">Note deleted</string>
+    <string name="feature_recents_note_more">Show whole note</string>
+    <string name="feature_recents_note_less">Show less</string>
+    <string name="feature_recents_recordings_count">%1$d recordings</string>
+    <string name="feature_recents_show_recordings">Show %1$d recordings</string>
+    <string name="feature_recents_hide_recordings">Hide</string>
+    <string name="feature_recents_hide_recordings_description">Hide recordings</string>
     <string name="feature_recents_play_recording">Play recording</string>
     <string name="feature_recents_pause_recording">Pause recording</string>
     <string name="feature_recents_recording_unavailable">Can\'t play this recording</string>
@@ -120,8 +135,5 @@
     <string name="feature_recents_open_keypad">Open keypad</string>
     <string name="feature_recents_close">Close</string>
     <string name="feature_recents_play">Play</string>
-    <string name="feature_recents_play_numbered">Play %1$d</string>
-    <string name="feature_recents_play_recording_of">Play recording %1$d of %2$d</string>
-    <string name="feature_recents_close_player">Close player</string>
     <string name="feature_recents_number_copied">Number copied</string>
 </resources>

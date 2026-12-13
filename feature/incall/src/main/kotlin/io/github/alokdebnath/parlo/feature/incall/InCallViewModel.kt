@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
+import io.github.alokdebnath.parlo.core.data.notes.CallNotesRepository
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 import io.github.alokdebnath.parlo.core.model.AudioRoute
@@ -63,11 +64,16 @@ data class InCallUiState(
      * Kept for as long as this screen lives, so it survives hiding the keypad and the call ending.
      */
     val typedDigits: Map<String, String> = emptyMap(),
+    /** The note typed on the call screen, by call id. Kept as long as the call is known, and while the ended screen shows. */
+    val notes: Map<String, String> = emptyMap(),
 ) {
     fun caller(call: OngoingCall): CallerInfo = callers[call.number] ?: CallerInfo.unknown(call.number)
 
     /** What was typed on the keypad during [call]; empty when nothing was. */
     fun typed(call: OngoingCall): String = typedDigits[call.id].orEmpty()
+
+    /** The note typed during [call]; empty when there is none. */
+    fun note(call: OngoingCall): String = notes[call.id].orEmpty()
 }
 
 private const val DIALING_TIMEOUT_MILLIS = 5_000L
@@ -78,7 +84,8 @@ private data class Extras(
     val recording: ActiveRecording?,
     val assisting: ActiveAssistance?,
     val dialing: Boolean,
-    val typedDigits: Map<String, String>,
+    /** What was typed on the keypad, and the notes, by call id. */
+    val texts: Pair<Map<String, String>, Map<String, String>>,
 )
 
 @HiltViewModel
@@ -91,6 +98,7 @@ class InCallViewModel @Inject constructor(
     private val callAssistance: CallAssistance,
     private val callPlacer: CallPlacer,
     private val savedDigits: TypedDigitsRepository,
+    private val savedNotes: CallNotesRepository,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel(),
     CallActions {
@@ -99,6 +107,13 @@ class InCallViewModel @Inject constructor(
     private val accounts = MutableStateFlow<List<PhoneAccount>>(emptyList())
     private val dialing = MutableStateFlow(false)
     private val typedDigits = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val notes = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** When each noted call started, fixed at its first note so later edits replace the same row. */
+    private val noteStarts = ConcurrentHashMap<String, Long>()
+
+    /** The pending write of each call's note. */
+    private val noteWrites = ConcurrentHashMap<String, Job>()
 
     /** Every call seen, as it was last seen: what is kept of a call that Telecom has since dropped. */
     private val lastSeen = ConcurrentHashMap<String, OngoingCall>()
@@ -113,9 +128,16 @@ class InCallViewModel @Inject constructor(
         controller.state,
         callers,
         settings.callSettings,
-        combine(accounts, callRecorder.active, callAssistance.active, dialing, typedDigits, ::Extras),
+        combine(
+            accounts,
+            callRecorder.active,
+            callAssistance.active,
+            dialing,
+            combine(typedDigits, notes, ::Pair),
+            ::Extras,
+        ),
         lastCall,
-    ) { calls, callers, settings, (accounts, recording, assisting, dialing, typed), last ->
+    ) { calls, callers, settings, (accounts, recording, assisting, dialing, texts), last ->
         InCallUiState(
             calls = calls,
             callers = callers,
@@ -128,7 +150,8 @@ class InCallViewModel @Inject constructor(
             canAssist = callAssistance.isSupported,
             assisting = assisting,
             dialing = dialing,
-            typedDigits = typed,
+            typedDigits = texts.first,
+            notes = texts.second,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InCallUiState())
 
@@ -142,6 +165,8 @@ class InCallViewModel @Inject constructor(
                 // What was typed lives as long as its call, and then while the ended screen shows it.
                 val kept = state.calls.mapTo(mutableSetOf()) { it.id } + listOfNotNull(lastCall.value?.id)
                 typedDigits.update { TypedDigits.prune(it, kept) }
+                notes.update { it.filterKeys { id -> id in kept } }
+                noteStarts.keys.retainAll { it in kept }
                 forgetFinishedCalls(state)
                 state.calls.map { it.number }.distinct().filter { it !in callers.value }.forEach(::lookUp)
                 if (state.calls.any { it.state == CallState.SelectingAccount } &&
@@ -287,6 +312,23 @@ class InCallViewModel @Inject constructor(
         typedDigits.value = emptyMap()
     }
 
+    /**
+     * Sets the note of [call] and keeps it a moment after the last key. The write runs on the
+     * application scope with the text it was given, so a call ending, the screen closing or the
+     * app going away mid-sentence still keeps what was typed.
+     */
+    override fun setNote(call: OngoingCall, text: String) {
+        val note = text.take(CallNotesRepository.MAX_LENGTH)
+        notes.update { it + (call.id to note) }
+        val startedAt = noteStarts.getOrPut(call.id) { call.connectedAtMillis ?: System.currentTimeMillis() }
+        noteWrites.remove(call.id)?.cancel()
+        noteWrites[call.id] = appScope.launch {
+            delay(WRITE_DEBOUNCE_MILLIS)
+            noteWrites.remove(call.id)
+            savedNotes.save(call.number, startedAt, note)
+        }
+    }
+
     override fun continuePostDial(call: OngoingCall, proceed: Boolean) = controller.continuePostDial(call.id, proceed)
 
     override fun merge() = controller.merge()
@@ -316,4 +358,6 @@ class InCallViewModel @Inject constructor(
 
     /** Takes the call back from the assistant. */
     override fun takeOver(call: OngoingCall) = callAssistance.takeOver(call.id)
+
+    override fun setListening(call: OngoingCall, on: Boolean) = callAssistance.setListening(call.id, on)
 }

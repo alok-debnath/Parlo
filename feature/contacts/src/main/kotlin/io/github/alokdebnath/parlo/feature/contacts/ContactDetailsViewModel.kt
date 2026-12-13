@@ -72,6 +72,11 @@ class ContactDetailsViewModel @AssistedInject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContactDetailsUiState())
 
+    init {
+        // Read now so the editor, if opened from here, draws its real form on its first frame.
+        viewModelScope.launch { contacts.loadDraft(contactId) }
+    }
+
     @SuppressLint("MissingPermission") // The default dialer holds CALL_PHONE.
     fun call(number: String) = callPlacer.placeCall(number)
 

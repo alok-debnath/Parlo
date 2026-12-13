@@ -8,14 +8,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -54,6 +51,7 @@ internal fun callMenuEntries(
     held: OngoingCall?,
     state: InCallUiState,
     onShowConference: () -> Unit,
+    onShowNote: () -> Unit,
     viewModel: CallActions,
 ): List<MenuEntry> {
     val context = LocalContext.current
@@ -64,9 +62,11 @@ internal fun callMenuEntries(
     val canRecord = state.canRecord
     val resources = LocalResources.current
     val showConference by rememberUpdatedState(onShowConference)
+    val showNote by rememberUpdatedState(onShowNote)
+    val hasNote = state.note(call).isNotEmpty()
     // Rebuilt only when what it shows changes, not on every timer tick.
     val keys = arrayOf(call.id, call.state, call.capabilities, call.number, call.isConference, held?.id)
-    return remember(*keys, canRecord, recording, contactId, resources) {
+    return remember(*keys, canRecord, recording, contactId, hasNote, resources) {
         buildList {
             if (canRecord) {
                 add(
@@ -90,6 +90,14 @@ internal fun callMenuEntries(
                     ) { viewModel.toggleHold(call) },
                 )
             }
+            // Extras live here, not on the grid: the screen keeps to the core controls.
+            add(
+                MenuEntry(
+                    resources.getString(
+                        if (hasNote) R.string.feature_incall_note_edit else R.string.feature_incall_note_take,
+                    ),
+                ) { showNote() },
+            )
             if (held != null) {
                 add(MenuEntry(resources.getString(R.string.feature_incall_swap), onClick = viewModel::swap))
             }
@@ -176,8 +184,10 @@ private fun CallControl(
 /**
  * The six controls in two rows of three: Add call or Merge, Record or Hold, Bluetooth (or Hold,
  * when there is no headset and Record took its place); Speaker, Mute, Keypad. Rarer actions live
- * in the ⋮ menu. [keypad] is the keypad's progress: as it opens the controls fold away one after
- * another to make room for the keys. On the [poster] they rise in one row after another.
+ * in the ⋮ menu. [keypad] is the keypad's progress: as it opens the first row folds away one
+ * control after another to make room for the keys, which rise above the second row. That row
+ * stays, and its Keypad button, where the thumb just pressed it, becomes Hide: the same spot
+ * that opened the keypad closes it. On the [poster] the rows rise in one after another.
  */
 @Composable
 internal fun CallControlGrid(
@@ -189,6 +199,10 @@ internal fun CallControlGrid(
     poster: Boolean,
     modifier: Modifier = Modifier,
     keypad: () -> Float = { 0f },
+    keypadShown: Boolean = false,
+    onHideKeypad: () -> Unit = {},
+    /** Told the height of the second row, the one that stays while the keys are up. */
+    onBottomRowHeight: (Int) -> Unit = {},
 ) {
     val audio = state.calls.audio
     val on = stringResource(R.string.feature_incall_on)
@@ -218,7 +232,8 @@ internal fun CallControlGrid(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ButtonRow(if (poster) Modifier.riseIn(0) else Modifier) {
+        // Folded away behind the keys: out of reach for touch and TalkBack too.
+        ButtonRow((if (poster) Modifier.riseIn(0) else Modifier).inert(keypadShown)) {
             if (canMerge) {
                 CallControl(
                     ParloIcons.ArrowsMerge,
@@ -277,12 +292,11 @@ internal fun CallControlGrid(
                 }
             }
         }
-        ButtonRow(if (poster) Modifier.riseIn(1) else Modifier) {
+        ButtonRow((if (poster) Modifier.riseIn(1) else Modifier).onSizeChanged { onBottomRowHeight(it.height) }) {
             CallControl(
                 icon = ParloIcons.SpeakerHigh,
                 label = stringResource(R.string.feature_incall_speaker),
                 onClick = viewModel::toggleSpeaker,
-                modifier = Modifier.morphOut(keypad, 3),
                 checked = audio.route == AudioRoute.Speaker,
                 stateDescription = if (audio.route == AudioRoute.Speaker) on else off,
             )
@@ -290,41 +304,32 @@ internal fun CallControlGrid(
                 icon = if (audio.muted) ParloIcons.MicrophoneSlash else ParloIcons.Microphone,
                 label = stringResource(R.string.feature_incall_mute),
                 onClick = { viewModel.toggleMute(audio.muted) },
-                modifier = Modifier.morphOut(keypad, 4),
                 checked = audio.muted,
                 enabled = CallCapability.Mute in call.capabilities || audio.muted,
                 stateDescription = if (audio.muted) on else off,
             )
             CallControl(
-                icon = ParloIcons.Keypad,
-                label = stringResource(R.string.feature_incall_keypad),
-                onClick = onShowKeypad,
-                modifier = Modifier.morphOut(keypad, 5),
-                // Tones need an active call: not while it is on hold or still dialling.
-                enabled = call.state == CallState.Active,
+                icon = if (keypadShown) ParloIcons.X else ParloIcons.Keypad,
+                label = stringResource(
+                    if (keypadShown) R.string.feature_incall_hide else R.string.feature_incall_keypad,
+                ),
+                onClick = if (keypadShown) onHideKeypad else onShowKeypad,
+                // Tones need an active call: not while it is on hold or still dialling. Hide is always there.
+                enabled = keypadShown || call.state == CallState.Active,
             )
         }
     }
 }
 
-/**
- * The bottom row: the red end button in the middle, solid so it never reads as one more control,
- * and, while the keypad is open, Hide beside it.
- */
+/** The bottom row: the red end button in the middle, solid so it never reads as one more control. */
 @Composable
-internal fun EndCallRow(
-    onEnd: () -> Unit,
-    keypadShown: Boolean,
-    onHideKeypad: () -> Unit,
-    poster: Boolean,
-    modifier: Modifier = Modifier,
-) {
+internal fun EndCallRow(onEnd: () -> Unit, poster: Boolean, modifier: Modifier = Modifier) {
     val haptics = rememberHaptics()
     Row(
         modifier = modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.weight(1f))
         RoundAction(
             modifier = if (poster) Modifier.riseIn(2) else Modifier,
             icon = ParloIcons.PhoneDisconnectFill,
@@ -339,15 +344,6 @@ internal fun EndCallRow(
             showLabel = false,
             haptic = false,
         )
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = keypadShown,
-                enter = fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.bouncy(), initialScale = 0.8f),
-                exit = fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard(), targetScale = 0.8f),
-            ) {
-                HideKeypadButton(onHideKeypad)
-            }
-        }
     }
 }
 
@@ -359,7 +355,7 @@ internal fun EndCallRow(
 internal fun CallPanel(call: OngoingCall, state: InCallUiState, viewModel: CallActions, poster: Boolean) {
     Column {
         CallControlGrid(call, state, onShowKeypad = {}, onShowAudio = {}, viewModel = viewModel, poster = poster)
-        EndCallRow(onEnd = {}, keypadShown = false, onHideKeypad = {}, poster = poster)
+        EndCallRow(onEnd = {}, poster = poster)
     }
 }
 

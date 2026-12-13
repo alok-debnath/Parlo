@@ -45,6 +45,9 @@ interface CallActions {
     /** Forgets everything typed, once the ended screen that offers it has gone. */
     fun clearTyped()
 
+    /** Keeps [text] as the note of [call], shown with the call in Recents; blank removes it. */
+    fun setNote(call: OngoingCall, text: String)
+
     fun continuePostDial(call: OngoingCall, proceed: Boolean)
 
     fun merge()
@@ -65,4 +68,7 @@ interface CallActions {
 
     /** Takes the call back from the assistant. */
     fun takeOver(call: OngoingCall)
+
+    /** While the assistant takes a message the phone is silent; this plays the caller live, or goes silent again. */
+    fun setListening(call: OngoingCall, on: Boolean)
 }

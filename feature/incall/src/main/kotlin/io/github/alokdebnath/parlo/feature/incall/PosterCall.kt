@@ -279,10 +279,12 @@ internal fun PosterHeader(
     keypad: () -> Float = { 0f },
     digits: String? = null,
     keypadShown: Boolean = false,
+    /** How far the name shrinks: with the keypad by default, or with whatever else covers the stage. */
+    compact: () -> Float = keypad,
 ) {
     CompositionLocalProvider(LocalTextStyle provides posterTextStyle()) {
         Column(Modifier.fillMaxWidth().padding(top = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            CallTitle(call, state, compact = keypad)
+            CallTitle(call, state, compact = compact)
             if (digits != null) DtmfDigits(digits, keypad, shown = keypadShown)
             Spacer(Modifier.height(10.dp))
             CallStatusLine(call, recordingSince, sideClearance = 24.dp)

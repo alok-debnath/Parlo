@@ -33,6 +33,12 @@ interface ContactsRepository {
     /** The editable fields of a contact, from its first raw contact. */
     suspend fun loadDraft(contactId: Long): ContactDraft?
 
+    /**
+     * The draft [loadDraft] read for [contactId] a moment ago, or null. It lets the editor open with the real
+     * form on its first frame; the editor still reads again and replaces it if the contact has changed.
+     */
+    fun cachedDraft(contactId: Long): ContactDraft?
+
     /** Creates or updates a contact; returns its contact id. */
     suspend fun save(draft: ContactDraft): Long?
 

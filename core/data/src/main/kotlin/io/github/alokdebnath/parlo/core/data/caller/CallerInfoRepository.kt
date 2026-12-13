@@ -29,6 +29,9 @@ import kotlinx.coroutines.withContext
 interface CallerInfoRepository {
     suspend fun lookup(number: String): CallerInfo
 
+    /** The answer a recent [lookup] found, if still current; read from memory, so a screen can start with it. */
+    fun cached(number: String): CallerInfo?
+
     /** Forgets cached results, after contacts change. */
     fun invalidate()
 
@@ -54,6 +57,8 @@ internal class ContactsCallerInfoRepository @Inject constructor(@ApplicationCont
     private val contactsChanged = object : ContentObserver(null) {
         override fun onChange(selfChange: Boolean) = invalidate()
     }
+
+    override fun cached(number: String): CallerInfo? = cache.get(number)
 
     override suspend fun lookup(number: String): CallerInfo {
         if (number.isBlank()) return CallerInfo.unknown(number)
@@ -95,7 +100,7 @@ internal class ContactsCallerInfoRepository @Inject constructor(@ApplicationCont
         val projection = arrayOf(
             PhoneLookup._ID,
             PhoneLookup.DISPLAY_NAME,
-            PhoneLookup.PHOTO_THUMBNAIL_URI,
+            PhoneLookup.PHOTO_URI,
             PhoneLookup.TYPE,
             PhoneLookup.LABEL,
             PhoneLookup.PHOTO_FILE_ID,

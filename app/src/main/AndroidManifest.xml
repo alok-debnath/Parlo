@@ -40,6 +40,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:screenOrientation="portrait"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
@@ -98,7 +99,7 @@
             android:exported="false"
             android:noHistory="true"
             android:taskAffinity=""
-            android:theme="@style/Theme.Parlo" />
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <!--
             The launcher icons: a Phone icon and a Contacts icon (which opens on Contacts, like

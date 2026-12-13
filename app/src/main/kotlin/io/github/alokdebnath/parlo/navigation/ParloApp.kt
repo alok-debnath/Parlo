@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -242,6 +243,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
     val gestureScope = rememberCoroutineScope()
     val view = LocalView.current
     val density = LocalDensity.current
+    val pageShift = remember(density) { with(density) { ScreenTransitions.SHIFT.roundToPx() } }
     val back = remember(gestureScope, view, density) {
         CrossActivityBack(gestureScope, cornerRadius = { view.windowCornerRadius(density) })
     }
@@ -376,15 +378,12 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                             // Only the screens are blurred behind the tab bar and the menus, never
                             // the bars themselves.
                             modifier = Modifier.fillMaxSize().frostSource(),
-                            transitionSpec = { ScreenTransitions.push },
+                            transitionSpec = { ScreenTransitions.push(pageShift) },
                             popTransitionSpec = {
-                                if (back.isLeaving(
-                                        initialState.key,
-                                    )
-                                ) {
+                                if (back.isLeaving(initialState.key)) {
                                     ScreenTransitions.afterGesture
                                 } else {
-                                    ScreenTransitions.pop
+                                    ScreenTransitions.pop(pageShift)
                                 }
                             },
                         )
@@ -396,13 +395,27 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                 var lastTab by remember { mutableStateOf(current ?: TopLevelDestination.entries.first()) }
                 if (current != null) lastTab = current
                 val showTabs = current != null && tabBar.visible
+                // The bar belongs to the tab screen: when a screen opens over it, or a button
+                // goes back to it, it moves with that screen. It only slides down and up on its
+                // own when a tab screen hides it, as for search.
+                val barWithPage = rememberBarWithPage(onTab = current != null, visible = tabBar.visible)
+                val barEnter = if (barWithPage) {
+                    ScreenTransitions.returnWithPage(pageShift)
+                } else {
+                    slideInVertically(ParloMotion.standard()) { it } + fadeIn(ParloMotion.standard())
+                }
+                val barExit = if (barWithPage) {
+                    ScreenTransitions.leaveWithPage(pageShift)
+                } else {
+                    slideOutVertically(ParloMotion.standard()) { it } + fadeOut(ParloMotion.standard())
+                }
                 // A soft fade behind the floating bar, so the list dissolves under it instead of
                 // running into it.
                 AnimatedVisibility(
                     visible = showTabs,
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = fadeIn(ParloMotion.standard()),
-                    exit = fadeOut(ParloMotion.standard()),
+                    enter = if (barWithPage) barEnter else fadeIn(ParloMotion.standard()),
+                    exit = if (barWithPage) barExit else fadeOut(ParloMotion.standard()),
                 ) {
                     val page = MaterialTheme.colorScheme.background
                     Box(
@@ -423,8 +436,8 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                 AnimatedVisibility(
                     visible = showTabs,
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = slideInVertically(ParloMotion.standard()) { it } + fadeIn(ParloMotion.standard()),
-                    exit = slideOutVertically(ParloMotion.standard()) { it } + fadeOut(ParloMotion.standard()),
+                    enter = barEnter,
+                    exit = barExit,
                 ) {
                     BottomTabs(current = lastTab, onSelect = { backStack.showTopLevel(it.key) })
                 }
@@ -476,3 +489,33 @@ private val BOTTOM_FADE = 88.dp
 
 /** Room for the floating tab bar under a message. */
 private val TAB_BAR_CLEARANCE = 84.dp
+
+/**
+ * Whether the tab bar's last show or hide came from moving between a tab screen and a screen
+ * opened over it (it then moves with the page) or from the tab screen itself hiding it. Plain
+ * fields, not state: the answer must hold for the whole animation, not flip on the next frame.
+ */
+private class BarMotion(var onTab: Boolean, var visible: Boolean) {
+    var withPage = false
+}
+
+/**
+ * Whether the bar moves with the page, decided from what changed since the last applied composition. It is
+ * worked out without writing anything during composition; the result is stored afterwards, so it holds for the
+ * whole animation instead of flipping on the next frame.
+ */
+@Composable
+private fun rememberBarWithPage(onTab: Boolean, visible: Boolean): Boolean {
+    val last = remember { BarMotion(onTab, visible) }
+    val withPage = when {
+        onTab != last.onTab -> true
+        visible != last.visible -> false
+        else -> last.withPage
+    }
+    SideEffect {
+        last.onTab = onTab
+        last.visible = visible
+        last.withPage = withPage
+    }
+    return withPage
+}

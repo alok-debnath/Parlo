@@ -50,9 +50,8 @@ enum class RecorderAvailability {
     Running,
 }
 
-/** Set up and wanted, but down: stopping it on purpose is not a pause. */
-internal fun isPaused(availability: RecorderAvailability, stoppedByUser: Boolean) =
-    availability == RecorderAvailability.Stopped && !stoppedByUser
+/** Set up and wanted, but down. */
+internal fun isPaused(availability: RecorderAvailability) = availability == RecorderAvailability.Stopped
 
 data class RecorderState(
     val availability: RecorderAvailability = RecorderAvailability.NotSetUp,
@@ -62,7 +61,15 @@ data class RecorderState(
     val route: RecorderRoute? = null,
     /** True once [route] has started the recorder, so the recorder being down is a pause. */
     val setUp: Boolean = false,
-)
+    /**
+     * The way that worked before the user switched to [route], while [route] isn't set up yet. It
+     * keeps starting the recorder (after a restart, for a call) until [route] has worked once.
+     */
+    val previousRoute: RecorderRoute? = null,
+) {
+    /** The way that starts the recorder for calls: [route] once set up, else [previousRoute]. */
+    val workingRoute: RecorderRoute? get() = if (setUp) route else previousRoute
+}
 
 /** Why setting up or starting the recorder failed, each with its own explanation in the UI. */
 enum class RecorderProblem {
@@ -120,7 +127,6 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     /** Checks whether the daemon is up and current, and updates [state]. */
     suspend fun refresh(): Boolean = io {
         val running = client.ping() == buildId()
-        if (running) clearStoppedByUser()
         // Also finds a daemon the app did not start (from a computer), so the screen shows it.
         _state.update {
             if (it.availability == RecorderAvailability.Starting) {
@@ -161,14 +167,19 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         true
     }
 
+    /** The way [start] is launching the daemon through; read when the daemon answers. */
+    @Volatile
+    private var launching: RecorderRoute? = null
+
     /**
-     * Starts the daemon through the chosen way if it isn't already running. Over wireless
-     * debugging with [keepRunning], it then switches wireless debugging off, which only happens
-     * while USB debugging keeps adbd (and so the daemon) alive.
+     * Starts the daemon if it isn't already running, through the way that works (during a switch,
+     * the previous way). Over wireless debugging with [keepRunning], it then switches wireless
+     * debugging off, which only happens while USB debugging keeps adbd (and so the daemon) alive.
      */
     suspend fun ensureRunning(keepRunning: Boolean): Boolean = launchLock.withLock {
         if (refresh()) return@withLock true
-        start(keepRunning)
+        val state = _state.value
+        start(keepRunning, state.workingRoute ?: state.route)
     }
 
     /**
@@ -177,11 +188,11 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
      */
     suspend fun startForSetup(keepRunning: Boolean): Boolean = launchLock.withLock {
         if (refresh() && _state.value.setUp) return@withLock true
-        start(keepRunning)
+        start(keepRunning, _state.value.route)
     }
 
-    private suspend fun start(keepRunning: Boolean): Boolean {
-        val route = _state.value.route ?: RecorderRoute.WirelessDebugging
+    private suspend fun start(keepRunning: Boolean, way: RecorderRoute?): Boolean {
+        val route = way ?: RecorderRoute.WirelessDebugging
         if (route == RecorderRoute.Computer) {
             fail(RecorderProblem.NeedsComputer)
             return false
@@ -191,15 +202,17 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             return false
         }
         _state.update { it.copy(availability = RecorderAvailability.Starting, problem = null) }
+        launching = route
         return try {
             io {
                 when (route) {
                     RecorderRoute.Root -> launchAsRoot()
                     RecorderRoute.Shizuku -> launchThroughShizuku()
                     else -> launchOverWirelessDebugging(keepRunning)
-                } && route == _state.value.route
+                }
             }
         } finally {
+            launching = null
             // A cancelled start must not leave the state at Starting.
             _state.update {
                 if (it.availability ==
@@ -213,23 +226,26 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         }
     }
 
-    /** Stops the daemon, for "Stop recorder". */
-    suspend fun shutDown() = io {
-        runCatching { directory.mkdirs() }
-        File(directory, STOPPED_MARKER).writeText(System.currentTimeMillis().toString())
-        client.quit()
-        _state.update { it.copy(availability = availabilityAtRest(), problem = null) }
-    }
-
     /**
-     * Picks how the recorder is started; null goes back to choosing. A running recorder keeps
-     * running until the new way has started its own, so recording never stops halfway through setup.
+     * Picks how the recorder is started; null goes back to choosing. Switching away from a way
+     * that works keeps that way as [RecorderState.previousRoute]: it goes on starting the
+     * recorder, after a restart too, until the new way has started it once. Picking it again
+     * goes straight back to it.
      */
     suspend fun chooseRoute(route: RecorderRoute?) = io {
-        if (route == _state.value.route) return@io
+        val current = _state.value
+        if (route == current.route) return@io
+        val previous = current.workingRoute
         saveRoute(route)
-        File(directory, SET_UP_MARKER).delete()
-        _state.update { it.copy(route = route, setUp = false, problem = null) }
+        if (route != null && route == previous) {
+            savePreviousRoute(null)
+            markSetUp()
+            _state.update { it.copy(problem = null) }
+        } else {
+            File(directory, SET_UP_MARKER).delete()
+            savePreviousRoute(previous)
+            _state.update { it.copy(setUp = false, problem = null) }
+        }
         refresh()
     }
 
@@ -280,11 +296,11 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
 
     /**
      * Whether the chosen way should start the recorder without the user: it starts by itself
-     * (root, Shizuku), has worked before, and the user didn't stop it.
+     * (root, Shizuku), and has worked before.
      */
     fun wantsAutoStart(): Boolean {
         val state = _state.value
-        return state.route?.startsByItself() == true && state.setUp && !isStoppedByUser()
+        return state.workingRoute?.startsByItself() == true
     }
 
     /** What the setup guide decides from; reads system settings and pings the daemon, so not on the main thread. */
@@ -405,13 +421,6 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             }
         }.onFailure { Log.w(TAG, "Could not save the carrier voicemail marker", it) }
         _carrierBackupOff.value = off
-    }
-
-    /** Whether the user switched the recorder off on purpose, so it being down is not a problem. */
-    fun isStoppedByUser(): Boolean = File(directory, STOPPED_MARKER).isFile
-
-    private fun clearStoppedByUser() {
-        File(directory, STOPPED_MARKER).delete()
     }
 
     fun isPaired(): Boolean = File(directory, PAIRED_MARKER).isFile && AdbKey.exists(directory)
@@ -557,12 +566,12 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
      * the user picked another way meanwhile.
      */
     private suspend fun awaitDaemon(): Boolean {
-        val route = _state.value.route
+        val route = launching
         repeat(START_POLLS) {
             delay(START_POLL_MILLIS)
             if (client.ping() == buildId()) {
-                clearStoppedByUser()
-                if (_state.value.route == route) markSetUp()
+                // Only the way being set up proves itself; a start through the previous way doesn't.
+                if (route != null && _state.value.route == route) markSetUp()
                 _state.update { it.copy(availability = RecorderAvailability.Running, problem = null) }
                 return true
             }
@@ -578,7 +587,21 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             directory.mkdirs()
             marker.writeText(System.currentTimeMillis().toString())
         }
+        // The new way works, so the one it replaced is no longer needed.
+        if (_state.value.previousRoute != null) savePreviousRoute(null)
         _state.update { if (it.setUp) it else it.copy(setUp = true) }
+    }
+
+    /** Saves the way kept working during a switch; null removes it. */
+    private fun savePreviousRoute(route: RecorderRoute?) {
+        val file = File(directory, PREVIOUS_ROUTE_FILE)
+        if (route == null) {
+            file.delete()
+        } else {
+            directory.mkdirs()
+            file.writeText(route.name)
+        }
+        _state.update { it.copy(previousRoute = route) }
     }
 
     /** Saves the way; "none" is saved too (as an empty file), so it is never taken for a phone from before ways. */
@@ -593,6 +616,8 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
      * only one, so a phone paired then is set up for it.
      */
     private fun initialState(): RecorderState {
+        // Older versions could stop the recorder on purpose and remembered it in this file.
+        runCatching { File(directory, LEGACY_STOPPED_MARKER).delete() }
         val saved = runCatching { File(directory, ROUTE_FILE).readText().trim() }.getOrNull()
         var route = RecorderRoute.entries.firstOrNull { it.name == saved }
         if (saved == null && isPaired()) {
@@ -603,8 +628,20 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             }
         }
         val setUp = route != null && File(directory, SET_UP_MARKER).isFile
-        val availability = if (setUp) RecorderAvailability.Stopped else RecorderAvailability.NotSetUp
-        return RecorderState(availability = availability, route = route, setUp = setUp)
+        val previous = if (setUp) {
+            null
+        } else {
+            runCatching { File(directory, PREVIOUS_ROUTE_FILE).readText().trim() }.getOrNull()
+                ?.let { name -> RecorderRoute.entries.firstOrNull { it.name == name } }
+        }
+        val availability = if (setUp ||
+            previous != null
+        ) {
+            RecorderAvailability.Stopped
+        } else {
+            RecorderAvailability.NotSetUp
+        }
+        return RecorderState(availability = availability, route = route, setUp = setUp, previousRoute = previous)
     }
 
     /** Changes whenever Parlo is updated, so an update replaces the running daemon. */
@@ -620,8 +657,9 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
 
     private fun token(): ByteArray? = runCatching { Protocol.tokenBytes(tokenFile.readText().trim()) }.getOrNull()
 
+    /** Stopped (a pause, with its notice) while some way can start the recorder; else not set up. */
     private fun availabilityAtRest() =
-        if (_state.value.setUp) RecorderAvailability.Stopped else RecorderAvailability.NotSetUp
+        if (_state.value.workingRoute != null) RecorderAvailability.Stopped else RecorderAvailability.NotSetUp
 
     private fun fail(problem: RecorderProblem, availability: RecorderAvailability = _state.value.availability) {
         _state.update { it.copy(availability = availability, problem = problem) }
@@ -635,9 +673,10 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         const val TAG = "RecorderManager"
         const val LOOPBACK = "127.0.0.1"
         const val PAIRED_MARKER = "paired"
-        const val STOPPED_MARKER = "stopped"
+        const val LEGACY_STOPPED_MARKER = "stopped"
         const val ROUTE_FILE = "route"
         const val SET_UP_MARKER = "set_up"
+        const val PREVIOUS_ROUTE_FILE = "previous_route"
         const val ROOT_MARKER = "root_allowed"
         const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
         const val ROOT_START_TIMEOUT_MILLIS = 30_000L

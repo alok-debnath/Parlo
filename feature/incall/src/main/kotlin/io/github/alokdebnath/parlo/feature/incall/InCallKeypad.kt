@@ -3,15 +3,12 @@ package io.github.alokdebnath.parlo.feature.incall
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
@@ -34,7 +30,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,14 +45,12 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.DialpadKeyPadding
-import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
-import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import kotlin.math.roundToInt
 
 // The in-call keypad, as on the iPhone: no sheet. The control grid gives way to twelve glass keys
-// in the same place, the caller's name shrinks up to make room for the tones typed, and the end
-// button stays put with Hide beside it. Every call design shares it.
+// in the same place, the caller's name shrinks up to make room for the tones typed, and the
+// Keypad button stays where it is and turns into Hide. Every call design shares it.
 //
 // One spring, the keypad's progress (0 hidden, 1 shown), drives the whole morph. It is read only
 // while laying out and drawing, so the morph never recomposes.
@@ -68,7 +61,7 @@ internal const val COMPACT_TITLE_SCALE = 0.6f
 /** How much of the morph is spent waiting for later items to start: higher is a longer cascade. */
 private const val KEY_STAGGER = 0.4f
 private const val CONTROL_STAGGER = 0.3f
-private const val CONTROL_COUNT = 6
+private const val CONTROL_COUNT = 3
 private const val KEY_COUNT = 12
 
 /** How far below its place a key starts as it rises in. */
@@ -178,12 +171,13 @@ private fun rememberKeySize(): Dp {
 
 /**
  * What the call screen keeps above and below the keys while they show: the header with the name
- * shrunk and the tones typed, and the end button's row.
+ * shrunk and the tones typed, the row of controls that stays (Speaker, Mute, Hide), and the end
+ * button's row.
  */
-private val KeypadChrome = 294.dp
+private val KeypadChrome = 390.dp
 
 /**
- * Hides one of the six controls as the keypad comes in ([progress] towards 1): they shrink and
+ * Hides one of the first row's three controls as the keypad comes in ([progress] towards 1): they shrink and
  * fade one after another, the reverse when the keypad goes.
  */
 internal fun Modifier.morphOut(progress: () -> Float, order: Int): Modifier = graphicsLayer {
@@ -255,23 +249,6 @@ internal fun DtmfDigits(digits: String, progress: () -> Float, shown: Boolean) {
                     Modifier.clearAndSetSemantics {}
                 },
             ),
-    )
-}
-
-/** The quiet text button beside the end button that puts the keypad away. */
-@Composable
-internal fun HideKeypadButton(onClick: () -> Unit) {
-    val description = stringResource(R.string.feature_incall_hide_keypad)
-    Text(
-        stringResource(R.string.feature_incall_hide),
-        style = MaterialTheme.typography.titleMedium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .clip(CircleShape)
-            .pressable(onClick = onClick, pressedScale = PressScale.Button)
-            .defaultMinSize(minWidth = 72.dp, minHeight = 48.dp)
-            .semantics { contentDescription = description }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
     )
 }
 

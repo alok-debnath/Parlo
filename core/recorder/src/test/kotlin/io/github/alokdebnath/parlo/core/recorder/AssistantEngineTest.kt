@@ -1,7 +1,7 @@
 package io.github.alokdebnath.parlo.core.recorder
 
+import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
-import io.github.alokdebnath.parlo.core.model.CallAudio
 import io.github.alokdebnath.parlo.core.model.CallDirection
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallerInfo
@@ -58,7 +58,18 @@ class AssistantEngineTest {
 
         override fun setMuted(muted: Boolean) {
             muteHistory += muted
-            if (muteWorks) state.value = state.value.copy(audio = CallAudio(muted = muted))
+            if (muteWorks) state.value = state.value.copy(audio = state.value.audio.copy(muted = muted))
+        }
+
+        val routes = mutableListOf<AudioRoute>()
+
+        /** False for a phone with a headset in and no earpiece to switch to. */
+        var hasEarpiece = true
+
+        override fun setRoute(route: AudioRoute) {
+            routes += route
+            if (route == AudioRoute.Earpiece && !hasEarpiece) return
+            state.value = state.value.copy(audio = state.value.audio.copy(route = route))
         }
 
         fun update(id: String, to: CallState) {
@@ -114,6 +125,22 @@ class AssistantEngineTest {
         override suspend fun leftovers() = emptyList<String>()
     }
 
+    private class FakeVolume : AssistantVolume {
+        val events = mutableListOf<String>()
+        override var pending = false
+
+        override fun lower() {
+            events += "lower"
+            pending = true
+        }
+
+        override fun restore() {
+            events += "restore"
+            pending = false
+        }
+    }
+
+    private val volume = FakeVolume()
     private val saved = mutableListOf<VoiceMessage>()
     private var contact = false
     private val greetingsLoaded = mutableListOf<Greeting>()
@@ -143,6 +170,7 @@ class AssistantEngineTest {
             knownPaths = { emptySet() },
             directory = folder.newFolder(),
             sessionScope = sessions,
+            volume = volume,
             now = { testScheduler.currentTime },
         )
         engine.attach(service)
@@ -324,5 +352,70 @@ class AssistantEngineTest {
         assertFalse(rig.engine.isHandling("call-1"))
         assertEquals(1, daemon.stops)
         assertNull(rig.engine.lastResult.value)
+    }
+
+    @Test
+    fun `the call is silent while the message is taken and the volume comes back`() = runTest {
+        val calls = FakeCalls()
+        val rig = rig(calls, FakeDaemon())
+        calls.ring()
+        advanceUntilIdle()
+        assertEquals(listOf(AudioRoute.Earpiece), calls.routes)
+        assertEquals(listOf("lower", "restore"), volume.events)
+        assertFalse(volume.pending)
+        assertNull(rig.engine.active.value)
+    }
+
+    @Test
+    fun `listening in restores the volume and plays on the speaker, then goes silent again`() = runTest {
+        val calls = FakeCalls()
+        val rig = rig(calls, FakeDaemon(donePolls = 100))
+        calls.ring()
+        rig.engine.sendToAssistant("call-1")
+        advanceTimeBy(1_200)
+        rig.engine.setListening("call-1", true)
+        advanceTimeBy(100)
+        assertEquals(true, rig.engine.active.value?.listening)
+        assertEquals(AudioRoute.Speaker, calls.routes.last())
+        assertEquals(listOf("lower", "restore"), volume.events)
+        rig.engine.setListening("call-1", false)
+        advanceTimeBy(200)
+        assertEquals(AudioRoute.Earpiece, calls.routes.last())
+        assertEquals(listOf("lower", "restore", "lower"), volume.events)
+        rig.engine.takeOver("call-1")
+        advanceUntilIdle()
+        assertEquals("restore", volume.events.last())
+        assertFalse(volume.pending)
+    }
+
+    @Test
+    fun `without an earpiece the volume of the output in use is left alone`() = runTest {
+        val calls = FakeCalls().apply {
+            hasEarpiece = false
+            state.value = state.value.copy(audio = state.value.audio.copy(route = AudioRoute.WiredHeadset))
+        }
+        rig(calls, FakeDaemon())
+        calls.ring()
+        advanceUntilIdle()
+        assertTrue("lower" !in volume.events)
+    }
+
+    @Test
+    fun `a volume left low after the call ended is put back on the next earpiece call`() = runTest {
+        val calls = FakeCalls()
+        rig(calls, FakeDaemon())
+        volume.lower()
+        calls.ring("call-2")
+        calls.update("call-2", CallState.Active)
+        advanceUntilIdle()
+        assertEquals(listOf("lower", "restore"), volume.events)
+    }
+
+    @Test
+    fun `listen in uses a headset when one is connected`() {
+        assertEquals(AudioRoute.Speaker, listenRoute(listOf(AudioRoute.Earpiece, AudioRoute.Speaker)))
+        assertEquals(AudioRoute.WiredHeadset, listenRoute(listOf(AudioRoute.Speaker, AudioRoute.WiredHeadset)))
+        val bluetooth = AudioRoute.Bluetooth("00:11", "Buds")
+        assertEquals(bluetooth, listenRoute(listOf(AudioRoute.WiredHeadset, bluetooth, AudioRoute.Speaker)))
     }
 }

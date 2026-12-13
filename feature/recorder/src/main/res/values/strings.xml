@@ -14,7 +14,6 @@
     <string name="feature_recorder_recordings">Recordings</string>
     <string name="feature_recorder_record_consent">Recording a call without telling the other person is illegal in some places. Check the law where you and they are.</string>
     <string name="feature_recorder_record_start">Start</string>
-    <string name="feature_recorder_record_stop">Stop recorder</string>
     <string name="feature_recorder_clear">Clear</string>
     <string name="feature_recorder_record_running_summary">Calls are recorded by the rules below, or with the Record button during a call.</string>
     <string name="feature_recorder_remove">Remove</string>
@@ -126,11 +125,12 @@
     <string name="feature_recorder_route_unavailable">%1$s, not available: %2$s</string>
     <string name="feature_recorder_setup_step_of">Step %1$d of %2$d</string>
     <string name="feature_recorder_setup_stopped">The recorder stopped, usually because the phone restarted.</string>
-    <string name="feature_recorder_setup_stopped_by_you">You turned the recorder off.</string>
     <string name="feature_recorder_setup_step_done">Step %1$d, %2$s, done</string>
     <string name="feature_recorder_setup_step_current">Step %1$d, %2$s, to do now</string>
     <string name="feature_recorder_setup_step_upcoming">Step %1$d, %2$s, later</string>
     <string name="feature_recorder_setup_change">Change method</string>
+    <string name="feature_recorder_setup_keep">Keep using %1$s</string>
+    <string name="feature_recorder_setup_previous_still_on">Calls are still recorded with %1$s until %2$s is set up.</string>
     <string name="feature_recorder_setup_try_again">Try again</string>
     <string name="feature_recorder_step_allow_root">Allow root access</string>
     <string name="feature_recorder_step_allow_root_text">Root is full control of the phone, unlocked with an app like Magisk, KernelSU or APatch. That app will ask whether Parlo may use it. Tap Allow.</string>
@@ -165,7 +165,6 @@
     <string name="feature_recorder_step_computer_waiting">Watching for the recorder…</string>
     <string name="feature_recorder_step_start">Start the recorder</string>
     <string name="feature_recorder_step_start_text">Parlo starts it for you. This takes a few seconds.</string>
-    <string name="feature_recorder_step_start_off_text">Tap Start to turn it back on.</string>
     <string name="feature_recorder_step_starting">Starting the recorder…</string>
     <string name="feature_recorder_ready_title">Recording is ready</string>
     <string name="feature_recorder_ready_restart">After a restart</string>

@@ -58,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectableLeading
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
@@ -86,6 +85,7 @@ import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.SavedCallNote
 import io.github.alokdebnath.parlo.core.model.SavedTypedDigits
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.model.isMissedKind
@@ -117,6 +117,9 @@ internal fun RecentRow(
     typedDigits: SavedTypedDigits?,
     onCallTyped: (String) -> Unit,
     onDeleteTyped: (SavedTypedDigits) -> Unit,
+    note: SavedCallNote?,
+    onSaveNote: (SavedCallNote, String) -> Unit,
+    onDeleteNote: (SavedCallNote) -> Unit,
     onPlayVoiceMessage: (VoiceMessage) -> Unit,
     expanded: Boolean,
     selecting: Boolean,
@@ -211,6 +214,9 @@ internal fun RecentRow(
                                 typedDigits = typedDigits,
                                 onCallTyped = onCallTyped,
                                 onDeleteTyped = onDeleteTyped,
+                                note = note,
+                                onSaveNote = onSaveNote,
+                                onDeleteNote = onDeleteNote,
                                 morph = morph,
                             )
                         } else {
@@ -248,21 +254,11 @@ internal fun RecentRow(
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    voiceMessages.forEach { message ->
-                        key("vm", message.id) {
-                            // Several messages on one row each say when they came, so they can be told apart.
-                            if (voiceMessages.size > 1) VoiceMessageLabel(message)
-                            AudioClipPlayer(
-                                location = message.location,
-                                durationMillis = message.duration.inWholeMilliseconds,
-                                playLabel = stringResource(R.string.feature_recents_play_voice_message),
-                                pauseLabel = stringResource(R.string.feature_recents_pause_voice_message),
-                                unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
-                                positionLabel = stringResource(R.string.feature_recents_recording_position),
-                                onPlay = { onPlayVoiceMessage(message) },
-                            )
-                        }
-                    }
+                    CallClipPlayers(
+                        recordings = emptyList(),
+                        voiceMessages = voiceMessages,
+                        onPlayVoiceMessage = onPlayVoiceMessage,
+                    )
                     // One UI's expanded call: round grey buttons with coloured icons.
                     val whatsApp = rememberWhatsAppFor(call.number)
                     val context = LocalContext.current
@@ -332,6 +328,9 @@ private fun ExpandedHeader(
     typedDigits: SavedTypedDigits?,
     onCallTyped: (String) -> Unit,
     onDeleteTyped: (SavedTypedDigits) -> Unit,
+    note: SavedCallNote?,
+    onSaveNote: (SavedCallNote, String) -> Unit,
+    onDeleteNote: (SavedCallNote) -> Unit,
     morph: RowMorph,
 ) {
     val typeColor = call.type.tint()
@@ -349,11 +348,8 @@ private fun ExpandedHeader(
             highlightRanges(line.text, line.ranges, highlight)
         }
     }
-    // The recording being played, if any: its player takes the whole width below the name.
-    // Kept by id, so a recording removed meanwhile falls back to the pills. Collapsing the row
-    // disposes the player, which stops the audio.
-    var playingId by remember(call.id) { mutableStateOf<Long?>(null) }
-    val playing = recordings.firstOrNull { it.id == playingId }
+    // Whether the recording players are open under the call; the row folding closes them.
+    var showPlayers by remember(call.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 20.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -383,103 +379,77 @@ private fun ExpandedHeader(
                 modifier = Modifier.sharedTextAcrossScreens(SharedKeys.avatar(call.number)),
             )
         }
-        // The call's details with its recordings' Play pills, or, while one plays, a full-width
-        // player to scrub through it. It folds back into the pill when the recording ends.
-        AnimatedContent(
-            targetState = playing,
-            transitionSpec = {
-                // The player grows out of the pill at the end, and shrinks back into it.
-                (
-                    fadeIn(
-                        ParloMotion.standard(),
-                    ) + expandHorizontally(ParloMotion.standard(), expandFrom = Alignment.End)
+        // The call's kind and time, with one quiet pill on the right for its recordings.
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        call.type.icon,
+                        contentDescription = null,
+                        tint = typeColor,
+                        modifier = Modifier.morph(morph, MorphKey.Icon).size(16.dp),
                     )
-                    .togetherWith(
-                        fadeOut(ParloMotion.standard()) +
-                            shrinkHorizontally(ParloMotion.standard(), shrinkTowards = Alignment.End),
+                    val kind = call.type.callKind()
+                    val duration = rememberDuration(call.durationSeconds)
+                    Text(
+                        if (call.durationSeconds > 0) "$kind, $duration" else kind,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                        color = typeColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp),
                     )
-                    .using(SizeTransform(clip = false))
-            },
-            contentAlignment = Alignment.CenterEnd,
-            label = "recording player",
-        ) { recording ->
-            if (recording != null) {
-                AudioClipPlayer(
-                    location = recording.location,
-                    durationMillis = recording.duration.inWholeMilliseconds,
-                    playLabel = stringResource(R.string.feature_recents_play_recording),
-                    pauseLabel = stringResource(R.string.feature_recents_pause_recording),
-                    unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
-                    positionLabel = stringResource(R.string.feature_recents_recording_position),
-                    autoPlay = true,
-                    onFinished = { playingId = null },
-                    onClose = { playingId = null },
-                    closeLabel = stringResource(R.string.feature_recents_close_player),
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            } else {
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                call.type.icon,
-                                contentDescription = null,
-                                tint = typeColor,
-                                modifier = Modifier.morph(morph, MorphKey.Icon).size(16.dp),
-                            )
-                            val kind = call.type.callKind()
-                            val duration = rememberDuration(call.durationSeconds)
-                            Text(
-                                if (call.durationSeconds > 0) "$kind, $duration" else kind,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                                color = typeColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-                        Text(
-                            rememberTimeOfDay(call.dateMillis),
-                            style = ParloThemeExtras.typography.listCaption,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.morph(morph, MorphKey.Time),
-                        )
-                    }
-                    if (recordings.isNotEmpty()) {
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            recordings.forEachIndexed { index, recording ->
-                                key(recording.id) {
-                                    PlayPill(
-                                        text = if (recordings.size == 1) {
-                                            stringResource(R.string.feature_recents_play)
-                                        } else {
-                                            stringResource(R.string.feature_recents_play_numbered, index + 1)
-                                        },
-                                        description = if (recordings.size == 1) {
-                                            stringResource(R.string.feature_recents_play_recording)
-                                        } else {
-                                            stringResource(
-                                                R.string.feature_recents_play_recording_of,
-                                                index + 1,
-                                                recordings.size,
-                                            )
-                                        },
-                                        onClick = { playingId = recording.id },
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
+                Text(
+                    rememberTimeOfDay(call.dateMillis),
+                    style = ParloThemeExtras.typography.listCaption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.morph(morph, MorphKey.Time),
+                )
+            }
+            if (recordings.isNotEmpty()) {
+                val many = recordings.size > 1
+                PlayPill(
+                    text = when {
+                        showPlayers -> stringResource(R.string.feature_recents_hide_recordings)
+                        many -> stringResource(R.string.feature_recents_recordings_count, recordings.size)
+                        else -> stringResource(R.string.feature_recents_play)
+                    },
+                    description = if (showPlayers) {
+                        stringResource(R.string.feature_recents_hide_recordings_description)
+                    } else if (many) {
+                        stringResource(R.string.feature_recents_show_recordings, recordings.size)
+                    } else {
+                        stringResource(R.string.feature_recents_play_recording)
+                    },
+                    icon = if (showPlayers) ParloIcons.X else ParloIcons.PlayFill,
+                    onClick = { showPlayers = !showPlayers },
+                )
             }
         }
+        // The players take the whole width below the call, one per recording. Folding them
+        // disposes them, which stops the audio.
+        AnimatedVisibility(
+            visible = showPlayers && recordings.isNotEmpty(),
+            enter = expandVertically(ParloMotion.standard()) + fadeIn(),
+            exit = shrinkVertically(ParloMotion.standard()) + fadeOut(),
+        ) {
+            CallClipPlayers(
+                recordings = recordings,
+                voiceMessages = emptyList(),
+                onPlayVoiceMessage = {},
+                autoPlayFirst = true,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
         TypedDigitsLine(typedDigits, onCall = onCallTyped, onDelete = onDeleteTyped)
+        CallNoteLine(note, onSave = onSaveNote, onDelete = onDeleteNote)
     }
 }
 
 /** "Play": a slim pill that opens a recording's player in place; the touch area stays 48dp tall. */
 @Composable
-private fun PlayPill(text: String, description: String, onClick: () -> Unit) {
+private fun PlayPill(text: String, description: String, icon: ImageVector, onClick: () -> Unit) {
     Box(
         Modifier
             .heightIn(min = 48.dp)
@@ -498,7 +468,7 @@ private fun PlayPill(text: String, description: String, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Icon(
-                ParloIcons.PlayFill,
+                icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(13.dp),
@@ -618,23 +588,7 @@ private fun CompactHeader(
                 },
             )
             // Small status marks under the time, as One UI shows them.
-            if (recordings.isNotEmpty() || voiceMessages.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (voiceMessages.isNotEmpty()) {
-                        VoiceMessageMark(unheard = voiceMessages.any { it.isNew })
-                    }
-                    if (recordings.isNotEmpty()) {
-                        Icon(
-                            ParloIcons.Microphone,
-                            contentDescription = stringResource(
-                                R.string.feature_recents_has_recording,
-                            ),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
+            ClipMarks(recordings, voiceMessages)
         }
     }
 }
@@ -679,7 +633,7 @@ private const val MORPH_FADE_MILLIS = 120
  * is unheard. The dot fades and shrinks away once it has been played.
  */
 @Composable
-private fun VoiceMessageMark(unheard: Boolean) {
+internal fun VoiceMessageMark(unheard: Boolean) {
     Box {
         Icon(
             ParloIcons.Voicemail,
@@ -714,7 +668,7 @@ private fun VoiceMessageMark(unheard: Boolean) {
  * small, with the same unheard dot as the row. The length is already in the player.
  */
 @Composable
-private fun VoiceMessageLabel(message: VoiceMessage) {
+internal fun VoiceMessageLabel(message: VoiceMessage) {
     Row(
         // One TalkBack stop: "New voice message, 6:22 AM".
         modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp).semantics(mergeDescendants = true) {},

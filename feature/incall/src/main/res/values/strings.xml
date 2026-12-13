@@ -40,9 +40,16 @@
     <string name="feature_incall_mute">Mute</string>
     <string name="feature_incall_speaker">Speaker</string>
     <string name="feature_incall_keypad">Keypad</string>
-    <string name="feature_incall_hide_keypad">Hide keypad</string>
     <string name="feature_incall_hide">Hide</string>
     <string name="feature_incall_long_press_plus">Type +</string>
+    <!-- A note taken during the call -->
+    <string name="feature_incall_note_take">Take a note</string>
+    <string name="feature_incall_note_edit">Edit note</string>
+    <string name="feature_incall_note_chip">Note</string>
+    <string name="feature_incall_note_open">Open the note for this call</string>
+    <string name="feature_incall_note_title">Note for this call</string>
+    <string name="feature_incall_note_hint">Type a note…</string>
+    <string name="feature_incall_note_done">Done</string>
     <!-- What was typed on the keypad, on the screen after the call -->
     <string name="feature_incall_typed_label">Typed during call</string>
     <string name="feature_incall_typed_copied">Copied</string>
@@ -100,7 +107,11 @@
     <string name="feature_incall_assistant_greeting">Playing your greeting</string>
     <string name="feature_incall_assistant_recording">Recording a message</string>
     <string name="feature_incall_assistant_saving">Saving the message</string>
-    <string name="feature_incall_assistant_hint">The caller can\'t hear you. Take the call to talk.</string>
+    <string name="feature_incall_assistant_hint">Nothing is played out loud, and the caller can\'t hear you. Take the call to talk.</string>
+    <string name="feature_incall_assistant_hint_listening">You are hearing the caller live. They can\'t hear you.</string>
+    <string name="feature_incall_listen">Listen in</string>
+    <string name="feature_incall_listen_on">Playing the caller out loud</string>
+    <string name="feature_incall_listen_off">Silent, so nobody around you hears</string>
     <string name="feature_incall_take_call">Take call</string>
     <string name="feature_incall_end">End</string>
     <string name="feature_incall_preview_label">Preview</string>

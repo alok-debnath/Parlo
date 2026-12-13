@@ -202,15 +202,12 @@ fun setupPhase(route: RecorderRoute?, facts: SetupFacts): SetupPhase = when {
 
 /**
  * Whether the guide should start the recorder without a tap: only when starting is all that is
- * left, the user did not stop it on purpose, and the last try didn't fail (a failure waits for
- * the user, so it never loops).
+ * left and the last try didn't fail (a failure waits for the user, so it never loops).
  */
-fun shouldAutoStart(phase: SetupPhase, stoppedByUser: Boolean, starting: Boolean, failed: Boolean): Boolean =
-    phase is SetupPhase.Steps &&
-        phase.current == SetupStep.StartRecorder &&
-        !stoppedByUser &&
-        !starting &&
-        !failed
+fun shouldAutoStart(phase: SetupPhase, starting: Boolean, failed: Boolean): Boolean = phase is SetupPhase.Steps &&
+    phase.current == SetupStep.StartRecorder &&
+    !starting &&
+    !failed
 
 /** Whether the route brings the recorder back by itself after a restart, with no tap. */
 fun RecorderRoute.startsByItself(): Boolean = this == RecorderRoute.Root || this == RecorderRoute.Shizuku

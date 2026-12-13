@@ -9,12 +9,14 @@ import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.model.ArchiveFileName
 import io.github.alokdebnath.parlo.core.model.ArchiveKind
+import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallDirection
 import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import io.github.alokdebnath.parlo.core.recording.AssistanceResult
 import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import io.github.alokdebnath.parlo.core.telecom.CallController
+import io.github.alokdebnath.parlo.core.telecom.CallVolumeKeeper
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
@@ -58,6 +60,7 @@ class CallAssistant @Inject constructor(
     greetings: GreetingSource,
     notifier: VoiceMessageNotifier,
     voicemailStatus: VoicemailStatusNotifier,
+    callVolume: CallVolumeKeeper,
 ) : CallAssistance {
     private val sessionScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default +
@@ -73,6 +76,8 @@ class CallAssistant @Inject constructor(
             override fun hangUp(id: String) = calls.hangUp(id)
 
             override fun setMuted(muted: Boolean) = calls.setMuted(muted)
+
+            override fun setRoute(route: AudioRoute) = calls.setRoute(route)
         },
         daemon = object : AssistantDaemon {
             override suspend fun ensureRunning(): Boolean = recorder.ensureRunning(
@@ -104,6 +109,13 @@ class CallAssistant @Inject constructor(
         },
         directory = File(context.filesDir, "voicemail"),
         sessionScope = sessionScope,
+        volume = object : AssistantVolume {
+            override val pending get() = callVolume.pending
+
+            override fun lower() = callVolume.lower()
+
+            override fun restore() = callVolume.restore()
+        },
         log = { message, error -> Log.w(TAG, message, error) },
     )
 
@@ -135,6 +147,8 @@ class CallAssistant @Inject constructor(
     override fun sendToAssistant(callId: String) = engine.sendToAssistant(callId)
 
     override fun takeOver(callId: String) = engine.takeOver(callId)
+
+    override fun setListening(callId: String, on: Boolean) = engine.setListening(callId, on)
 
     private companion object {
         const val TAG = "CallAssistant"

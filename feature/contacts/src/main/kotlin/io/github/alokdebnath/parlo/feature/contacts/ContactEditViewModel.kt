@@ -20,6 +20,7 @@ import io.github.alokdebnath.parlo.core.data.contacts.PhotoChange
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactGroup
+import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.LabeledValue
 import io.github.alokdebnath.parlo.core.model.StructuredName
 import java.io.ByteArrayOutputStream
@@ -56,48 +57,109 @@ class ContactEditViewModel @AssistedInject constructor(
     private val groups: ContactGroupsRepository,
     private val settings: SettingsRepository,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(ContactEditUiState())
+    private val _uiState = MutableStateFlow(firstState())
     val uiState: StateFlow<ContactEditUiState> = _uiState.asStateFlow()
+
+    /** Set once the user picks an account, so a late account list never overrides the choice. */
+    private var accountChosen = false
 
     init {
         viewModelScope.launch {
             val accounts = contacts.writableAccounts()
             val contactSettings = settings.contactSettings.first()
-            // Asking each time starts on the phone; otherwise the remembered place, if it still exists.
-            val target = if (contactSettings.askForAccount) {
-                ContactAccount.Device
-            } else {
-                ContactAccount.saveTarget(contactSettings.defaultAccount, accounts)
-            }
             val existing = key.contactId?.let { contacts.loadDraft(it) }
             val photo = key.contactId?.let { contacts.observeContact(it).first()?.photoUri }
-            val draft = existing ?: ContactDraft(
-                account = target.takeUnless { it.isDevice },
-                isProfile = key.profile,
-                name = StructuredName(given = key.name.orEmpty()),
-                phones = listOf(LabeledValue(key.phone.orEmpty(), Phone.TYPE_MOBILE)),
-                emails = key.email?.let { listOf(LabeledValue(it, Email.TYPE_HOME)) }.orEmpty(),
-            )
-            _uiState.value = ContactEditUiState(
-                loading = false,
-                isNew = existing == null,
-                draft = draft.copy(isProfile = key.profile),
-                photoPreview = photo,
-                accounts = accounts,
-                groups = groups.observeGroups().first(),
-                askForAccount = existing == null && !key.profile && contactSettings.askForAccount && accounts.size > 1,
-                // Independent of askForAccount above: with one account and asking on, nothing is
-                // shown and nothing is remembered.
-                rememberAccount = !contactSettings.askForAccount,
-            )
+            val groupList = groups.observeGroups().first()
+            _uiState.update { it.arrived(accounts, contactSettings, existing, photo, groupList) }
         }
+    }
+
+    /**
+     * The first frame: a new contact opens as the real form at once, and so does an edit of a contact whose draft
+     * the details page already read. Only what needs a slow query (accounts, groups, the photo) fills in later;
+     * the form is a skeleton only when nothing is known yet.
+     */
+    private fun firstState(): ContactEditUiState {
+        val saved = settings.snapshot.value?.contacts
+        val cached = key.contactId?.let(contacts::cachedDraft)
+        if (saved == null || (key.contactId != null && cached == null)) {
+            return ContactEditUiState(isNew = key.contactId == null)
+        }
+        val draft =
+            cached
+                ?: newDraft(
+                    if (saved.askForAccount) {
+                        ContactAccount.Device
+                    } else {
+                        saved.defaultAccount
+                            ?: ContactAccount.Device
+                    },
+                )
+        return ContactEditUiState(
+            loading = false,
+            isNew = cached == null,
+            draft = draft.copy(isProfile = key.profile),
+            rememberAccount = !saved.askForAccount,
+        )
+    }
+
+    private fun newDraft(target: ContactAccount) = ContactDraft(
+        account = target.takeUnless { it.isDevice },
+        isProfile = key.profile,
+        name = StructuredName(given = key.name.orEmpty()),
+        phones = listOf(LabeledValue(key.phone.orEmpty(), Phone.TYPE_MOBILE)),
+        emails = key.email?.let { listOf(LabeledValue(it, Email.TYPE_HOME)) }.orEmpty(),
+    )
+
+    /** Folds in what the slow queries found; whatever the user already changed stays as they left it. */
+    private fun ContactEditUiState.arrived(
+        accounts: List<ContactAccount>,
+        saved: ContactSettings,
+        existing: ContactDraft?,
+        photo: Any?,
+        groupList: List<ContactGroup>,
+    ): ContactEditUiState {
+        // Asking each time starts on the phone; otherwise the remembered place, if it still exists.
+        val target = if (saved.askForAccount) {
+            ContactAccount.Device
+        } else {
+            ContactAccount.saveTarget(saved.defaultAccount, accounts)
+        }
+        val fresh = when {
+            loading -> existing ?: newDraft(target)
+            existing != null && !changed -> existing
+            else -> draft
+        }
+        val isNewContact = if (loading) existing == null else isNew
+        val placed = if (isNewContact &&
+            !accountChosen
+        ) {
+            fresh.copy(account = target.takeUnless { it.isDevice })
+        } else {
+            fresh
+        }
+        return copy(
+            loading = false,
+            isNew = isNewContact,
+            draft = placed.copy(isProfile = key.profile),
+            photoPreview = if (draft.photo == PhotoChange.Keep) photo else photoPreview,
+            accounts = accounts,
+            groups = groupList,
+            askForAccount = isNewContact && !key.profile && saved.askForAccount && accounts.size > 1,
+            // Independent of askForAccount above: with one account and asking on, nothing is
+            // shown and nothing is remembered.
+            rememberAccount = !saved.askForAccount,
+        )
     }
 
     fun update(transform: (ContactDraft) -> ContactDraft) = _uiState.update {
         it.copy(draft = transform(it.draft), changed = true)
     }
 
-    fun setAccount(account: ContactAccount) = update { it.copy(account = account.takeUnless(ContactAccount::isDevice)) }
+    fun setAccount(account: ContactAccount) {
+        accountChosen = true
+        update { it.copy(account = account.takeUnless(ContactAccount::isDevice)) }
+    }
 
     fun setPhoto(uri: Uri) {
         viewModelScope.launch {

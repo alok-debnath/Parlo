@@ -1,11 +1,9 @@
 package io.github.alokdebnath.parlo.navigation
 
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,7 +14,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,26 +36,46 @@ import androidx.navigation3.ui.NavDisplay
 import io.github.alokdebnath.parlo.core.designsystem.motion.LocalScreenVisibility
 
 /**
- * How screens move: Android's own page transition. Opening a screen slides it in a short way
- * from the right as it fades in, while the old one slides a short way left and fades out; going
- * back with a button reverses it. The back gesture moves the screens itself, as Android does
- * between activities (see [CrossActivityBack]). Every screen draws its own opaque
- * background, so the two never show through each other. Switching tabs is a quick cross-fade,
- * because tabs are siblings, not a stack.
+ * How screens move: Android's own page transition, with the values its framework uses
+ * (`activity_open_*` and `activity_close_*` in Android 15). Opening a screen slides it 96dp in
+ * from the right while it fades in over the first frames; the screen beneath slides 96dp left
+ * and stays solid. Going back with a button reverses it: the screen left slides 96dp right on
+ * top and fades out quickly, uncovering the one beneath as it slides back into place. Both run
+ * 450 ms on Material's emphasized curve. The back gesture moves the screens itself, as Android
+ * does between activities (see [CrossActivityBack]). Every screen draws its own opaque
+ * background, so only the moment of fading ever shows one through the other. Switching tabs is
+ * a quick cross-fade, because tabs are siblings, not a stack.
  */
 internal object ScreenTransitions {
-    private val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    private val slide = tween<IntOffset>(DURATION, easing = easing)
-    private fun fadeIn() = fadeIn(tween(DURATION / 2, delayMillis = DURATION / 6, easing = LinearEasing))
-    private fun fadeOut() = fadeOut(tween(DURATION / 3, easing = LinearEasing))
+    /** How far the screens slide; turn it into pixels with the screen's density. */
+    val SHIFT = 96.dp
 
-    val push: ContentTransform =
-        (slideInHorizontally(slide) { it / 10 } + fadeIn()) togetherWith
-            (slideOutHorizontally(slide) { -it / 10 } + fadeOut())
+    private val slide = tween<IntOffset>(DURATION, easing = CrossActivityBackMotion.emphasizedEasing)
 
-    val pop: ContentTransform =
-        (slideInHorizontally(slide) { -it / 10 } + fadeIn()) togetherWith
-            (slideOutHorizontally(slide) { it / 10 } + fadeOut())
+    /** Opening a screen; [shift] is [SHIFT] in pixels. */
+    fun push(shift: Int): ContentTransform = (
+        slideInHorizontally(slide) { shift } +
+            fadeIn(tween(FADE, delayMillis = OPEN_FADE_DELAY, easing = LinearEasing))
+        ) togetherWith slideOutHorizontally(slide) { -shift }
+
+    /** Going back with a button: the screen left stays on top while it fades away. */
+    fun pop(shift: Int): ContentTransform = ContentTransform(
+        targetContentEnter = slideInHorizontally(slide) { -shift },
+        initialContentExit = slideOutHorizontally(slide) { shift } +
+            fadeOut(tween(FADE, delayMillis = CLOSE_FADE_DELAY, easing = LinearEasing)),
+        targetContentZIndex = -1f,
+    )
+
+    /**
+     * How things floating over a tab screen, such as the tab bar, leave when a screen opens on
+     * top: they move and fade with the tab screen, so they are covered as it is.
+     */
+    fun leaveWithPage(shift: Int): ExitTransition = slideOutHorizontally(slide) { -shift } +
+        fadeOut(tween(FADE, delayMillis = OPEN_FADE_DELAY, easing = LinearEasing))
+
+    /** How they come back when a button goes back to the tab screen: uncovered with it. */
+    fun returnWithPage(shift: Int): EnterTransition = slideInHorizontally(slide) { -shift } +
+        fadeIn(tween(FADE, delayMillis = CLOSE_FADE_DELAY, easing = LinearEasing))
 
     /**
      * Going back with the back gesture: by the time the back stack pops, the gesture has already
@@ -80,7 +97,12 @@ internal object ScreenTransitions {
     val tab: Map<String, Any> = NavDisplay.transitionSpec { fade }
 }
 
-private const val DURATION = 400
+private const val DURATION = 450
+
+/** The fade of the screen that opens or closes, and when it starts, as Android has them. */
+private const val FADE = 83
+private const val OPEN_FADE_DELAY = 50
+private const val CLOSE_FADE_DELAY = 35
 
 /**
  * How long the screen a gesture leaves stays drawn after the pop: past the point where the
@@ -91,9 +113,8 @@ private const val DURATION = 400
 private const val GESTURE_EXIT_DELAY = 200
 
 /**
- * Draws every screen on an opaque background, with corners that round while the screen moves,
- * so a screen sliding in or out reads as a card over the one beneath. During a back gesture it
- * also moves the two screens [back] is moving, and dims the one returned to.
+ * Draws every screen on an opaque background. During a back gesture it also moves the two
+ * screens [back] is moving as rounded cards, and dims the one returned to.
  */
 @Composable
 internal fun <T : Any> rememberScreenCardDecorator(back: CrossActivityBack): NavEntryDecorator<T> = remember(back) {
@@ -101,11 +122,6 @@ internal fun <T : Any> rememberScreenCardDecorator(back: CrossActivityBack): Nav
         decorate = { entry ->
             val key = entry.contentKey
             val screenScope = LocalNavAnimatedContentScope.current
-            val transition = screenScope.transition
-            val corner = transition.animateDp(
-                transitionSpec = { tween(DURATION / 2, easing = LinearEasing) },
-                label = "screen corner",
-            ) { state -> if (state == EnterExitState.Visible) 0.dp else CARD_CORNER }
             val background = MaterialTheme.colorScheme.background
             // The system dims the screen returned to more in the dark, where a light dim wouldn't show.
             val scrim = if (background.luminance() < 0.5f) DARK_SCRIM else LIGHT_SCRIM
@@ -147,9 +163,8 @@ internal fun <T : Any> rememberScreenCardDecorator(back: CrossActivityBack): Nav
                                 clip = true
                                 shape = back.cornerShape
                             } else {
-                                val radius = corner.value
-                                clip = radius > 0.dp
-                                shape = if (radius > 0.dp) RoundedCornerShape(radius) else RectangleShape
+                                clip = false
+                                shape = RectangleShape
                             }
                         }
                         .background(background)
@@ -177,5 +192,3 @@ private suspend fun PointerInputScope.swallowTouches() {
 
 private const val LIGHT_SCRIM = 0.2f
 private const val DARK_SCRIM = 0.8f
-
-private val CARD_CORNER = 28.dp

@@ -55,6 +55,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloSheet
+import io.github.alokdebnath.parlo.core.designsystem.component.ReportContentReady
 import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
@@ -86,6 +87,7 @@ fun ContactsScreen(
     viewModel: ContactsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    ReportContentReady(!state.loading || !state.hasPermission)
     val resources = LocalResources.current
     val messenger = rememberMessenger()
     val scope = rememberCoroutineScope()
@@ -306,7 +308,8 @@ private fun ContactsList(
                 )
             }
         }
-        if (!state.hasQuery) {
+        // The profile shows once the contacts are read: "Set up your profile" never stands in for it.
+        if (!state.hasQuery && !state.loading) {
             itemKeys += "profile-header"
             stickySection(key = "profile-header") { stringResource(R.string.feature_contacts_my_profile) }
             itemKeys += "profile"

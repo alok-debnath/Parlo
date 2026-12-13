@@ -56,27 +56,37 @@ class RecordingsViewModel @Inject constructor(
     private val selected = MutableStateFlow<Set<Long>>(emptySet())
 
     /** The filtered library grouped by day, built off the main thread. */
-    private val listed = combine(repository.observeRecordings(), query) { all, query ->
-        val shown = if (query.isBlank()) all else all.filter { it.matches(query) }
-        val sections = shown.groupBy { it.day() }.map { (day, items) -> RecordingSection(day, items) }
-        Listed(sections, all.size, all.sumOf { it.sizeBytes })
-    }.flowOn(Dispatchers.Default)
+    private val listed = combine(repository.observeRecordings(), query, ::group).flowOn(Dispatchers.Default)
 
     private data class Listed(val sections: List<RecordingSection>, val total: Int, val bytes: Long)
 
-    val uiState: StateFlow<RecordingsUiState> =
-        combine(listed, query, searching, expanded, selected) { listed, query, searching, expanded, selected ->
-            RecordingsUiState(
-                loading = false,
-                sections = listed.sections,
-                total = listed.total,
-                totalBytes = listed.bytes,
-                query = query,
-                searching = searching,
-                expandedId = expanded,
-                selected = selected,
-            )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordingsUiState())
+    private fun group(all: List<Recording>, query: String): Listed {
+        val shown = if (query.isBlank()) all else all.filter { it.matches(query) }
+        val sections = shown.groupBy { it.day() }.map { (day, items) -> RecordingSection(day, items) }
+        return Listed(sections, all.size, all.sumOf { it.sizeBytes })
+    }
+
+    private fun state(listed: Listed, query: String, searching: Boolean, expanded: Long?, selected: Set<Long>) =
+        RecordingsUiState(
+            loading = false,
+            sections = listed.sections,
+            total = listed.total,
+            totalBytes = listed.bytes,
+            query = query,
+            searching = searching,
+            expandedId = expanded,
+            selected = selected,
+        )
+
+    // The library is already in memory when the screen opens, so its first frame is the real list, not a skeleton.
+    val uiState: StateFlow<RecordingsUiState> = combine(listed, query, searching, expanded, selected, ::state)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            repository.snapshot.value
+                ?.let { state(group(it, ""), "", false, null, emptySet()) }
+                ?: RecordingsUiState(),
+        )
 
     fun setQuery(value: String) = query.update { value }
 

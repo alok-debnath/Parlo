@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -93,21 +94,26 @@ fun RoundAction(
                 .background(if (enabled) container else container.copy(alpha = container.alpha * 0.4f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                icon,
-                contentDescription = if (showLabel) null else label,
-                tint = if (enabled) content else content.copy(alpha = content.alpha * 0.4f),
-                modifier = Modifier.size(size * 0.38f),
-            )
+            // A button that changes its icon (play and pause, a keypad that becomes a cross) morphs.
+            Crossfade(icon, animationSpec = ParloMotion.standard(), label = "icon") { shown ->
+                Icon(
+                    shown,
+                    contentDescription = if (showLabel) null else label,
+                    tint = if (enabled) content else content.copy(alpha = content.alpha * 0.4f),
+                    modifier = Modifier.size(size * 0.38f),
+                )
+            }
         }
         if (showLabel) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Crossfade(label, animationSpec = ParloMotion.standard(), label = "label") { shown ->
+                Text(
+                    text = shown,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

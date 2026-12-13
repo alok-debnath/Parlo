@@ -12,6 +12,7 @@ import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.notes.CallNotesRepository
 import io.github.alokdebnath.parlo.core.data.util.observe
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallType
@@ -24,8 +25,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 @Singleton
-internal class SystemCallLogRepository @Inject constructor(@ApplicationContext private val context: Context) :
-    CallLogRepository {
+internal class SystemCallLogRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val notes: CallNotesRepository,
+) : CallLogRepository {
     private val resolver get() = context.contentResolver
 
     override fun observeCalls(): Flow<List<CallLogEntry>> = observe(selection = null, args = null)
@@ -36,6 +39,20 @@ internal class SystemCallLogRepository @Inject constructor(@ApplicationContext p
     override suspend fun delete(ids: Collection<Long>) {
         if (ids.isEmpty() || !can(Manifest.permission.WRITE_CALL_LOG)) return
         withContext(Dispatchers.IO) {
+            // A call's note goes with it; read the calls first, as the note is matched by number and time.
+            val doomed = ids.chunked(MAX_SQL_ARGS).flatMap { chunk ->
+                val placeholders = chunk.joinToString(",") { "?" }
+                query(
+                    "${Calls._ID} IN ($placeholders)",
+                    chunk.map(Long::toString).toTypedArray(),
+                    AccountCache(context),
+                )
+            }
+            // The other calls to those numbers, so a note is only dropped if it belongs to a deleted call.
+            val doomedIds = doomed.mapTo(HashSet()) { it.id }
+            val kept = doomed.map { it.number }.distinct().flatMap { number ->
+                query("${Calls.NUMBER} = ?", arrayOf(number), AccountCache(context))
+            }.filter { it.id !in doomedIds }
             ids.chunked(MAX_SQL_ARGS).forEach { chunk ->
                 val placeholders = chunk.joinToString(",") { "?" }
                 resolver.delete(
@@ -44,12 +61,16 @@ internal class SystemCallLogRepository @Inject constructor(@ApplicationContext p
                     chunk.map(Long::toString).toTypedArray(),
                 )
             }
+            notes.deleteForCalls(doomed, kept)
         }
     }
 
     override suspend fun deleteAll() {
         if (!can(Manifest.permission.WRITE_CALL_LOG)) return
-        withContext(Dispatchers.IO) { resolver.delete(Calls.CONTENT_URI, null, null) }
+        withContext(Dispatchers.IO) {
+            resolver.delete(Calls.CONTENT_URI, null, null)
+            notes.deleteAll()
+        }
     }
 
     @SuppressLint("MissingPermission") // The default dialer may cancel the notification.

@@ -3,9 +3,11 @@ package io.github.alokdebnath.parlo.feature.recents
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,12 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
-import io.github.alokdebnath.parlo.core.designsystem.component.AudioClipPlayer
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.HeroHeader
@@ -52,7 +54,9 @@ import io.github.alokdebnath.parlo.core.designsystem.format.rememberDateAndTime
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDuration
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
+import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionBlue
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionWhatsApp
@@ -84,6 +88,8 @@ fun CallDetailsScreen(
     val title = caller.name ?: number
     var confirmBlock by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    // The call whose recording or voice message is open; one at a time, like Recents.
+    var expandedId by rememberSaveable { mutableStateOf<Long?>(null) }
     val messenger = rememberMessenger()
     val copiedText = stringResource(R.string.feature_recents_number_copied)
     val copyLabel = stringResource(R.string.feature_recents_copy_number)
@@ -199,13 +205,29 @@ fun CallDetailsScreen(
         val last = state.calls.size - 1
         state.calls.forEachIndexed { index, call ->
             item(key = call.id, contentType = if (index == last) CARD_END else "call") {
+                val recordings = state.recordings[call.id].orEmpty()
+                val voiceMessages = state.voiceMessages[call.id].orEmpty()
+                val hasClips = recordings.isNotEmpty() || voiceMessages.isNotEmpty()
                 Column(
                     Modifier
                         .animateItem()
                         .groupedItem(roundTop = index == 0, roundBottom = index == last),
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = DETAIL_ROW_START, end = 20.dp, top = 14.dp, bottom = 14.dp),
+                        modifier = Modifier
+                            .then(
+                                if (hasClips) {
+                                    Modifier.pressable(
+                                        onClick = { expandedId = if (expandedId == call.id) null else call.id },
+                                        role = Role.Button,
+                                        pressedScale = PressScale.Row,
+                                        highlight = true,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(start = DETAIL_ROW_START, end = 20.dp, top = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -234,25 +256,40 @@ fun CallDetailsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            text = if (call.durationSeconds > 0) {
-                                rememberDuration(call.durationSeconds)
-                            } else {
-                                stringResource(R.string.feature_recents_duration_none)
-                            },
-                            style = ParloThemeExtras.typography.number,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = if (call.durationSeconds > 0) {
+                                    rememberDuration(call.durationSeconds)
+                                } else {
+                                    stringResource(R.string.feature_recents_duration_none)
+                                },
+                                style = ParloThemeExtras.typography.number,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ClipMarks(recordings, voiceMessages)
+                        }
                     }
-                    state.recordings[call.id].orEmpty().forEach { recording ->
-                        AudioClipPlayer(
-                            location = recording.location,
-                            durationMillis = recording.duration.inWholeMilliseconds,
-                            playLabel = stringResource(R.string.feature_recents_play_recording),
-                            pauseLabel = stringResource(R.string.feature_recents_pause_recording),
+                    // Tapping a call that has a recording or voice message opens its players here,
+                    // as in Recents. Leaving the row (or the screen) disposes them, which stops playback.
+                    AnimatedVisibility(
+                        visible = hasClips && expandedId == call.id,
+                        enter = expandVertically(ParloMotion.standard()) + fadeIn(),
+                        exit = shrinkVertically(ParloMotion.standard()) + fadeOut(),
+                    ) {
+                        CallClipPlayers(
+                            recordings = recordings,
+                            voiceMessages = voiceMessages,
+                            onPlayVoiceMessage = viewModel::markHeard,
                             modifier = Modifier.padding(start = DETAIL_TEXT_START, end = 16.dp, bottom = 12.dp),
                         )
                     }
+                    // The note taken during the call, under its row.
+                    CallNoteLine(
+                        note = state.notes[call.id],
+                        onSave = viewModel::saveNote,
+                        onDelete = viewModel::deleteNote,
+                        modifier = Modifier.padding(start = DETAIL_TEXT_START, end = 16.dp, bottom = 8.dp),
+                    )
                     if (index < last) {
                         // From the text's start to just short of the card's edge, as in Recents.
                         RowDivider(start = DETAIL_TEXT_START)

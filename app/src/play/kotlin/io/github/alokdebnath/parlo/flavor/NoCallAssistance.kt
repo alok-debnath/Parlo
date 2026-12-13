@@ -30,6 +30,8 @@ internal class NoCallAssistance @Inject constructor() : CallAssistance {
     override fun sendToAssistant(callId: String) = Unit
 
     override fun takeOver(callId: String) = Unit
+
+    override fun setListening(callId: String, on: Boolean) = Unit
 }
 
 @Module

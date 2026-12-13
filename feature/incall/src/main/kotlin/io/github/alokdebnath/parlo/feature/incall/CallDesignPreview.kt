@@ -97,7 +97,6 @@ import io.github.alokdebnath.parlo.core.telecom.CallsState
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -176,6 +175,8 @@ private class PreviewCallActions(
 
     override fun clearTyped() = Unit
 
+    override fun setNote(call: OngoingCall, text: String) = Unit
+
     override fun continuePostDial(call: OngoingCall, proceed: Boolean) = Unit
 
     override fun merge() = Unit
@@ -193,6 +194,8 @@ private class PreviewCallActions(
     override fun sendToAssistant(call: OngoingCall) = Unit
 
     override fun takeOver(call: OngoingCall) = Unit
+
+    override fun setListening(call: OngoingCall, on: Boolean) = Unit
 }
 
 private fun sampleCall(state: CallState, connectedAtMillis: Long?) = OngoingCall(

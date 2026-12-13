@@ -193,7 +193,9 @@ internal fun Link(
 }
 
 @Composable
-private fun blockedValue(state: SettingsUiState): String {
+private fun blockedValue(state: SettingsUiState): String? {
+    // No caption until the list is known: "Off" before it arrives could be wrong.
+    if (!state.blockedKnown) return null
     val count = state.blocked.size
     val filters = state.call.blockUnknown || state.call.blockHidden
     return when {
@@ -238,7 +240,7 @@ private fun quickDeclineValue(call: CallSettings): String {
 @Composable
 private fun contactsValue(state: SettingsUiState): String? {
     val total = state.sources.size
-    if (total < 2) return null
+    if (!state.sourcesKnown || total < 2) return null
     val shown = state.sources.count { it.account.key !in state.contacts.hiddenAccounts }
     return if (shown == total) {
         stringResource(R.string.feature_settings_contacts_all)

@@ -19,8 +19,16 @@ enum class AssistancePhase {
     Saving,
 }
 
-/** The call the assistant is handling right now. */
-data class ActiveAssistance(val callId: String, val phase: AssistancePhase, val startedAtMillis: Long)
+/**
+ * The call the assistant is handling right now. The phone is silent while it takes the message;
+ * [listening] is true when the user chose to hear the caller live.
+ */
+data class ActiveAssistance(
+    val callId: String,
+    val phase: AssistancePhase,
+    val startedAtMillis: Long,
+    val listening: Boolean = false,
+)
 
 /**
  * How the last call the assistant answered ended. [messageId] is the saved voice message, or null
@@ -69,4 +77,11 @@ interface CallAssistance {
      * microphone is unmuted and the call stays up.
      */
     fun takeOver(callId: String)
+
+    /**
+     * While the assistant has [callId], the phone plays nothing of the caller: the call is on the
+     * earpiece at its lowest volume. With [on] the caller is played live (headset if connected,
+     * else speaker) at the user's own volume; off goes back to silent. Ignored for other calls.
+     */
+    fun setListening(callId: String, on: Boolean)
 }

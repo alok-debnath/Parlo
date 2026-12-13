@@ -4,6 +4,13 @@
     <string name="core_designsystem_key_pound">Pound</string>
     <string name="core_designsystem_menu">Menu</string>
     <string name="core_designsystem_select_all">All</string>
+    <string name="core_designsystem_output">Where to hear it</string>
+    <string name="core_designsystem_output_automatic">Automatic</string>
+    <string name="core_designsystem_output_speaker">Speaker</string>
+    <string name="core_designsystem_output_earpiece">Phone (earpiece)</string>
+    <string name="core_designsystem_output_bluetooth">Bluetooth headset</string>
+    <string name="core_designsystem_output_usb">USB headset</string>
+    <string name="core_designsystem_output_wired">Wired headphones</string>
     <string name="core_designsystem_cancel">Cancel</string>
     <string name="core_designsystem_back">Back</string>
     <string name="core_designsystem_not_available">Not available on this phone</string>

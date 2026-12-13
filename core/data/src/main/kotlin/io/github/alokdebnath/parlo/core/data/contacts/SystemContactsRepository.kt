@@ -8,6 +8,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.ContactsContract
 import android.provider.ContactsContract.AggregationExceptions
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -66,11 +67,22 @@ internal class SystemContactsRepository @Inject constructor(
     override fun observeProfile(): Flow<ContactSummary?> =
         if (canRead()) resolver.observe(Profile.CONTENT_URI) { reader.profile() } else flowOf(null)
 
+    private class CachedDraft(val contactId: Long, val draft: ContactDraft, val readAt: Long)
+
+    @Volatile private var lastDraft: CachedDraft? = null
+
     override suspend fun loadDraft(contactId: Long): ContactDraft? = withContext(Dispatchers.IO) {
-        if (canRead()) reader.draft(contactId) else null
+        val draft = if (canRead()) reader.draft(contactId) else null
+        lastDraft = draft?.let { CachedDraft(contactId, it, SystemClock.elapsedRealtime()) }
+        draft
     }
 
+    override fun cachedDraft(contactId: Long): ContactDraft? = lastDraft
+        ?.takeIf { it.contactId == contactId && SystemClock.elapsedRealtime() - it.readAt < DRAFT_CACHE_MS }
+        ?.draft
+
     override suspend fun save(draft: ContactDraft): Long? = withContext(Dispatchers.IO) {
+        lastDraft = null
         if (!canWrite()) return@withContext null
         runCatching { writer.save(draft) }.getOrNull()
     }
@@ -85,6 +97,7 @@ internal class SystemContactsRepository @Inject constructor(
 
     override suspend fun delete(contactIds: Collection<Long>): List<Long> = withContext(Dispatchers.IO) {
         if (!canWrite()) return@withContext emptyList()
+        lastDraft = null
         contactIds.mapNotNull { id ->
             val details = reader.details(id) ?: return@mapNotNull null
             val trashId = trash.add(
@@ -163,3 +176,6 @@ internal class SystemContactsRepository @Inject constructor(
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 }
+
+/** How long a read draft may open the editor's first frame; after this the editor waits for a fresh read. */
+private const val DRAFT_CACHE_MS = 30_000L

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -272,6 +274,7 @@ private fun ActiveCall(
     var showAudio by rememberSaveable { mutableStateOf(false) }
     var showConference by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showNote by rememberSaveable { mutableStateOf(false) }
     val audio = state.calls.audio
     val held = state.calls.held?.takeIf { it.id != call.id }
     val caller = state.caller(call)
@@ -284,8 +287,18 @@ private fun ActiveCall(
     val keypad = remember(keypadState) { { keypadState.value } }
     // The keys (and the blur behind them) are only there while any of them can be seen.
     val keysOnScreen by remember { derivedStateOf { keypadState.value > 0.001f } }
-    // Back puts the keypad away before it leaves the call screen.
-    BackHandler(enabled = showKeypad) { showKeypad = false }
+    // The note panel takes the stage the same way, on its own spring.
+    val noteState = animateFloatAsState(if (showNote) 1f else 0f, ParloMotion.standard(), label = "note")
+    val note = remember(noteState) { { noteState.value } }
+    // Either one covers the controls: the veil behind and the smaller name follow whichever is up.
+    val stageCovered = remember(keypadState, noteState) { { maxOf(keypadState.value, noteState.value) } }
+    val coverOnScreen by remember { derivedStateOf { stageCovered() > 0.001f } }
+    // Back puts the note or the keypad away before it leaves the call screen.
+    BackHandler(enabled = showKeypad || showNote) {
+        if (showNote) showNote = false else showKeypad = false
+    }
+    // The height of the controls' second row, which the keys rise above.
+    var stayingRowHeight by remember { mutableIntStateOf(0) }
     // A second call ringing in needs its Answer and Decline, which the keys would cover. If it is
     // declined, the keypad comes back for the same call.
     var reopenKeypadFor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -293,6 +306,8 @@ private fun ActiveCall(
         if (waiting != null) {
             if (showKeypad) reopenKeypadFor = call.id
             showKeypad = false
+            // The note is kept as typed; the chip under the name brings it back.
+            showNote = false
         } else {
             if (reopenKeypadFor == call.id) showKeypad = true
             reopenKeypadFor = null
@@ -302,8 +317,9 @@ private fun ActiveCall(
     val canSendTones = call.state == CallState.Active
 
     Box(Modifier.fillMaxSize()) {
-        if (keysOnScreen) KeypadVeil(keypad, poster)
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        if (coverOnScreen) KeypadVeil(stageCovered, poster)
+        // The keyboard of the note lifts the end button with it, so it is never covered.
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             // Keep the last held call while the banner animates away.
             var lastHeld by remember { mutableStateOf(held) }
             if (held != null) lastHeld = held
@@ -319,6 +335,7 @@ private fun ActiveCall(
                 held,
                 state,
                 onShowConference = { showConference = true },
+                onShowNote = { showNote = true },
                 viewModel,
             )
             // The header: status row, then name and number, then the tones typed on the keypad.
@@ -326,7 +343,15 @@ private fun ActiveCall(
             // in the app does.
             Box(Modifier.fillMaxWidth()) {
                 if (poster) {
-                    PosterHeader(call, state, recordingSince, keypad = keypad, digits = typed, keypadShown = showKeypad)
+                    PosterHeader(
+                        call,
+                        state,
+                        recordingSince,
+                        keypad = keypad,
+                        digits = typed,
+                        keypadShown = showKeypad,
+                        compact = stageCovered,
+                    )
                 } else {
                     Column {
                         Box(
@@ -336,7 +361,7 @@ private fun ActiveCall(
                             CallStatusLine(call, recordingSince)
                         }
                         Spacer(Modifier.height(24.dp))
-                        CallTitle(call, state, compact = keypad)
+                        CallTitle(call, state, compact = stageCovered)
                         DtmfDigits(typed, keypad, shown = showKeypad)
                     }
                 }
@@ -355,6 +380,11 @@ private fun ActiveCall(
                 }
             }
 
+            NoteChip(
+                visible = state.note(call).isNotEmpty() && !showNote && !showKeypad,
+                onClick = { showNote = true },
+            )
+
             // The stage: the avatar over the controls, or the keys in their place.
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.fillMaxSize()) {
@@ -362,7 +392,7 @@ private fun ActiveCall(
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(
                             Modifier.graphicsLayer {
-                                val shown = 1f - keypad().coerceIn(0f, 1f)
+                                val shown = 1f - stageCovered().coerceIn(0f, 1f)
                                 alpha = shown
                                 val scale = 0.85f + 0.15f * shown
                                 scaleX = scale
@@ -395,12 +425,22 @@ private fun ActiveCall(
                         onShowAudio = { showAudio = true },
                         viewModel = viewModel,
                         poster = poster,
-                        modifier = Modifier.inert(showKeypad),
+                        // The note panel covers all of it; the keypad leaves the second row, which has Hide.
+                        modifier = Modifier.inert(showNote).graphicsLayer { alpha = 1f - note() },
                         keypad = keypad,
+                        keypadShown = showKeypad,
+                        onHideKeypad = { showKeypad = false },
+                        onBottomRowHeight = { stayingRowHeight = it },
                     )
                 }
                 if (keysOnScreen) {
                     InCallKeypad(
+                        modifier = Modifier.padding(
+                            bottom = with(LocalDensity.current) {
+                                stayingRowHeight.toDp() +
+                                    12.dp
+                            },
+                        ),
                         progress = keypad,
                         onKey = { digit -> viewModel.playDtmf(call, digit) },
                         onKeyUp = viewModel::stopTone,
@@ -409,14 +449,15 @@ private fun ActiveCall(
                         enabled = showKeypad && canSendTones,
                     )
                 }
+                CallNotePanel(
+                    visible = showNote,
+                    note = state.note(call),
+                    onNoteChange = { viewModel.setNote(call, it) },
+                    onDone = { showNote = false },
+                )
             }
 
-            EndCallRow(
-                onEnd = { viewModel.hangUp(call) },
-                keypadShown = showKeypad,
-                onHideKeypad = { showKeypad = false },
-                poster = poster,
-            )
+            EndCallRow(onEnd = { viewModel.hangUp(call) }, poster = poster)
         }
     }
 

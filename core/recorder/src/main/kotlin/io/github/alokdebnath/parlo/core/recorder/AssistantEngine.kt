@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.core.recorder
 
+import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallerInfo
@@ -23,8 +24,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +48,29 @@ internal interface AssistantCalls {
     fun hangUp(id: String)
 
     fun setMuted(muted: Boolean)
+
+    fun setRoute(route: AudioRoute)
+}
+
+/**
+ * Turns the call volume down while the assistant takes a message and puts it back afterwards;
+ * [CallVolumeKeeper][io.github.alokdebnath.parlo.core.telecom.CallVolumeKeeper].
+ */
+internal interface AssistantVolume {
+    /** True while a volume the user had is waiting to be put back. */
+    val pending: Boolean
+
+    fun lower()
+
+    fun restore()
+
+    object None : AssistantVolume {
+        override val pending = false
+
+        override fun lower() = Unit
+
+        override fun restore() = Unit
+    }
 }
 
 /** What the engine needs from the recorder daemon. */
@@ -85,6 +111,7 @@ internal class AssistantEngine(
     private val publish: suspend (File, String, Instant) -> String = { file, _, _ -> file.path },
     private val directory: File,
     private val sessionScope: CoroutineScope,
+    private val volume: AssistantVolume = AssistantVolume.None,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -107,6 +134,9 @@ internal class AssistantEngine(
     @Volatile private var tookOver = false
 
     @Volatile private var session: Job? = null
+
+    /** The call is being made silent, or being given back its sound; one change at a time. */
+    @Volatile private var audioJob: Job? = null
 
     /** True while the assistant has [callId], so the call recorder leaves it alone. */
     fun isHandling(callId: String): Boolean = handledCallId == callId
@@ -132,7 +162,54 @@ internal class AssistantEngine(
         session?.cancel()
     }
 
+    /**
+     * Turns the caller's voice on ([on]) or off for the call being handled. Off is the default
+     * for the whole session: the phone is silent so a message can be taken in a meeting.
+     */
+    fun setListening(callId: String, on: Boolean) {
+        val current = _active.value
+        if (handledCallId != callId || current == null || current.phase == AssistancePhase.Saving) return
+        _active.value = current.copy(listening = on)
+        changeSound(on)
+    }
+
+    /** One change at a time: the previous one is stopped and finished before this one starts. */
+    private fun changeSound(listening: Boolean) {
+        val previous = audioJob
+        audioJob = sessionScope.launch {
+            previous?.cancelAndJoin()
+            if (listening) unhush() else hush()
+        }
+    }
+
+    /**
+     * Earpiece first, then the lowest call volume. The volume belongs to the output in use, so it
+     * only goes down on the earpiece: without one (a headset is in), it stays where it is rather
+     * than change the headset's own call volume.
+     */
+    private suspend fun hush() {
+        calls.setRoute(AudioRoute.Earpiece)
+        val onEarpiece = withTimeoutOrNull(ROUTE_TIMEOUT_MILLIS) {
+            while (calls.state.value.audio.route != AudioRoute.Earpiece) delay(ROUTE_POLL_MILLIS)
+        } != null
+        // Cancelled meanwhile (the session ended, or the user chose to listen): leave the volume.
+        currentCoroutineContext().ensureActive()
+        if (onEarpiece) volume.lower()
+    }
+
+    private fun unhush() {
+        volume.restore()
+        calls.setRoute(listenRoute(calls.state.value.audio.available))
+    }
+
     private fun onCallsChanged(state: CallsState) {
+        // A message ended after its call, so the earpiece volume was never put back: do it as
+        // soon as a call is on the earpiece again, which is when the setting applies to it.
+        if (handledCallId == null && volume.pending &&
+            state.audio.route == AudioRoute.Earpiece && state.calls.any { it.state == CallState.Active }
+        ) {
+            volume.restore()
+        }
         val ringing = state.calls.filter { it.state == CallState.Ringing && it.isLive }.map { it.id }.toSet()
         waiting.keys.filter { it !in ringing }.forEach { waiting.remove(it)?.cancel() }
         fired.retainAll(state.calls.filter { it.isLive }.map { it.id }.toSet())
@@ -239,6 +316,8 @@ internal class AssistantEngine(
         calls.answer(run.callId)
         run.answered = true
         if (!awaitActive(run.callId)) return
+        // Silent from the first word: the caller is not played out loud while the user is busy.
+        changeSound(listening = false)
         // Mute only once connected, and make sure it took: otherwise the caller hears the room.
         calls.setMuted(true)
         run.muteChanged = true
@@ -263,7 +342,7 @@ internal class AssistantEngine(
         }
         run.daemonRunning = true
         val last = followMessage(run.callId, config)
-        _active.value = ActiveAssistance(run.callId, AssistancePhase.Saving, _active.value?.startedAtMillis ?: now())
+        _active.value = _active.value?.copy(phase = AssistancePhase.Saving)
         finish(run, last)
     }
 
@@ -361,14 +440,19 @@ internal class AssistantEngine(
             daemon.stop()
             daemon.discard(run.id)
         }
-        if (run.answered && !tookOver && calls.state.value.call(run.callId)?.isLive == true) {
-            calls.hangUp(run.callId)
-        }
+        // Finished before restoring, so a hush that was under way can't lower the volume afterwards.
+        audioJob?.cancelAndJoin()
+        val live = calls.state.value.call(run.callId)?.isLive == true
+        // While the call is up the setting still applies to its output. If it is over, the
+        // volume waits ([AssistantVolume.pending]) until the next call on the earpiece.
+        if (live) volume.restore()
+        if (run.answered && !tookOver && live) calls.hangUp(run.callId)
         if (run.muteChanged) calls.setMuted(run.wasMuted)
         if (run.answered && !tookOver) _lastResult.value = AssistanceResult(run.callId, run.number, run.savedId)
         _active.value = null
         handledCallId = null
         session = null
+        audioJob = null
     }
 
     /**
@@ -398,6 +482,8 @@ internal class AssistantEngine(
         const val MUTE_POLL_MILLIS = 100L
         const val MUTE_TIMEOUT_MILLIS = 1_500L
         const val ANSWER_TIMEOUT_MILLIS = 10_000L
+        const val ROUTE_TIMEOUT_MILLIS = 2_000L
+        const val ROUTE_POLL_MILLIS = 50L
 
         /** How long a caller may pause before the message counts as finished. */
         const val SILENCE_MILLIS = 3_000
@@ -412,3 +498,8 @@ internal fun UplinkRoute.code(): Byte = when (this) {
     UplinkRoute.InCallMusic -> Protocol.ROUTE_IN_CALL_MUSIC
     UplinkRoute.CallScreening -> Protocol.ROUTE_CALL_SCREENING
 }
+
+/** Where "Listen in" plays the caller: a Bluetooth or wired headset if one is connected, else the speaker. */
+internal fun listenRoute(available: List<AudioRoute>): AudioRoute = available.firstOrNull { it is AudioRoute.Bluetooth }
+    ?: available.firstOrNull { it == AudioRoute.WiredHeadset }
+    ?: AudioRoute.Speaker

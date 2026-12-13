@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -62,6 +63,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.alokdebnath.parlo.core.designsystem.R
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
@@ -112,6 +117,10 @@ fun AudioClipPlayer(
     val total = durationMillis.toInt().coerceAtLeast(1)
 
     DisposableEffect(player) { onDispose { player.release() } }
+    ClipOutputEffects(player, onResumed = { result ->
+        failed = result == PlayResult.Failed
+        playing = result == PlayResult.Started
+    }, onStopped = { playing = false })
     if (autoPlay) {
         LaunchedEffect(player) {
             val result = player.play()
@@ -145,7 +154,7 @@ fun AudioClipPlayer(
             // A pill, like the Play button it grows from.
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Card))
-            .padding(start = 2.dp, end = if (onClose != null) 2.dp else 18.dp),
+            .padding(start = 2.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -229,6 +238,7 @@ fun AudioClipPlayer(
             style = ParloThemeExtras.typography.number,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        OutputButton()
         if (onClose != null) {
             ParloIconButton(
                 ParloIcons.X,
@@ -273,6 +283,10 @@ fun ClipPlayButton(
     val total = durationMillis.toInt().coerceAtLeast(1)
 
     DisposableEffect(player) { onDispose { player.release() } }
+    ClipOutputEffects(player, onResumed = { result ->
+        failed = result == PlayResult.Failed
+        playing = result == PlayResult.Started
+    }, onStopped = { playing = false })
     LaunchedEffect(playing) {
         while (playing) {
             position = player.position
@@ -358,6 +372,42 @@ fun ClipPlayButton(
                 modifier = Modifier.size(if (state == 1) 14.dp else 18.dp),
             )
         }
+    }
+}
+
+/** Follows the shared output choice, and lets go of the earpiece mode when the app leaves the screen. */
+@Composable
+private fun ClipOutputEffects(player: ClipPlayer, onResumed: (PlayResult) -> Unit, onStopped: () -> Unit) {
+    val resumed by rememberUpdatedState(onResumed)
+    val stopped by rememberUpdatedState(onStopped)
+    LaunchedEffect(player) {
+        PlaybackOutput.selected.collect { choice -> player.switchOutput(choice)?.let { resumed(it) } }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        // The communication audio mode must never outlive the screen.
+        if (player.holdsEarpiece) {
+            player.pause()
+            stopped()
+        }
+    }
+}
+
+/** A small icon at the end of a player that opens the list of places to hear the clip. */
+@Composable
+private fun OutputButton(modifier: Modifier = Modifier) {
+    val options = rememberOutputOptions()
+    val selected by PlaybackOutput.selected.collectAsStateWithLifecycle()
+    Box(modifier) {
+        MoreMenuButton(
+            contentDescription = stringResource(R.string.core_designsystem_output),
+            icon = selected.icon(),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            entries = options.map { choice ->
+                MenuEntry(label = choice.label(), selected = choice == selected, onClick = {
+                    PlaybackOutput.select(choice)
+                })
+            },
+        )
     }
 }
 
@@ -450,6 +500,53 @@ private class ClipPlayer(private val context: Context, private val location: Str
 
     @Volatile private var released = false
 
+    /** Where this clip plays; changed by [switchOutput]. Main thread. */
+    private var output: OutputChoice = OutputChoice.Automatic
+
+    /** Where to continue from after the player was rebuilt for another output. */
+    private var resumeAt = 0
+    private var modeHeld = false
+
+    /** True while this clip has the phone in the communication audio mode. */
+    val holdsEarpiece: Boolean get() = modeHeld
+
+    private fun holdMode() {
+        if (output == OutputChoice.Earpiece && !modeHeld) {
+            EarpieceMode.acquire(context, this)
+            modeHeld = true
+        }
+    }
+
+    private fun dropMode() {
+        if (modeHeld) {
+            EarpieceMode.release(context, this)
+            modeHeld = false
+        }
+    }
+
+    /**
+     * Moves playback to [choice]. A speaker or headset is a preferred device on the running
+     * player. The earpiece needs voice-call audio attributes, which can only be set before the
+     * player is prepared, so the player is rebuilt and carries on from where it was; the result
+     * of restarting is returned then. Null when nothing needed restarting.
+     */
+    suspend fun switchOutput(choice: OutputChoice): PlayResult? {
+        if (choice == output) return null
+        val toggledMode = (output == OutputChoice.Earpiece) != (choice == OutputChoice.Earpiece)
+        output = choice
+        val current = player ?: return null
+        if (!toggledMode) {
+            runCatching { current.preferredDevice = PlaybackOutput.device(context, choice) }
+            return null
+        }
+        val wasPlaying = isPlaying
+        resumeAt = position
+        runCatching { current.release() }
+        player = null
+        dropMode()
+        return if (wasPlaying) play() else null
+    }
+
     /** Set when playback reaches the end, so the UI can rewind; a focus pause leaves it false. */
     @Volatile var completed = false
         private set
@@ -468,7 +565,9 @@ private class ClipPlayer(private val context: Context, private val location: Str
             return PlayResult.FocusBusy
         }
         completed = false
+        holdMode()
         val started = runCatching { ready.start() }.isSuccess
+        if (!started) dropMode()
         if (started) {
             // One clip at a time: starting this one pauses whichever was playing; its screen
             // notices on its next tick and shows it paused.
@@ -480,6 +579,7 @@ private class ClipPlayer(private val context: Context, private val location: Str
 
     fun pause() {
         runCatching { player?.pause() }
+        dropMode()
         audioManager.abandonAudioFocusRequest(focus)
     }
 
@@ -491,6 +591,7 @@ private class ClipPlayer(private val context: Context, private val location: Str
     fun release() {
         if (nowPlaying === this) nowPlaying = null
         released = true
+        dropMode()
         runCatching { player?.release() }
         player = null
         audioManager.abandonAudioFocusRequest(focus)
@@ -500,15 +601,19 @@ private class ClipPlayer(private val context: Context, private val location: Str
         player ?: withContext(Dispatchers.IO) {
             val created = MediaPlayer()
             try {
-                created.setAudioAttributes(ATTRIBUTES)
+                created.setAudioAttributes(if (output == OutputChoice.Earpiece) CALL_ATTRIBUTES else ATTRIBUTES)
                 if (isUri(location)) {
                     created.setDataSource(context, Uri.parse(location))
                 } else {
                     created.setDataSource(location)
                 }
                 created.prepare()
+                PlaybackOutput.device(context, output)?.let { created.preferredDevice = it }
+                if (resumeAt > 0) created.seekTo(resumeAt)
+                resumeAt = 0
                 created.setOnCompletionListener {
                     completed = true
+                    dropMode()
                     audioManager.abandonAudioFocusRequest(focus)
                 }
                 created
@@ -530,6 +635,12 @@ private class ClipPlayer(private val context: Context, private val location: Str
     private companion object {
         /** The clip playing now, across every player on screen; touched on the main thread only. */
         var nowPlaying: ClipPlayer? = null
+
+        /** Earpiece playback: only voice-call audio is allowed to use it. */
+        val CALL_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
 
         val ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)

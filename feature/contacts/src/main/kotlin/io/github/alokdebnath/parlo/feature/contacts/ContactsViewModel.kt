@@ -31,7 +31,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -173,13 +175,14 @@ class ContactsViewModel @Inject constructor(
         val loaded: Boolean = false,
     )
 
+    private val frequentGranted: Flow<Boolean> =
+        combine(permission, callLogPermission) { contacts, calls -> contacts && calls }.distinctUntilChanged()
+
     /**
      * Who you've called or been called by most in the last month. Its own flow, so a new call
      * doesn't re-sort the whole contact list; read only with contacts permission.
      */
-    private val frequent: Flow<List<ContactSummary>> = combine(permission, callLogPermission) { contacts, calls ->
-        contacts && calls
-    }.distinctUntilChanged().flatMapLatest { granted ->
+    private val frequentlyContacted: Flow<List<ContactSummary>> = frequentGranted.flatMapLatest { granted ->
         if (!granted) {
             flowOf(emptyList())
         } else {
@@ -196,6 +199,12 @@ class ContactsViewModel @Inject constructor(
         }
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
+    /** [frequentlyContacted], null until it is first read. */
+    private val frequent: Flow<List<ContactSummary>?> = flow {
+        emit(null)
+        emitAll(frequentlyContacted)
+    }
+
     val uiState: StateFlow<ContactsUiState> = combine(
         listModel,
         searching,
@@ -204,11 +213,12 @@ class ContactsViewModel @Inject constructor(
         frequent,
     ) { list, searching, selected, granted, frequent ->
         ContactsUiState(
-            loading = !list.loaded,
+            // Frequently contacted is part of the first load, so it never pushes the list down later.
+            loading = !list.loaded || frequent == null,
             hasPermission = granted,
             profile = list.profile,
             favourites = list.favourites,
-            frequent = if (list.query.isBlank()) frequent else emptyList(),
+            frequent = if (list.query.isBlank()) frequent.orEmpty() else emptyList(),
             sections = list.sections,
             results = list.results,
             numbers = list.numbers,

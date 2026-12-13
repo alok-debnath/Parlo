@@ -86,7 +86,9 @@ import io.github.alokdebnath.parlo.core.recorder.message
  * and ends on what to expect, including after a restart.
  */
 internal fun LazyListScope.recorderSetup(state: RecordingSettingsUiState, viewModel: RecordingSettingsViewModel) {
-    when (val phase = state.phase) {
+    // The picker also opens over a working setup, when the user taps Change method.
+    val phase = if (state.changingRoute) SetupPhase.ChooseRoute else state.phase
+    when (phase) {
         // Not read yet: nothing rather than a guess that would jump a moment later.
         null -> Unit
 
@@ -126,8 +128,22 @@ internal fun LazyListScope.recorderSetup(state: RecordingSettingsUiState, viewMo
                     modifier = Modifier
                         .animateItem()
                         .padding(horizontal = ParloSpacing.textStart)
-                        .padding(bottom = 16.dp),
+                        .padding(bottom = 4.dp),
                 )
+            }
+            val current = state.recorder.route
+            if (state.changingRoute && current != null) {
+                item(key = "setup-choose-keep") {
+                    ParloButton(
+                        text = stringResource(R.string.feature_recorder_setup_keep, stringResource(current.label())),
+                        onClick = viewModel::keepMethod,
+                        style = ButtonStyle.Text,
+                        contentPadding = QuietButtonPadding,
+                        modifier = Modifier.animateItem().padding(
+                            horizontal = ParloSpacing.textStart - QuietButtonInset,
+                        ),
+                    )
+                }
             }
         }
 
@@ -223,9 +239,6 @@ private fun StepsCard(phase: SetupPhase.Steps, state: RecordingSettingsUiState, 
                     modifier = Modifier.semantics { heading() },
                 )
                 val caption = when {
-                    state.stoppedByUser && state.recorder.setUp ->
-                        stringResource(R.string.feature_recorder_setup_stopped_by_you)
-
                     state.recorder.setUp -> stringResource(R.string.feature_recorder_setup_stopped)
 
                     else -> stringResource(
@@ -247,6 +260,19 @@ private fun StepsCard(phase: SetupPhase.Steps, state: RecordingSettingsUiState, 
                 }
             }
         }
+        // During a switch the way that worked keeps recording, and the user should know it.
+        val previous = state.recorder.previousRoute
+        if (previous != null && previous != phase.route) {
+            Text(
+                stringResource(
+                    R.string.feature_recorder_setup_previous_still_on,
+                    stringResource(previous.label()),
+                    stringResource(phase.route.label()),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         LinearProgressIndicator(
             progress = { fraction },
             modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
@@ -262,7 +288,7 @@ private fun StepsCard(phase: SetupPhase.Steps, state: RecordingSettingsUiState, 
         // The rarer action, quiet and centred under the step's own full-width action.
         ParloButton(
             text = stringResource(R.string.feature_recorder_setup_change),
-            onClick = { viewModel.chooseRoute(null) },
+            onClick = viewModel::changeMethod,
             style = ButtonStyle.Text,
             contentPadding = QuietButtonPadding,
             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -383,8 +409,6 @@ private fun StepBody(
             step == SetupStep.WirelessDebugging && facts?.wifiConnected == false ->
                 R.string.feature_recorder_step_wireless_no_wifi
 
-            step == SetupStep.StartRecorder && state.stoppedByUser -> R.string.feature_recorder_step_start_off_text
-
             else -> step.explanation()
         }
         Text(
@@ -404,7 +428,7 @@ private fun StepBody(
             ProblemNote(shown.intValue)
         }
         val busy = state.busyStep == step ||
-            (step == SetupStep.StartRecorder && (state.starting || (problem == null && !state.stoppedByUser)))
+            (step == SetupStep.StartRecorder && (state.starting || problem == null))
         val waiting = when (step) {
             SetupStep.AllowRoot -> R.string.feature_recorder_step_allow_root_waiting
             SetupStep.AllowShizuku -> R.string.feature_recorder_step_allow_shizuku_waiting
@@ -545,30 +569,18 @@ private fun ReadyCard(route: RecorderRoute, state: RecordingSettingsUiState, vie
                 )
             }
         }
-        // Rarer actions, quiet and together: centred under a main action, else in line with the text.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .then(if (usbNeeded) Modifier else Modifier.offset(x = -QuietButtonInset)),
-            horizontalArrangement = if (usbNeeded) {
-                Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+        // The rarer action, quiet: centred under a main action, else in line with the text.
+        ParloButton(
+            text = stringResource(R.string.feature_recorder_setup_change),
+            onClick = viewModel::changeMethod,
+            style = ButtonStyle.Text,
+            contentPadding = QuietButtonPadding,
+            modifier = if (usbNeeded) {
+                Modifier.align(Alignment.CenterHorizontally)
             } else {
-                Arrangement.spacedBy(8.dp)
+                Modifier.offset(x = -QuietButtonInset)
             },
-        ) {
-            ParloButton(
-                text = stringResource(R.string.feature_recorder_record_stop),
-                onClick = viewModel::stopRecorder,
-                style = ButtonStyle.Text,
-                contentPadding = QuietButtonPadding,
-            )
-            ParloButton(
-                text = stringResource(R.string.feature_recorder_setup_change),
-                onClick = { viewModel.chooseRoute(null) },
-                style = ButtonStyle.Text,
-                contentPadding = QuietButtonPadding,
-            )
-        }
+        )
     }
 }
 

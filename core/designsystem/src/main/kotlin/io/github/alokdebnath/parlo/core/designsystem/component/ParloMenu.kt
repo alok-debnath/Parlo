@@ -138,6 +138,9 @@ fun ParloMenu(
 private val ShadowMargin = 28.dp
 private val CardShape = RoundedCornerShape(CARD_RADIUS)
 private val PillInset = 6.dp
+
+/** How long the menu takes to fade once a row is picked: about as fast as Android clears its own. */
+private const val PICKED_FADE = 70
 private val PillShape = 18.dp
 
 @Composable
@@ -160,6 +163,8 @@ private fun MenuPopup(
     val pick = rememberUpdatedState { entry: MenuEntry ->
         if (!picked && visible.targetState && entry.enabled) {
             picked = true
+            // Closes in this frame, not the next, so the menu is gone before the screen it opens moves.
+            visible.targetState = false
             onDismiss()
             entry.onClick()
         }
@@ -193,7 +198,18 @@ private fun MenuPopup(
         }
     }
     val alpha by transition.animateFloat(
-        transitionSpec = { tween(if (targetState) 120 else 140) },
+        // After a pick the menu clears out fast, so it doesn't float over a screen sliding in.
+        transitionSpec = {
+            tween(
+                if (targetState) {
+                    120
+                } else if (picked) {
+                    PICKED_FADE
+                } else {
+                    140
+                },
+            )
+        },
         label = "menu alpha",
     ) { if (it) 1f else 0f }
 

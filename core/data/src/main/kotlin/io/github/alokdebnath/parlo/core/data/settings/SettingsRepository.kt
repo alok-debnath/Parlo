@@ -1,14 +1,18 @@
 package io.github.alokdebnath.parlo.core.data.settings
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
@@ -20,14 +24,37 @@ import io.github.alokdebnath.parlo.core.model.DarkMode
 import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.stateIn
+
+/** The settings the settings screens show, as last read from disk. */
+data class SettingsSnapshot(
+    val call: CallSettings,
+    val contacts: ContactSettings,
+    val appearance: AppearanceSettings,
+    val assistant: CallAssistantSettings,
+)
 
 /** The user's settings, stored with DataStore. */
 interface SettingsRepository {
+    /**
+     * The settings already read into memory, or null for the first moments after the process starts. A screen
+     * builds its first frame from this, so it never opens on a placeholder; changes keep arriving here.
+     */
+    val snapshot: StateFlow<SettingsSnapshot?>
+
     val callSettings: Flow<CallSettings>
     val appearance: Flow<AppearanceSettings>
     val contactSettings: Flow<ContactSettings>
@@ -56,25 +83,60 @@ interface SettingsRepository {
     suspend fun importJson(json: String): Boolean
 }
 
-private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+private const val TAG = "SettingsRepository"
+private const val RETRY_DELAY_MS = 500L
+private const val MAX_RETRY_STEPS = 10L
+
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(
+    name = "settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 @Singleton
-internal class DataStoreSettingsRepository @Inject constructor(@ApplicationContext context: Context) :
-    SettingsRepository {
+internal class DataStoreSettingsRepository @Inject constructor(
+    @ApplicationContext context: Context,
+    @ApplicationScope appScope: CoroutineScope,
+) : SettingsRepository {
     private val store = context.settingsStore
+
+    // Read once at start-up and kept hot, so a screen opened later finds the values already in memory.
+    private val stored: StateFlow<Preferences?> = store.data
+        .retryWhen { error, attempt ->
+            Log.w(TAG, "Settings could not be read, retrying", error)
+            delay(RETRY_DELAY_MS * (attempt + 1).coerceAtMost(MAX_RETRY_STEPS))
+            error is IOException
+        }
+        // Anything that is not a read failure would end the app scope's job; settle on defaults instead.
+        .catch { error ->
+            Log.e(TAG, "Settings could not be read", error)
+            emit(emptyPreferences())
+        }
+        .stateIn(appScope, SharingStarted.Eagerly, null)
+    private val loaded = stored.filterNotNull()
+
+    override val snapshot: StateFlow<SettingsSnapshot?> = loaded
+        .map {
+            SettingsSnapshot(
+                it.toCallSettings(),
+                it.toContactSettings(),
+                it.toAppearance(),
+                it.toCallAssistantSettings(),
+            )
+        }
+        .stateIn(appScope, SharingStarted.Eagerly, null)
     private val appStorage = listOfNotNull(context.filesDir, context.getExternalFilesDir(null))
         .map { it.canonicalPath + java.io.File.separator }
 
-    override val callSettings: Flow<CallSettings> = store.data.map { it.toCallSettings() }
+    override val callSettings: Flow<CallSettings> = loaded.map { it.toCallSettings() }
 
-    override val appearance: Flow<AppearanceSettings> = store.data.map { it.toAppearance() }
+    override val appearance: Flow<AppearanceSettings> = loaded.map { it.toAppearance() }
 
-    override val contactSettings: Flow<ContactSettings> = store.data.map { it.toContactSettings() }
+    override val contactSettings: Flow<ContactSettings> = loaded.map { it.toContactSettings() }
 
-    override val recordingSettings: Flow<RecordingSettings> = store.data.map { it.toRecordingSettings() }
+    override val recordingSettings: Flow<RecordingSettings> = loaded.map { it.toRecordingSettings() }
 
     override val callAssistantSettings: Flow<CallAssistantSettings> =
-        store.data.map { it.toCallAssistantSettings() }
+        loaded.map { it.toCallAssistantSettings() }
 
     override suspend fun updateCallAssistantSettings(transform: (CallAssistantSettings) -> CallAssistantSettings) {
         store.edit { prefs ->
@@ -103,8 +165,8 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         mode = enumOrDefault(this[Keys.recorderMode], RecorderMode.KeepRunning),
     )
 
-    override val speedDial: Flow<Map<Int, String>> = store.data.map { prefs ->
-        (2..9).mapNotNull { key -> prefs[speedDialKey(key)]?.let { key to it } }.toMap()
+    override val speedDial: Flow<Map<Int, String>> = loaded.map { values ->
+        (2..9).mapNotNull { key -> values[speedDialKey(key)]?.let { key to it } }.toMap()
     }
 
     override suspend fun setSpeedDial(key: Int, number: String?) {
@@ -119,7 +181,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         }
     }
 
-    override val setupDone: Flow<Boolean> = store.data.map { it[Keys.setupDone] ?: false }
+    override val setupDone: Flow<Boolean> = loaded.map { it[Keys.setupDone] ?: false }
 
     override suspend fun markSetupDone() {
         store.edit { it[Keys.setupDone] = true }

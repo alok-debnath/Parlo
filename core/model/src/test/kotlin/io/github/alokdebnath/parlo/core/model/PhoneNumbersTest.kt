@@ -104,6 +104,25 @@ class PhoneNumbersTest {
     }
 
     @Test
+    fun `a note belongs to the call it was taken in`() {
+        val first = entry(1_000_000, 60, id = 1, number = "+91 98765 43210")
+        val second = entry(1_300_000, 60, id = 2, number = "+91 98765 43210")
+        val one = SavedCallNote(1, "+91 98765 43210", callStartedAt = 1_020_000, text = "bring the file")
+        val two = SavedCallNote(2, "09876543210", callStartedAt = 1_310_000, text = "call Sam")
+        val other = SavedCallNote(3, "+91 11111 11111", callStartedAt = 1_010_000, text = "elsewhere")
+        assertEquals(mapOf(1L to one, 2L to two), assignCallNotes(listOf(second, first), listOf(one, two, other)))
+    }
+
+    @Test
+    fun `a note from a hidden caller only matches a call with no number`() {
+        val named = entry(1_000_000, 60, id = 1, number = "5551234567")
+        val hiddenCall = entry(1_000_000, 60, id = 2, number = "")
+        val note = SavedCallNote(1, "", 1_010_000, "private")
+        assertEquals(mapOf(2L to note), assignCallNotes(listOf(named, hiddenCall), listOf(note)))
+        assertTrue(assignCallNotes(listOf(named), listOf(note)).isEmpty())
+    }
+
+    @Test
     fun `phone numbers are told from codes`() {
         listOf("+44", "+447700900123", "12345", "07700900123").forEach { assertTrue(it, looksLikePhoneNumber(it)) }
         listOf("", "+", "1234", "123#", "*21*", "12+345", "1+").forEach { assertFalse(it, looksLikePhoneNumber(it)) }

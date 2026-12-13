@@ -74,6 +74,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.LauncherIconImage
 import io.github.alokdebnath.parlo.core.designsystem.component.LauncherNamesChoice
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.ReportContentReady
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
@@ -94,6 +95,7 @@ fun OnboardingScreen(
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    ReportContentReady(true)
     val steps = remember(offerRecording) { setupSteps(offerRecording) }
     val index = state.stepIndex.coerceIn(0, steps.lastIndex)
     val context = LocalContext.current

@@ -73,7 +73,7 @@ class CallRecorder @Inject constructor(
     override val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     override val paused: Flow<Boolean> =
-        recorder.state.map { isPaused(it.availability, recorder.isStoppedByUser()) }.distinctUntilChanged()
+        recorder.state.map { isPaused(it.availability) }.distinctUntilChanged()
 
     override val resumeAction: Flow<ResumeAction> =
         combine(recorder.state, recorder.shizukuRunning) { state, shizuku -> resumeAction(state.route, shizuku) }

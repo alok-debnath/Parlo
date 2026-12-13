@@ -141,30 +141,33 @@ internal fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsV
                 }
             },
         )
-        cardGroup(
-            "blocked",
-            header = resources.getString(R.string.feature_settings_blocked_list),
-            keyedRows = state.blocked.ifEmpty { null }?.map { blocked ->
-                blocked.id to {
-                    ParloRow(
-                        title = blocked.number,
-                        trailing = {
-                            ParloIconButton(
-                                icon = ParloIcons.MinusCircle,
-                                contentDescription = stringResource(R.string.feature_settings_unblock),
-                                onClick = {
-                                    viewModel.unblock(blocked.number)
-                                    messenger.show(unblockedText.format(blocked.number), undo) {
-                                        viewModel.reblock(blocked.number)
-                                    }
-                                },
-                            )
-                        },
-                    )
-                }
-            } ?: listOf(
-                "none" to { ParloRow(title = stringResource(R.string.feature_settings_no_blocked)) },
-            ),
-        )
+        // The list is what the page is for, so it appears once the query answers; "none" would be wrong before.
+        if (state.blockedKnown) {
+            cardGroup(
+                "blocked",
+                header = resources.getString(R.string.feature_settings_blocked_list),
+                keyedRows = state.blocked.ifEmpty { null }?.map { blocked ->
+                    blocked.id to {
+                        ParloRow(
+                            title = blocked.number,
+                            trailing = {
+                                ParloIconButton(
+                                    icon = ParloIcons.MinusCircle,
+                                    contentDescription = stringResource(R.string.feature_settings_unblock),
+                                    onClick = {
+                                        viewModel.unblock(blocked.number)
+                                        messenger.show(unblockedText.format(blocked.number), undo) {
+                                            viewModel.reblock(blocked.number)
+                                        }
+                                    },
+                                )
+                            },
+                        )
+                    }
+                } ?: listOf(
+                    "none" to { ParloRow(title = stringResource(R.string.feature_settings_no_blocked)) },
+                ),
+            )
+        }
     }
 }

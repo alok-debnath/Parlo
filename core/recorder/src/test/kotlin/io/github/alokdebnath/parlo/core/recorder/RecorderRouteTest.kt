@@ -83,14 +83,13 @@ class RecorderRouteTest {
     }
 
     @Test
-    fun `auto start only on the last step, never after a failure or a stop`() {
+    fun `auto start only on the last step, never after a failure`() {
         val atStart = setupPhase(RecorderRoute.Root, plain.copy(root = RootState.Granted))
-        assertTrue(shouldAutoStart(atStart, stoppedByUser = false, starting = false, failed = false))
-        assertFalse(shouldAutoStart(atStart, stoppedByUser = true, starting = false, failed = false))
-        assertFalse(shouldAutoStart(atStart, stoppedByUser = false, starting = true, failed = false))
-        assertFalse(shouldAutoStart(atStart, stoppedByUser = false, starting = false, failed = true))
+        assertTrue(shouldAutoStart(atStart, starting = false, failed = false))
+        assertFalse(shouldAutoStart(atStart, starting = true, failed = false))
+        assertFalse(shouldAutoStart(atStart, starting = false, failed = true))
         val earlier = setupPhase(RecorderRoute.Root, plain.copy(root = RootState.Present))
-        assertFalse(shouldAutoStart(earlier, stoppedByUser = false, starting = false, failed = false))
+        assertFalse(shouldAutoStart(earlier, starting = false, failed = false))
     }
 
     @Test

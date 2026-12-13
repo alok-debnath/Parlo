@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -117,6 +118,8 @@ fun RecorderSettingsScreen(
         viewModel.watch()
         onPauseOrDispose { viewModel.stop() }
     }
+    // Back closes the method picker first, and keeps the current method.
+    BackHandler(enabled = state.changingRoute, onBack = viewModel::keepMethod)
     LargeHeaderList(
         title = stringResource(R.string.feature_recorder_record_calls),
         navigationIcon = {
@@ -125,7 +128,7 @@ fun RecorderSettingsScreen(
     ) {
         recorderSetup(state, viewModel)
         // The rules only mean something once there is a recorder to follow them.
-        if (state.recorder.setUp ||
+        if (state.recorder.workingRoute != null ||
             state.recorder.availability == RecorderAvailability.Running
         ) {
             recordingRules(state, viewModel, resources, onOpenCallAssistant)

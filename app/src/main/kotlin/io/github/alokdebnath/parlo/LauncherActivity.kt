@@ -1,6 +1,7 @@
 package io.github.alokdebnath.parlo
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.content.Intent
 import android.os.Bundle
 
@@ -17,10 +18,13 @@ class LauncherActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val contacts = intent.component?.className?.substringAfterLast('.')?.startsWith(CONTACTS_ALIAS_PREFIX) == true
+        // No animation of its own: the launcher's open animation is the only one the user sees,
+        // instead of Android sliding from this hand-off to the app as if a second page opened.
         startActivity(
             Intent(this, MainActivity::class.java)
                 .setAction(if (contacts) MainActivity.ACTION_SHOW_CONTACTS else Intent.ACTION_MAIN)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle(),
         )
         finish()
     }

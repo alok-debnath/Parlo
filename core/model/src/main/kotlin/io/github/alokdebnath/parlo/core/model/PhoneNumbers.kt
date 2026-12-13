@@ -42,6 +42,29 @@ fun assignTypedDigits(calls: List<CallLogEntry>, saved: List<SavedTypedDigits>):
     )
         .mapValues { (_, items) -> items.maxBy { it.callStartedAt } }
 
+/** A note typed on the call screen during the call to [phoneNumber] that connected at [callStartedAt]. */
+data class SavedCallNote(val id: Long, val phoneNumber: String, val callStartedAt: Long, val text: String)
+
+/**
+ * The note of each call, matched like [assignRecordings], by call id; the latest if a call has
+ * several. A note from a hidden caller only matches calls that also hid their number.
+ */
+fun assignCallNotes(calls: List<CallLogEntry>, saved: List<SavedCallNote>): Map<Long, SavedCallNote> {
+    val named = assignToCalls(
+        calls,
+        saved.filter { it.phoneNumber.isNotEmpty() },
+        SavedCallNote::callStartedAt,
+        SavedCallNote::phoneNumber,
+    )
+    val hidden = assignToCalls(
+        calls.filter { it.number.isEmpty() },
+        saved.filter { it.phoneNumber.isEmpty() },
+        SavedCallNote::callStartedAt,
+        SavedCallNote::phoneNumber,
+    )
+    return (named + hidden).mapValues { (_, items) -> items.maxBy { it.callStartedAt } }
+}
+
 /**
  * Whether [digits] can be called or messaged: a + only at the start, no * or #, and either a
  * leading + or at least five digits. Anything else (a menu choice, a code) can only be copied.

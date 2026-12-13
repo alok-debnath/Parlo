@@ -8,12 +8,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.alokdebnath.parlo.core.data.appicon.AppIconSwitcher
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.designsystem.component.KeyboardDismissOnTapOutside
+import io.github.alokdebnath.parlo.core.designsystem.component.LocalContentReady
 import io.github.alokdebnath.parlo.core.designsystem.component.ProvideBlurEffects
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
@@ -33,6 +36,7 @@ import io.github.alokdebnath.parlo.navigation.ParloApp
 import io.github.alokdebnath.parlo.navigation.StartDestination
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,6 +49,15 @@ class MainActivity : ComponentActivity() {
 
     /** Whether to start on the first-run setup; null until the saved settings say. */
     private val showSetup = mutableStateOf<Boolean?>(null)
+
+    /** The saved look; null until read, so the first frame is never drawn in the wrong theme. */
+    private val appearance = mutableStateOf<AppearanceSettings?>(null)
+
+    /** Whether the screen the app opens on has reported its content ([LocalContentReady]). */
+    private var contentReady = false
+
+    /** Whether the first frame may be drawn: the content is in, or it took too long. */
+    private var firstFrameAllowed = false
 
     /** Where an incoming intent asked the app to go, waiting to be applied by the UI. */
     private val pendingDestination = mutableStateOf<StartDestination?>(null)
@@ -63,23 +76,59 @@ class MainActivity : ComponentActivity() {
         }
         // After an update that changed the default launcher names, or an interrupted icon switch.
         lifecycleScope.launch { appIconSwitcher.repair() }
+        lifecycleScope.launch { settingsRepository.appearance.collect { appearance.value = it } }
+        // Only a fresh launch onto a tab waits for its content: those are the screens that report
+        // it. A restored app, or one opened onto another screen, draws as soon as it can.
+        val destination = pendingDestination.value
+        val opensOnTab = destination == null || destination is StartDestination.Keypad ||
+            destination == StartDestination.Recents || destination == StartDestination.Contacts
+        if (savedInstanceState == null && opensOnTab) {
+            holdFirstFrame()
+        }
         setContent {
-            val appearance by settingsRepository.appearance.collectAsState(AppearanceSettings())
-            ParloTheme(style = appearance.themeStyle, darkMode = appearance.darkMode) {
-                ProvideBlurEffects(userEnabled = appearance.blurEffects) {
+            val look = appearance.value ?: return@setContent
+            ParloTheme(style = look.themeStyle, darkMode = look.darkMode) {
+                ProvideBlurEffects(userEnabled = look.blurEffects) {
                     KeyboardDismissOnTapOutside(Modifier.fillMaxSize()) {
                         // The settings take a moment to read on a cold start; until then only the
                         // window's background shows, never a screen that the setup then replaces.
                         showSetup.value?.let { setup ->
-                            ParloApp(
-                                pendingDestination = pendingDestination.value,
-                                onDestinationConsumed = { pendingDestination.value = null },
-                                showSetup = setup,
-                            )
+                            CompositionLocalProvider(LocalContentReady provides markContentReady) {
+                                ParloApp(
+                                    pendingDestination = pendingDestination.value,
+                                    onDestinationConsumed = { pendingDestination.value = null },
+                                    showSetup = setup,
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+
+    private val markContentReady: () -> Unit = { contentReady = true }
+
+    /**
+     * Keeps the window from drawing until the screen the app opens on has its content, so the app
+     * opens on a finished screen (the launch animation and splash cover the wait) rather than on a
+     * blank window that then fills in. Never longer than [FIRST_FRAME_LIMIT_MILLIS]. Android
+     * retries the draw every frame while it is held.
+     */
+    private fun holdFirstFrame() {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (!contentReady && !firstFrameAllowed) return false
+                    content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return true
+                }
+            },
+        )
+        lifecycleScope.launch {
+            delay(FIRST_FRAME_LIMIT_MILLIS)
+            firstFrameAllowed = true
         }
     }
 
@@ -174,6 +223,9 @@ class MainActivity : ComponentActivity() {
     }.getOrNull()
 
     companion object {
+        /** The longest the first frame waits for the start screen's content. */
+        private const val FIRST_FRAME_LIMIT_MILLIS = 1_000L
+
         /** Sent by [LauncherActivity] for the Contacts launcher icons, which open on Contacts. */
         const val ACTION_SHOW_CONTACTS = "io.github.alokdebnath.parlo.action.SHOW_CONTACTS"
 

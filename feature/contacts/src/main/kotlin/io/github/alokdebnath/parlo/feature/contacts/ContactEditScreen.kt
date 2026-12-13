@@ -485,21 +485,23 @@ private fun MoreFields(state: ContactEditUiState, viewModel: ContactEditViewMode
                 container = Color.Transparent,
             )
         }
-        if (state.groups.isNotEmpty() && !draft.isProfile) {
-            SectionHeader(stringResource(R.string.feature_contacts_groups))
-            EditorCard {
-                state.groups.forEachIndexed { index, group ->
-                    val member = group.id in draft.groupIds
-                    CheckRow(
-                        title = group.title,
-                        checked = member,
-                        onCheckedChange = { on ->
-                            viewModel.update {
-                                it.copy(groupIds = if (on) it.groupIds + group.id else it.groupIds - group.id)
-                            }
-                        },
-                    )
-                    if (index < state.groups.size - 1) RowDivider()
+        Reveal(state.groups.isNotEmpty() && !draft.isProfile) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionHeader(stringResource(R.string.feature_contacts_groups))
+                EditorCard {
+                    state.groups.forEachIndexed { index, group ->
+                        val member = group.id in draft.groupIds
+                        CheckRow(
+                            title = group.title,
+                            checked = member,
+                            onCheckedChange = { on ->
+                                viewModel.update {
+                                    it.copy(groupIds = if (on) it.groupIds + group.id else it.groupIds - group.id)
+                                }
+                            },
+                        )
+                        if (index < state.groups.size - 1) RowDivider()
+                    }
                 }
             }
         }

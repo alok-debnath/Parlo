@@ -13,6 +13,7 @@ import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.data.settings.SettingsSnapshot
 import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
@@ -38,15 +39,22 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** [loaded] is false until the saved settings have been read; pages show placeholders until then. */
+/**
+ * [loaded] is false only in the first moments after the process starts, before the saved settings are in memory.
+ * The blocked numbers, contact sources and accounts come from slower queries and arrive on their own: until their
+ * `...Known` flag is true the matching list is empty and must not be read as "none".
+ */
 data class SettingsUiState(
     val call: CallSettings = CallSettings(),
     val contacts: ContactSettings = ContactSettings(),
     val appearance: AppearanceSettings = AppearanceSettings(),
     val blocked: List<BlockedNumber> = emptyList(),
+    val blockedKnown: Boolean = false,
     val isDefaultDialer: Boolean = false,
     val accounts: List<ContactAccount> = emptyList(),
+    val accountsKnown: Boolean = false,
     val sources: List<ContactSource> = emptyList(),
+    val sourcesKnown: Boolean = false,
     val voicemail: CallAssistantSettings = CallAssistantSettings(),
     val loaded: Boolean = false,
 )
@@ -62,30 +70,52 @@ class SettingsViewModel @Inject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val isDefault = MutableStateFlow(DialerRole.isHeld(context))
-    private val accounts = MutableStateFlow<List<ContactAccount>>(emptyList())
+
+    // Null until the query has answered; each one fills in on its own, off the page's first frame.
+    private val accounts = MutableStateFlow<List<ContactAccount>?>(null)
+    private val blockedList = MutableStateFlow<List<BlockedNumber>?>(null)
+    private val sourceList = MutableStateFlow<List<ContactSource>?>(null)
     private val _launcherLook = MutableStateFlow(LauncherLook())
 
     /** The launcher icon and names in use, read from the package manager. */
     val launcherLook: StateFlow<LauncherLook> = _launcherLook
 
+    /**
+     * Built from what is already in memory, so the first frame is the real page; only the slow lists and the
+     * captions that depend on them fade in afterwards.
+     */
     val uiState: StateFlow<SettingsUiState> = combine(
-        settings.callSettings,
-        settings.contactSettings,
-        settings.appearance,
-        combine(blocked.observeBlocked(), isDefault, ::Pair),
-        combine(accounts, contacts.observeSources(), settings.callAssistantSettings, ::Triple),
-    ) { call, contactSettings, appearance, (blockedList, default), (accounts, sources, voicemail) ->
-        SettingsUiState(
-            call, contactSettings, appearance, blockedList, default, accounts, sources, voicemail, loaded = true,
-        )
-    }.catch { error ->
-        // A failing source must not leave every page on placeholders: show defaults instead.
-        Log.e(TAG, "Settings could not be read", error)
-        emit(SettingsUiState(isDefaultDialer = isDefault.value, loaded = true))
-    }.stateIn(
+        settings.snapshot,
+        isDefault,
+        blockedList,
+        sourceList,
+        accounts,
+        ::state,
+    ).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        SettingsUiState(isDefaultDialer = isDefault.value),
+        state(settings.snapshot.value, isDefault.value, blockedList.value, sourceList.value, accounts.value),
+    )
+
+    private fun state(
+        saved: SettingsSnapshot?,
+        default: Boolean,
+        blockedNow: List<BlockedNumber>?,
+        sourcesNow: List<ContactSource>?,
+        accountsNow: List<ContactAccount>?,
+    ) = SettingsUiState(
+        call = saved?.call ?: CallSettings(),
+        contacts = saved?.contacts ?: ContactSettings(),
+        appearance = saved?.appearance ?: AppearanceSettings(),
+        blocked = blockedNow.orEmpty(),
+        blockedKnown = blockedNow != null,
+        isDefaultDialer = default,
+        accounts = accountsNow.orEmpty(),
+        accountsKnown = accountsNow != null,
+        sources = sourcesNow.orEmpty(),
+        sourcesKnown = sourcesNow != null,
+        voicemail = saved?.assistant ?: CallAssistantSettings(),
+        loaded = saved != null,
     )
 
     private val backupWorking = MutableStateFlow<BackupAction?>(null)
@@ -99,7 +129,19 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { accounts.value = contacts.writableAccounts() }
+        // A failing source is logged and leaves its ...Known flag false, so its caption stays hidden rather than
+        // claiming there is none.
+        viewModelScope.launch {
+            blocked.observeBlocked().catch { failed("Blocked numbers", it) }.collect { blockedList.value = it }
+        }
+        viewModelScope.launch {
+            contacts.observeSources().catch { failed("Contact sources", it) }.collect { sourceList.value = it }
+        }
         refreshAppIcon()
+    }
+
+    private fun failed(what: String, error: Throwable) {
+        Log.e(TAG, "$what could not be read", error)
     }
 
     fun refreshRole() {

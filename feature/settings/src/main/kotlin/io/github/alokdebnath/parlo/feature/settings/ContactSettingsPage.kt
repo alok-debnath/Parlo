@@ -91,35 +91,39 @@ internal fun ContactSettingsPage(navigator: SettingsNavigator, viewModel: Settin
                 }
             },
         )
-        cardGroup(
-            "storage",
-            header = resources.getString(R.string.feature_settings_default_storage),
-            rows = listOf<@Composable () -> Unit>({
-                RadioRow(
-                    title = stringResource(R.string.feature_settings_storage_ask),
-                    selected = state.contacts.askForAccount,
-                    onSelect = { viewModel.updateContacts { it.copy(askForAccount = true) } },
-                )
-            }) + state.accounts.map { account ->
-                {
+        // The accounts come from a slower query: the choice shows once it answers, never with a wrong one selected.
+        if (state.accountsKnown) {
+            val target = ContactAccount.saveTarget(state.contacts.defaultAccount, state.accounts)
+            cardGroup(
+                "storage",
+                header = resources.getString(R.string.feature_settings_default_storage),
+                rows = listOf<@Composable () -> Unit>({
                     RadioRow(
-                        title = if (account.isDevice) {
-                            stringResource(
-                                R.string.feature_settings_storage_phone,
-                            )
-                        } else {
-                            account.label
-                        },
-                        subtitle = account.type,
-                        // Never chosen yet means the phone, where a first contact would go.
-                        selected = !state.contacts.askForAccount &&
-                            ContactAccount.saveTarget(state.contacts.defaultAccount, state.accounts).key == account.key,
-                        onSelect = {
-                            viewModel.updateContacts { it.copy(askForAccount = false, defaultAccount = account) }
-                        },
+                        title = stringResource(R.string.feature_settings_storage_ask),
+                        selected = state.contacts.askForAccount,
+                        onSelect = { viewModel.updateContacts { it.copy(askForAccount = true) } },
                     )
-                }
-            },
-        )
+                }) + state.accounts.map { account ->
+                    {
+                        RadioRow(
+                            title = if (account.isDevice) {
+                                stringResource(
+                                    R.string.feature_settings_storage_phone,
+                                )
+                            } else {
+                                account.label
+                            },
+                            subtitle = account.type,
+                            // Never chosen yet means the phone, where a first contact would go.
+                            selected = !state.contacts.askForAccount &&
+                                target.key == account.key,
+                            onSelect = {
+                                viewModel.updateContacts { it.copy(askForAccount = false, defaultAccount = account) }
+                            },
+                        )
+                    }
+                },
+            )
+        }
     }
 }
