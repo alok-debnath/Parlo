@@ -9,10 +9,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -65,6 +67,8 @@ fun <T> IllustratedChoice(
     optionWidth: Dp = 84.dp,
     previewShape: Shape = PHONE_SHAPE,
     previewAspectRatio: Float = PHONE_ASPECT,
+    /** Drawn over the frame without its clip, so it can overhang the edge (a badge, say). */
+    overlay: @Composable BoxScope.(T) -> Unit = {},
     illustration: @Composable (T) -> Unit,
 ) {
     val scrolls = options.size > 3
@@ -106,6 +110,7 @@ fun <T> IllustratedChoice(
                         modifier = if (scrolls) Modifier.width(optionWidth) else Modifier.weight(1f),
                         previewShape = previewShape,
                         previewAspectRatio = previewAspectRatio,
+                        overlay = { overlay(option) },
                         illustration = { illustration(option) },
                     )
                 }
@@ -133,6 +138,7 @@ private fun ChoiceOption(
     modifier: Modifier,
     previewShape: Shape,
     previewAspectRatio: Float,
+    overlay: @Composable BoxScope.() -> Unit,
     illustration: @Composable () -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -165,21 +171,32 @@ private fun ChoiceOption(
             .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier
-                // The frame's shape and proportions come from the caller; by default a slim phone.
-                .fillMaxWidth(0.62f)
-                .widthIn(max = 76.dp)
-                .aspectRatio(previewAspectRatio)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+        // The frame takes 62% of the option's width but never more than 76dp, so two options
+        // don't draw giant phones around small contents. The cap must apply before the frame
+        // fills its share, or the fill wins.
+        Box(Modifier.fillMaxWidth(0.62f), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    // The frame's shape and proportions come from the caller; by default a slim phone.
+                    .widthIn(max = 76.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(previewAspectRatio)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(frameShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .border(BorderStroke(if (selected) 2.dp else 1.dp, frameColor), frameShape),
+                ) {
+                    illustration()
                 }
-                .clip(frameShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .border(BorderStroke(if (selected) 2.dp else 1.dp, frameColor), frameShape),
-        ) {
-            illustration()
+                overlay()
+            }
         }
         Spacer(Modifier.height(10.dp))
         Text(

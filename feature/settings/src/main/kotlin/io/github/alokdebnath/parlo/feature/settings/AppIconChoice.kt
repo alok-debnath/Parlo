@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -30,19 +32,24 @@ internal fun AppIconChoice(selected: AppIcon, onSelect: (AppIcon) -> Unit) {
         footnote = stringResource(R.string.feature_settings_app_icon_note),
         previewShape = RoundedCornerShape(18.dp),
         previewAspectRatio = 1f,
-    ) { icon ->
-        // The phone icon fills the frame, with its Contacts companion as a small badge in the corner.
-        Box(Modifier.fillMaxSize()) {
-            IconLayers(icon.layers(contacts = false), Modifier.fillMaxSize())
+        // The Contacts companion is a small icon of its own, hanging off the corner of the Phone
+        // icon, ringed in the card's colour so the two read as separate icons.
+        overlay = { icon ->
+            val shape = RoundedCornerShape(BADGE_CORNER)
             IconLayers(
                 icon.layers(contacts = true),
                 Modifier
                     .align(Alignment.BottomEnd)
+                    .offset(x = BADGE_OVERHANG, y = BADGE_OVERHANG)
                     .fillMaxSize(BADGE_SIZE)
-                    .border(BADGE_RING, MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
-                    .clip(RoundedCornerShape(8.dp)),
+                    .border(BADGE_RING, MaterialTheme.colorScheme.surfaceContainer, shape)
+                    .padding(BADGE_RING)
+                    .clip(shape),
             )
-        }
+        },
+    ) { icon ->
+        // The Phone icon fills the frame, untouched.
+        IconLayers(icon.layers(contacts = false), Modifier.fillMaxSize())
     }
 }
 
@@ -58,8 +65,10 @@ private fun IconLayers(layers: Pair<Int, Int>, modifier: Modifier) {
     }
 }
 
-private const val BADGE_SIZE = 0.5f
-private val BADGE_RING = 1.5.dp
+private const val BADGE_SIZE = 0.48f
+private val BADGE_RING = 2.5.dp
+private val BADGE_CORNER = 10.dp
+private val BADGE_OVERHANG = 7.dp
 private const val ADAPTIVE_ZOOM = 108f / 90f
 
 private fun AppIcon.label() = when (this) {
