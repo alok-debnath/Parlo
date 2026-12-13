@@ -2,10 +2,11 @@
 """Generates core/designsystem's ParloIcons.kt from the Solar icon set.
 
 Parlo draws its icons with Solar by 480 Design (CC BY 4.0, https://www.figma.com/community/file/1166831539721848736),
-read from the Iconify package @iconify-json/solar 1.2.18 (`icons.json`). Plain names use the Linear style with
-the stroke widened from 1.5 to 1.75; names ending in `Fill` use Bold Duotone for selected states, or solid Bold for media and call glyphs.
+read from the Iconify package @iconify-json/solar 1.2.18 (`icons.json`). Icons use the solid Bold style; line
+glyphs that read better as strokes (chevrons, check, close, plus, search) use Linear with the stroke widened
+from 1.5 to 1.75. Names ending in `Fill` are kept for selected states and use Bold too.
 A few glyphs Solar lacks are drawn here (the keypad, voicemail) and WhatsApp comes from Phosphor (MIT,
-phosphor-icons/core @ 2b75f3ad12b4, Fill weight and Bold weight). Every icon, whatever its source, is a small SVG
+phosphor-icons/core @ 2b75f3ad12b4, Fill weight). Every icon, whatever its source, is a small SVG
 body that is converted to ImageVector builder code, so they all live in one table.
 
 Supported SVG: <g>, <path>, <circle>, <ellipse>, <rect> (with rx/ry) and <line>, with fill, stroke, stroke-width,
@@ -29,137 +30,113 @@ SOLAR_VERSION = "1.2.18"
 LINEAR_STROKE = 1.75
 SOLAR_LINEAR_STROKE = 1.5
 
-# Kotlin name, Solar icon name or "hand:<key>", style ("linear" or "duo"), mirror in right-to-left layouts.
+# Kotlin name, Solar icon name or "hand:<key>", style ("bold" or "linear"), mirror in right-to-left layouts.
 ICONS = [
-    ("AddressBook", "notebook", "linear", False),
-    ("ArrowSquareOut", "square-arrow-right-up", "linear", True),
-    ("ArrowsMerge", "git-merge", "linear", False),
-    ("Backspace", "backspace", "linear", True),
-    ("Bluetooth", "bluetooth", "linear", False),
-    ("EmptyTrash", "trash-bin-minimalistic", "linear", False),
-    ("Camera", "camera", "linear", False),
+    ("AddressBook", "notebook", "bold", False),
+    ("ArrowSquareOut", "square-arrow-right-up", "bold", True),
+    ("ArrowsMerge", "git-merge", "bold", False),
+    ("Backspace", "backspace", "bold", True),
+    ("Bluetooth", "bluetooth", "bold", False),
+    ("EmptyTrash", "trash-bin-minimalistic", "bold", False),
+    ("Camera", "camera", "bold", False),
     ("CaretDown", "alt-arrow-down", "linear", False),
     ("CaretLeft", "alt-arrow-left", "linear", True),
     ("CaretUp", "alt-arrow-up", "linear", False),
-    ("ChatCircleDots", "chat-round-dots", "linear", False),
-    ("ChatCircleDotsFill", "chat-round-dots", "duo", False),
+    ("ChatCircleDots", "chat-round-dots", "bold", False),
+    ("ChatCircleDotsFill", "chat-round-dots", "bold", False),
     ("Check", "check", "linear", False),
-    ("ClockCounterClockwise", "history", "linear", False),
-    ("ClockCounterClockwiseFill", "history", "duo", False),
-    ("Copy", "copy", "linear", False),
-    ("DeviceMobile", "smartphone", "linear", False),
-    ("DotsThreeVertical", "menu-dots-vertical", "linear", False),
-    ("EnvelopeSimple", "letter", "linear", False),
-    ("FunnelSimple", "filter", "linear", False),
-    ("Headset", "headphones-round", "linear", False),
-    ("Keypad", "hand:keypad", "linear", False),
-    ("KeypadFill", "hand:keypad", "duo", False),
-    ("ListBullets", "list", "linear", True),
-    ("LockSimple", "lock", "linear", False),
+    ("ClockCounterClockwise", "history", "bold", False),
+    ("ClockCounterClockwiseFill", "history", "bold", False),
+    ("Copy", "copy", "bold", False),
+    ("DeviceMobile", "smartphone", "bold", False),
+    ("DotsThreeVertical", "menu-dots-vertical", "bold", False),
+    ("EnvelopeSimple", "letter", "bold", False),
+    ("FunnelSimple", "filter", "bold", False),
+    ("Headset", "headphones-round", "bold", False),
+    ("Keypad", "hand:keypad", "bold", False),
+    ("KeypadFill", "hand:keypad", "bold", False),
+    ("ListBullets", "list", "bold", True),
+    ("LockSimple", "lock", "bold", False),
     ("MagnifyingGlass", "magnifer", "linear", False),
     ("MagnifyingGlassMinus", "magnifer-zoom-out", "linear", False),
-    ("Microphone", "microphone", "linear", False),
-    ("MicrophoneSlash", "microphone-off", "linear", False),
-    ("MinusCircle", "minus-circle", "linear", False),
+    ("Microphone", "microphone", "bold", False),
+    ("MicrophoneSlash", "microphone-off", "bold", False),
+    ("MinusCircle", "minus-circle", "bold", False),
     ("PaperPlaneRightFill", "plain", "bold", True),
-    ("Pause", "pause", "linear", False),
+    ("Pause", "pause", "bold", False),
     ("PauseFill", "pause", "bold", False),
-    ("PencilSimple", "pen", "linear", False),
-    ("Phone", "phone-rounded", "linear", False),
+    ("PencilSimple", "pen", "bold", False),
+    ("Phone", "phone-rounded", "bold", False),
     ("PhoneFill", "phone-rounded", "bold", False),
-    ("PhoneDisconnect", "end-call-rounded", "linear", False),
+    ("PhoneDisconnect", "end-call-rounded", "bold", False),
     ("PhoneDisconnectFill", "end-call-rounded", "bold", False),
-    ("PhoneTransfer", "monitor-smartphone", "linear", False),
-    ("Play", "play", "linear", False),
+    ("PhoneTransfer", "monitor-smartphone", "bold", False),
+    ("Play", "play", "bold", False),
     ("PlayFill", "play", "bold", False),
     ("Plus", "add", "linear", False),
-    ("Prohibit", "forbidden", "linear", False),
-    ("Record", "hand:record", "linear", False),
-    ("RecordFill", "hand:record", "duo", False),
-    ("Screencast", "screencast", "linear", False),
-    ("ShareNetwork", "share", "linear", False),
-    ("SimCard", "sim-card", "linear", False),
-    ("SpeakerHigh", "volume-loud", "linear", True),
-    ("Star", "star", "linear", False),
-    ("StarFill", "star", "duo", False),
+    ("Prohibit", "forbidden", "bold", False),
+    ("Record", "hand:record", "bold", False),
+    ("RecordFill", "hand:record", "bold", False),
+    ("Screencast", "screencast", "bold", False),
+    ("ShareNetwork", "share", "bold", False),
+    ("SimCard", "sim-card", "bold", False),
+    ("SpeakerHigh", "volume-loud", "bold", True),
+    ("Star", "star", "bold", False),
+    ("StarFill", "star", "bold", False),
     ("StopFill", "stop", "bold", False),
-    ("Trash", "trash-bin-trash", "linear", False),
-    ("TrayArrowDown", "download-minimalistic", "linear", False),
-    ("TrayArrowUp", "upload-minimalistic", "linear", False),
-    ("User", "user-rounded", "linear", False),
-    ("UserFill", "user-rounded", "duo", False),
-    ("UserPlus", "user-plus-rounded", "linear", False),
-    ("UsersThree", "users-group-rounded", "linear", False),
-    ("Voicemail", "hand:voicemail", "linear", False),
-    ("VoicemailFill", "hand:voicemail", "duo", False),
-    ("WarningCircle", "danger-circle", "linear", False),
-    ("Waveform", "soundwave", "linear", False),
-    ("WhatsappLogo", "hand:whatsapp", "linear", False),
-    ("WhatsappLogoFill", "hand:whatsapp", "duo", False),
+    ("Trash", "trash-bin-trash", "bold", False),
+    ("TrayArrowDown", "download-minimalistic", "bold", False),
+    ("TrayArrowUp", "upload-minimalistic", "bold", False),
+    ("User", "user-rounded", "bold", False),
+    ("UserFill", "user-rounded", "bold", False),
+    ("UserPlus", "user-plus-rounded", "bold", False),
+    ("UsersThree", "users-group-rounded", "bold", False),
+    ("Voicemail", "hand:voicemail", "bold", False),
+    ("VoicemailFill", "hand:voicemail", "bold", False),
+    ("WarningCircle", "danger-circle", "bold", False),
+    ("Waveform", "soundwave", "bold", False),
+    ("WhatsappLogo", "hand:whatsapp", "bold", False),
+    ("WhatsappLogoFill", "hand:whatsapp", "bold", False),
     ("X", "close", "linear", False),
 ]
 
 SVG_NS = "{http://www.w3.org/2000/svg}"
-WHATSAPP_BOLD = "M187.3,159.06A36.09,36.09,0,0,1,152,188a84.09,84.09,0,0,1-84-84A36.09,36.09,0,0,1,96.94,68.7,12,12,0,0,1,110,75.1l11.48,23a12,12,0,0,1-.75,12l-8.52,12.78a44.56,44.56,0,0,0,20.91,20.91l12.78-8.52a12,12,0,0,1,12-.75l23,11.48A12,12,0,0,1,187.3,159.06ZM236,128A108,108,0,0,1,78.77,224.15L46.34,235A20,20,0,0,1,21,209.66l10.81-32.43A108,108,0,1,1,236,128Zm-24,0A84,84,0,1,0,55.27,170.06a12,12,0,0,1,1,9.81l-9.93,29.79,29.79-9.93a12.1,12.1,0,0,1,3.8-.62,12,12,0,0,1,6,1.62A84,84,0,0,0,212,128Z"
 WHATSAPP_FILL = "M152.58,145.23l23,11.48A24,24,0,0,1,152,176a72.08,72.08,0,0,1-72-72A24,24,0,0,1,99.29,80.46l11.48,23L101,118a8,8,0,0,0-.73,7.51,56.47,56.47,0,0,0,30.15,30.15A8,8,0,0,0,138,155ZM232,128A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-40,24a8,8,0,0,0-4.42-7.16l-32-16a8,8,0,0,0-8,.5l-14.69,9.8a40.55,40.55,0,0,1-16-16l9.8-14.69a8,8,0,0,0,.5-8l-16-32A8,8,0,0,0,104,64a40,40,0,0,0-40,40,88.1,88.1,0,0,0,88,88A40,40,0,0,0,192,152Z"
 
 # Drawings Solar doesn't have: key -> {style: (viewport, SVG body)}. Strokes here are final, not scaled.
 HAND = {
     # A phone keypad: three rows of three round keys and the "0" key centred below.
     "keypad": {
-        "linear": (
+        "bold": (
             24,
             '<g fill="currentColor">'
             + "".join(
-                f'<circle cx="{x}" cy="{y}" r="1.9"/>'
+                f'<circle cx="{x}" cy="{y}" r="2.05"/>'
                 for y in (3.9, 9.3, 14.7)
                 for x in (6.5, 12, 17.5)
             )
-            + '<circle cx="12" cy="20.1" r="1.9"/></g>',
-        ),
-        "duo": (
-            24,
-            '<rect x="2" y="2" width="20" height="20" rx="6.5" opacity=".5"/>'
-            '<g fill="currentColor">'
-            + "".join(
-                f'<circle cx="{x}" cy="{y}" r="1.55"/>'
-                for y in (5.9, 10.3, 14.7)
-                for x in (7.6, 12, 16.4)
-            )
-            + '<circle cx="12" cy="19.1" r="1.55"/></g>',
+            + '<circle cx="12" cy="20.1" r="2.05"/></g>',
         ),
     },
     # A record button: a ring around a solid dot.
     "record": {
-        "linear": (
+        "bold": (
             24,
-            '<circle cx="12" cy="12" r="9.1" fill="none" stroke="currentColor" stroke-width="1.75"/>'
-            '<circle cx="12" cy="12" r="4.4"/>',
-        ),
-        "duo": (
-            24,
-            '<circle cx="12" cy="12" r="10" opacity=".5"/><circle cx="12" cy="12" r="5.2"/>',
+            '<circle cx="12" cy="12" r="8.9" fill="none" stroke="currentColor" stroke-width="2.4"/>'
+            '<circle cx="12" cy="12" r="4.6"/>',
         ),
     },
     # Two tape reels over a line.
     "voicemail": {
-        "linear": (
+        "bold": (
             24,
-            '<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">'
-            '<circle cx="6.5" cy="10.5" r="4"/><circle cx="17.5" cy="10.5" r="4"/>'
-            '<path d="M6.5 18H17.5"/></g>',
-        ),
-        "duo": (
-            24,
-            '<rect x="2" y="13" width="20" height="8" rx="4" opacity=".5"/>'
             '<g fill="currentColor"><circle cx="6.5" cy="10.5" r="4.5"/><circle cx="17.5" cy="10.5" r="4.5"/></g>'
-            '<path d="M6.5 17H17.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>',
+            '<path d="M6.5 17.5H17.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
         ),
     },
     # Phosphor's WhatsApp logo (MIT), on its own 256 grid.
     "whatsapp": {
-        "linear": (256, f'<path d="{WHATSAPP_BOLD}"/>'),
-        "duo": (256, f'<path d="{WHATSAPP_FILL}"/>'),
+        "bold": (256, f'<path d="{WHATSAPP_FILL}"/>'),
     },
 }
 
@@ -183,9 +160,9 @@ import kotlin.LazyThreadSafetyMode.PUBLICATION
 // Don't edit by hand: add the icon to the script and run it again.
 
 /**
- * Parlo's icons, from Solar: rounded, drawn on one grid. Plain names are the Linear style, for
- * outlines; names ending in `Fill` are Bold Duotone for selected states such as the selected tab,
- * or solid Bold for media and call glyphs such as play or the call button. Each icon is built once, the first time it is used.
+ * Parlo's icons, from Solar: rounded, solid shapes drawn on one grid. Chevrons, check, close,
+ * plus and search stay as lines. Names ending in `Fill` mark selected states. Each icon is built
+ * once, the first time it is used.
  */
 object ParloIcons {{
 '''
@@ -328,8 +305,8 @@ def svg_of(s: dict, color: str) -> str:
     )
 
 
-# Solar style per mapping style: outlines, solid media/call glyphs, two-tone selected states.
-SOLAR_STYLE = {"linear": "linear", "bold": "bold", "duo": "bold-duotone"}
+# Solar style per mapping style: solid shapes, or lines for glyphs that read better as strokes.
+SOLAR_STYLE = {"linear": "linear", "bold": "bold"}
 
 
 def main() -> None:
