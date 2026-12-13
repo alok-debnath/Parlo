@@ -79,6 +79,18 @@ data class ContactAccount(val name: String?, val type: String?, val label: Strin
 
     /** Identifies the account regardless of its label, for settings. */
     val key: String get() = "${type.orEmpty()}/${name.orEmpty()}"
+
+    companion object {
+        /** The phone itself, with no account. */
+        val Device = ContactAccount(null, null, "")
+
+        /**
+         * Where a new contact goes: [remembered] if it is still one of [available] (matched by
+         * [key], so a changed label doesn't matter), otherwise the phone.
+         */
+        fun saveTarget(remembered: ContactAccount?, available: List<ContactAccount>): ContactAccount =
+            remembered?.let { wanted -> available.firstOrNull { it.key == wanted.key } } ?: Device
+    }
 }
 
 /** Where some contacts come from, and how many. */

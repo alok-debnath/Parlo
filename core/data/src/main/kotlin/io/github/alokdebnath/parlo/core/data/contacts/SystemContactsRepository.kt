@@ -105,7 +105,7 @@ internal class SystemContactsRepository @Inject constructor(
         val accounts = runCatching { manager.accounts.toList() }.getOrDefault(emptyList())
             .filter { it.type in writableTypes }
             .map { ContactAccount(it.name, it.type, it.name) }
-        listOf(ContactAccount(null, null, "")) + accounts
+        listOf(ContactAccount.Device) + accounts
     }
 
     override fun observeDuplicates(): Flow<List<DuplicateSet>> =

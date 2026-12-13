@@ -42,6 +42,10 @@ data class ContactEditUiState(
     val groups: List<ContactGroup> = emptyList(),
     val saving: Boolean = false,
     val changed: Boolean = false,
+    /** Open the account picker as the editor opens: the user asked to choose each time. */
+    val askForAccount: Boolean = false,
+    /** Remember where this contact is saved as the place for the next one. */
+    val rememberAccount: Boolean = true,
 )
 
 @HiltViewModel(assistedFactory = ContactEditViewModel.Factory::class)
@@ -58,11 +62,17 @@ class ContactEditViewModel @AssistedInject constructor(
     init {
         viewModelScope.launch {
             val accounts = contacts.writableAccounts()
-            val defaultAccount = settings.contactSettings.first().defaultAccount
+            val contactSettings = settings.contactSettings.first()
+            // Asking each time starts on the phone; otherwise the remembered place, if it still exists.
+            val target = if (contactSettings.askForAccount) {
+                ContactAccount.Device
+            } else {
+                ContactAccount.saveTarget(contactSettings.defaultAccount, accounts)
+            }
             val existing = key.contactId?.let { contacts.loadDraft(it) }
             val photo = key.contactId?.let { contacts.observeContact(it).first()?.photoUri }
             val draft = existing ?: ContactDraft(
-                account = defaultAccount?.takeIf { it in accounts && !it.isDevice },
+                account = target.takeUnless { it.isDevice },
                 isProfile = key.profile,
                 name = StructuredName(given = key.name.orEmpty()),
                 phones = listOf(LabeledValue(key.phone.orEmpty(), Phone.TYPE_MOBILE)),
@@ -75,6 +85,10 @@ class ContactEditViewModel @AssistedInject constructor(
                 photoPreview = photo,
                 accounts = accounts,
                 groups = groups.observeGroups().first(),
+                askForAccount = existing == null && !key.profile && contactSettings.askForAccount && accounts.size > 1,
+                // Independent of askForAccount above: with one account and asking on, nothing is
+                // shown and nothing is remembered.
+                rememberAccount = !contactSettings.askForAccount,
             )
         }
     }
@@ -105,6 +119,13 @@ class ContactEditViewModel @AssistedInject constructor(
         _uiState.update { it.copy(saving = true) }
         val id = contacts.save(draft)
         _uiState.update { it.copy(saving = false, changed = id == null) }
+        // Where a new contact was saved becomes the default for the next one, as on One UI.
+        if (id != null && _uiState.value.isNew && !draft.isProfile && _uiState.value.rememberAccount) {
+            // The contact is saved either way; a failed settings write only loses the reminder.
+            runCatching {
+                settings.updateContactSettings { it.copy(defaultAccount = draft.account ?: ContactAccount.Device) }
+            }
+        }
         return id
     }
 

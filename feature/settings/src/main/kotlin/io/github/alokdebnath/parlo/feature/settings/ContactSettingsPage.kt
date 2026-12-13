@@ -13,6 +13,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.RadioRow
 import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.model.ContactAccount
 
 @Composable
 internal fun ContactSettingsPage(navigator: SettingsNavigator, viewModel: SettingsViewModel) {
@@ -96,8 +97,8 @@ internal fun ContactSettingsPage(navigator: SettingsNavigator, viewModel: Settin
             rows = listOf<@Composable () -> Unit>({
                 RadioRow(
                     title = stringResource(R.string.feature_settings_storage_ask),
-                    selected = state.contacts.defaultAccount == null,
-                    onSelect = { viewModel.updateContacts { it.copy(defaultAccount = null) } },
+                    selected = state.contacts.askForAccount,
+                    onSelect = { viewModel.updateContacts { it.copy(askForAccount = true) } },
                 )
             }) + state.accounts.map { account ->
                 {
@@ -110,8 +111,12 @@ internal fun ContactSettingsPage(navigator: SettingsNavigator, viewModel: Settin
                             account.label
                         },
                         subtitle = account.type,
-                        selected = state.contacts.defaultAccount == account,
-                        onSelect = { viewModel.updateContacts { it.copy(defaultAccount = account) } },
+                        // Never chosen yet means the phone, where a first contact would go.
+                        selected = !state.contacts.askForAccount &&
+                            ContactAccount.saveTarget(state.contacts.defaultAccount, state.accounts).key == account.key,
+                        onSelect = {
+                            viewModel.updateContacts { it.copy(askForAccount = false, defaultAccount = account) }
+                        },
                     )
                 }
             },

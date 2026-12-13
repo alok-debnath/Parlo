@@ -23,8 +23,13 @@ enum class DarkMode { System, Light, Dark }
 data class ContactSettings(
     val sortByFamilyName: Boolean = false,
     val familyNameFirst: Boolean = false,
-    /** Where new contacts are saved; null means ask, or the device when there is only one place. */
+    /**
+     * Where new contacts are saved: the last place one was saved, so the choice is remembered. Null
+     * until the first save, which then goes to the device.
+     */
     val defaultAccount: ContactAccount? = null,
+    /** Ask where to save each new contact, instead of remembering [defaultAccount]. */
+    val askForAccount: Boolean = false,
     /** [ContactAccount.key]s whose contacts the contact list hides. */
     val hiddenAccounts: Set<String> = emptySet(),
 )

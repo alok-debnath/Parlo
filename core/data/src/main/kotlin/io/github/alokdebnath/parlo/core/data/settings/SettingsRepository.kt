@@ -150,6 +150,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
             val next = transform(prefs.toContactSettings())
             prefs[Keys.sortByFamily] = next.sortByFamilyName
             prefs[Keys.familyFirst] = next.familyNameFirst
+            prefs[Keys.askForAccount] = next.askForAccount
             val account = next.defaultAccount
             if (account == null) {
                 prefs.remove(Keys.defaultAccount)
@@ -173,6 +174,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
     private fun Preferences.toContactSettings() = ContactSettings(
         sortByFamilyName = this[Keys.sortByFamily] ?: false,
         familyNameFirst = this[Keys.familyFirst] ?: false,
+        askForAccount = this[Keys.askForAccount] ?: false,
         defaultAccount = this[Keys.defaultAccount]?.split(MESSAGE_SEPARATOR)?.takeIf {
             it.size == 3
         }?.let { (name, type, label) ->
@@ -253,6 +255,7 @@ internal class DataStoreSettingsRepository @Inject constructor(@ApplicationConte
         val darkMode = stringPreferencesKey("dark_mode")
         val sortByFamily = booleanPreferencesKey("contacts_sort_by_family")
         val familyFirst = booleanPreferencesKey("contacts_family_first")
+        val askForAccount = booleanPreferencesKey("contacts_ask_for_account")
         val defaultAccount = stringPreferencesKey("contacts_default_account")
         val hiddenAccounts = stringPreferencesKey("contacts_hidden_accounts")
         val autoRecord = stringPreferencesKey("recording_auto")

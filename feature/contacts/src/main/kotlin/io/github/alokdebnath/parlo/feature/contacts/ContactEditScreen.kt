@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,6 +94,14 @@ fun ContactEditScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var showAccounts by rememberSaveable { mutableStateOf(false) }
+    // "Ask every time": the picker opens once the editor has loaded, a single time per editor.
+    var askedForAccount by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.askForAccount) {
+        if (state.askForAccount && !askedForAccount) {
+            askedForAccount = true
+            showAccounts = true
+        }
+    }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var moreFields by rememberSaveable { mutableStateOf(false) }
     var fullName by rememberSaveable { mutableStateOf(false) }
