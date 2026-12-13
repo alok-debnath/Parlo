@@ -23,13 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +74,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.format.formatElapsed
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDayLabel
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
@@ -180,7 +174,7 @@ fun RecordingsScreen(
                             closeLabel = stringResource(R.string.feature_recordings_close),
                         ) {
                             ParloIconButton(
-                                Icons.Filled.Search,
+                                ParloIcons.MagnifyingGlass,
                                 contentDescription = stringResource(R.string.feature_recordings_search),
                                 onClick = { viewModel.setSearching(true) },
                             )
@@ -193,7 +187,7 @@ fun RecordingsScreen(
             if (!state.loading && state.sections.isEmpty()) {
                 item(key = "empty", contentType = "empty") {
                     EmptyState(
-                        icon = Icons.Filled.GraphicEq,
+                        icon = ParloIcons.Waveform,
                         title = stringResource(
                             if (state.total == 0) {
                                 R.string.feature_recordings_empty_title
@@ -257,13 +251,13 @@ fun RecordingsScreen(
             onCancel = viewModel::clearSelection,
             actions = listOf(
                 SelectionAction(
-                    Icons.Outlined.Share,
+                    ParloIcons.ShareNetwork,
                     stringResource(R.string.feature_recordings_share),
                     onClick = { share(context, state.shown.filter { it.id in state.selected }, messenger, cantShare) },
                     enabled = count > 0,
                 ),
                 SelectionAction(
-                    Icons.Outlined.Delete,
+                    ParloIcons.Trash,
                     stringResource(R.string.feature_recordings_delete),
                     onClick = {
                         deleteCount = count
@@ -355,7 +349,7 @@ private fun RecordingRow(
                 ClipPlayButton(
                     location = recording.location,
                     durationMillis = recording.duration.inWholeMilliseconds,
-                    idleIcon = Icons.Filled.Mic,
+                    idleIcon = ParloIcons.Microphone,
                     playLabel = stringResource(R.string.feature_recordings_play),
                     pauseLabel = stringResource(R.string.feature_recordings_pause),
                     unavailableLabel = stringResource(R.string.feature_recordings_unavailable),
@@ -385,20 +379,20 @@ private fun RecordingRow(
                 ) {
                     if (recording.phoneNumber.isNotEmpty()) {
                         ParloIconButton(
-                            Icons.Rounded.Call,
+                            ParloIcons.PhoneFill,
                             contentDescription = stringResource(R.string.feature_recordings_call),
                             onClick = onCall,
                             container = MaterialTheme.colorScheme.surfaceContainerHigh,
                         )
                     }
                     ParloIconButton(
-                        Icons.Outlined.Share,
+                        ParloIcons.ShareNetwork,
                         contentDescription = stringResource(R.string.feature_recordings_share),
                         onClick = onShare,
                         container = MaterialTheme.colorScheme.surfaceContainerHigh,
                     )
                     ParloIconButton(
-                        Icons.Outlined.Delete,
+                        ParloIcons.Trash,
                         contentDescription = stringResource(R.string.feature_recordings_delete),
                         onClick = onDelete,
                         tint = MaterialTheme.colorScheme.error,

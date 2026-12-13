@@ -11,15 +11,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Headset
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +38,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloSheet
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallAudio
 import io.github.alokdebnath.parlo.core.model.CallCapability
@@ -80,7 +72,7 @@ internal fun AudioRouteSheet(audio: CallAudio, onSelect: (AudioRoute) -> Unit, o
                 onClick = { close { onSelect(route) } },
                 leading = { Icon(icon, contentDescription = null) },
                 trailing = {
-                    if (route == audio.route) Icon(Icons.Filled.Check, contentDescription = null)
+                    if (route == audio.route) Icon(ParloIcons.Check, contentDescription = null)
                 },
             )
         }
@@ -95,16 +87,16 @@ private fun SheetBottomInset() {
 
 @Composable
 private fun AudioRoute.iconAndLabel(): Pair<ImageVector, String> = when (this) {
-    AudioRoute.Earpiece -> Icons.Filled.PhoneAndroid to stringResource(R.string.feature_incall_route_earpiece)
+    AudioRoute.Earpiece -> ParloIcons.DeviceMobile to stringResource(R.string.feature_incall_route_earpiece)
 
-    AudioRoute.Speaker -> Icons.AutoMirrored.Filled.VolumeUp to stringResource(R.string.feature_incall_route_speaker)
+    AudioRoute.Speaker -> ParloIcons.SpeakerHigh to stringResource(R.string.feature_incall_route_speaker)
 
-    AudioRoute.WiredHeadset -> Icons.Filled.Headset to stringResource(R.string.feature_incall_route_wired)
+    AudioRoute.WiredHeadset -> ParloIcons.Headset to stringResource(R.string.feature_incall_route_wired)
 
-    AudioRoute.Streaming -> Icons.Filled.Cast to stringResource(R.string.feature_incall_route_streaming)
+    AudioRoute.Streaming -> ParloIcons.Screencast to stringResource(R.string.feature_incall_route_streaming)
 
     is AudioRoute.Bluetooth ->
-        Icons.Filled.Bluetooth to
+        ParloIcons.Bluetooth to
             (name ?: stringResource(R.string.feature_incall_route_bluetooth))
 }
 
@@ -136,7 +128,7 @@ internal fun QuickDeclineSheet(messages: List<String>, onSend: (String) -> Unit,
                 },
             )
             ParloIconButton(
-                icon = Icons.AutoMirrored.Filled.Send,
+                icon = ParloIcons.PaperPlaneRightFill,
                 contentDescription = stringResource(R.string.feature_incall_send),
                 onClick = { close { onSend(custom.text.toString()) } },
                 enabled = custom.text.isNotBlank(),
@@ -163,7 +155,7 @@ internal fun AccountSheet(
                 onClick = { close { onSelect(account, remember) } },
                 leading = {
                     Icon(
-                        Icons.Filled.SimCard,
+                        ParloIcons.SimCard,
                         contentDescription = null,
                         tint = account.color?.let(::Color) ?: MaterialTheme.colorScheme.onSurface,
                     )

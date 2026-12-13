@@ -324,7 +324,7 @@ private fun BottomTabs(
 ) {
     val tabs = TopLevelDestination.entries
     val labels = tabs.map { stringResource(it.label) }
-    val items = remember(labels) { tabs.mapIndexed { i, tab -> TabItem(tab.icon, labels[i]) } }
+    val items = remember(labels) { tabs.mapIndexed { i, tab -> TabItem(tab.icon, tab.selectedIcon, labels[i]) } }
     FloatingTabBar(
         items = items,
         selected = tabs.indexOf(current),

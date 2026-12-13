@@ -1,10 +1,5 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.PhoneForwarded
-import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -15,6 +10,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.R
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.model.CallDirection
 import io.github.alokdebnath.parlo.core.model.CallType
 
@@ -24,10 +20,10 @@ val CallType.icon: ImageVector
         CallType.Incoming -> CallArrows.incoming
         CallType.Outgoing -> CallArrows.outgoing
         CallType.Missed -> CallArrows.missed
-        CallType.Rejected -> Icons.Filled.CallEnd
-        CallType.Blocked -> Icons.Filled.Block
-        CallType.Voicemail -> Icons.Filled.Voicemail
-        CallType.AnsweredElsewhere -> Icons.Filled.PhoneForwarded
+        CallType.Rejected -> ParloIcons.PhoneDisconnect
+        CallType.Blocked -> ParloIcons.Prohibit
+        CallType.Voicemail -> ParloIcons.Voicemail
+        CallType.AnsweredElsewhere -> ParloIcons.PhoneTransfer
     }
 
 /** The glyph for a recorded call's direction: the same arrows as the call log. */

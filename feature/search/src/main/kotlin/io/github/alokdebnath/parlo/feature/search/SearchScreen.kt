@@ -27,12 +27,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,6 +69,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.highlightRanges
 import io.github.alokdebnath.parlo.core.designsystem.component.label
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDayLabel
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.LocalScreenVisibility
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
@@ -127,7 +122,7 @@ fun SearchScreen(
             !access.granted -> item(key = "permission", contentType = "state") {
                 StateBox {
                     EmptyState(
-                        icon = Icons.Filled.Lock,
+                        icon = ParloIcons.LockSimple,
                         title = stringResource(R.string.feature_search_permission_title),
                         message = stringResource(R.string.feature_search_permission_message),
                         action = {
@@ -149,7 +144,7 @@ fun SearchScreen(
             current == null -> item(key = "initial", contentType = "state") {
                 StateBox {
                     EmptyState(
-                        icon = Icons.Filled.Search,
+                        icon = ParloIcons.MagnifyingGlass,
                         title = stringResource(R.string.feature_search_initial_title),
                         message = stringResource(R.string.feature_search_initial_message),
                     )
@@ -159,7 +154,7 @@ fun SearchScreen(
             current.isEmpty -> item(key = "empty", contentType = "state") {
                 StateBox {
                     EmptyState(
-                        icon = Icons.Filled.SearchOff,
+                        icon = ParloIcons.MagnifyingGlassMinus,
                         title = stringResource(R.string.feature_search_empty_title),
                         message = stringResource(R.string.feature_search_empty_message, current.query),
                     )
@@ -257,7 +252,7 @@ private fun SearchField(field: TextFieldState, modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(
-                        Icons.Filled.Search,
+                        ParloIcons.MagnifyingGlass,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -295,7 +290,7 @@ private fun SearchField(field: TextFieldState, modifier: Modifier = Modifier) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Filled.Close,
+                                ParloIcons.X,
                                 contentDescription = stringResource(R.string.feature_search_clear),
                                 modifier = Modifier.size(20.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -381,7 +376,7 @@ private fun CallButton(label: String, number: String, onCall: (String) -> Unit) 
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            Icons.Filled.Call,
+            ParloIcons.PhoneFill,
             contentDescription = stringResource(R.string.feature_search_call, label),
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.onSurface,

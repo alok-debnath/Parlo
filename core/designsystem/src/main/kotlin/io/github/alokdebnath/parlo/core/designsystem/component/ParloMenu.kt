@@ -31,9 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -89,6 +86,7 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import io.github.alokdebnath.parlo.core.designsystem.R
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
@@ -419,7 +417,7 @@ private fun MenuRow(entry: MenuEntry, modifier: Modifier, onClick: () -> Unit) {
             exit = fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard()),
         ) {
             Icon(
-                Icons.Filled.Check,
+                ParloIcons.Check,
                 contentDescription = null,
                 tint = colors.primary,
                 modifier = Modifier.padding(start = 12.dp).size(18.dp),
@@ -433,7 +431,7 @@ private fun MenuRow(entry: MenuEntry, modifier: Modifier, onClick: () -> Unit) {
 fun MoreMenuButton(
     contentDescription: String,
     entries: List<MenuEntry>,
-    icon: ImageVector = Icons.Filled.MoreVert,
+    icon: ImageVector = ParloIcons.DotsThreeVertical,
     tint: Color = Color.Unspecified,
     menuColor: Color = Color.Unspecified,
 ) {

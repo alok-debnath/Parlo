@@ -20,28 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallMerge
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.automirrored.outlined.CallMerge
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Dialpad
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Bluetooth
-import androidx.compose.material.icons.outlined.Dialpad
-import androidx.compose.material.icons.outlined.FiberManualRecord
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.MicOff
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,10 +36,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
@@ -150,7 +128,7 @@ internal fun CallMenuButton(visible: Boolean, onClick: () -> Unit) {
         exit = fadeOut(ParloMotion.standard()),
     ) {
         ParloIconButton(
-            icon = Icons.Filled.MoreVert,
+            icon = ParloIcons.DotsThreeVertical,
             contentDescription = stringResource(R.string.feature_incall_more),
             onClick = {
                 haptics.tap()
@@ -233,13 +211,13 @@ internal fun CallPanel(
         ButtonRow {
             if (canMerge) {
                 CallControl(
-                    Icons.AutoMirrored.Outlined.CallMerge,
+                    ParloIcons.ArrowsMerge,
                     stringResource(R.string.feature_incall_merge),
                     viewModel::merge,
                 )
             } else {
                 CallControl(
-                    Icons.Outlined.Add,
+                    ParloIcons.Plus,
                     stringResource(R.string.feature_incall_add_call),
                     onClick = { viewModel.requestAddCall() },
                     enabled = state.calls.canAddCall,
@@ -247,7 +225,7 @@ internal fun CallPanel(
             }
             if (state.canRecord) {
                 CallControl(
-                    icon = Icons.Outlined.FiberManualRecord,
+                    icon = ParloIcons.Record,
                     label = stringResource(
                         if (recording) R.string.feature_incall_recording else R.string.feature_incall_record,
                     ),
@@ -257,7 +235,7 @@ internal fun CallPanel(
                 )
             } else {
                 CallControl(
-                    icon = if (holding) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                    icon = if (holding) ParloIcons.Play else ParloIcons.Pause,
                     label = stringResource(
                         if (holding) R.string.feature_incall_resume else R.string.feature_incall_hold,
                     ),
@@ -268,7 +246,7 @@ internal fun CallPanel(
             }
             // One tap moves the sound to the headset and back; with several headsets, it asks which.
             CallControl(
-                icon = Icons.Outlined.Bluetooth,
+                icon = ParloIcons.Bluetooth,
                 label = (audio.route as? AudioRoute.Bluetooth)?.name
                     ?: stringResource(R.string.feature_incall_route_bluetooth),
                 onClick = {
@@ -285,14 +263,14 @@ internal fun CallPanel(
         }
         ButtonRow {
             CallControl(
-                icon = Icons.AutoMirrored.Outlined.VolumeUp,
+                icon = ParloIcons.SpeakerHigh,
                 label = stringResource(R.string.feature_incall_speaker),
                 onClick = viewModel::toggleSpeaker,
                 checked = audio.route == AudioRoute.Speaker,
                 stateDescription = if (audio.route == AudioRoute.Speaker) on else off,
             )
             CallControl(
-                icon = if (audio.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                icon = if (audio.muted) ParloIcons.MicrophoneSlash else ParloIcons.Microphone,
                 label = stringResource(R.string.feature_incall_mute),
                 onClick = { viewModel.toggleMute(audio.muted) },
                 checked = audio.muted,
@@ -300,7 +278,7 @@ internal fun CallPanel(
                 stateDescription = if (audio.muted) on else off,
             )
             CallControl(
-                icon = Icons.Outlined.Dialpad,
+                icon = ParloIcons.DotsNine,
                 label = stringResource(
                     if (keypadShown) R.string.feature_incall_hide_keypad else R.string.feature_incall_keypad,
                 ),
@@ -310,7 +288,7 @@ internal fun CallPanel(
         }
         Spacer(Modifier.height(6.dp))
         RoundAction(
-            icon = Icons.Filled.CallEnd,
+            icon = ParloIcons.PhoneDisconnectFill,
             label = stringResource(R.string.feature_incall_hang_up),
             onClick = {
                 haptics.reject()

@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -45,6 +43,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_RADIUS
 import io.github.alokdebnath.parlo.core.designsystem.component.avatarColors
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
@@ -126,7 +125,7 @@ private fun FavouriteCard(
             )
         } else {
             Icon(
-                Icons.Filled.Person,
+                ParloIcons.User,
                 contentDescription = null,
                 tint = letterColor,
                 modifier = Modifier.align(Alignment.Center).padding(bottom = 24.dp).size(56.dp),

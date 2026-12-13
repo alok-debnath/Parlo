@@ -10,14 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.MergeType
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +43,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.DuplicateReason
@@ -65,7 +58,7 @@ fun ContactGroupsScreen(navigator: ContactsNavigator, viewModel: ContactGroupsVi
         navigationIcon = { ParloBackButton(navigator::back) },
         actions = {
             ParloIconButton(
-                Icons.Filled.Add,
+                ParloIcons.Plus,
                 stringResource(R.string.feature_contacts_new_group),
                 onClick = { creating = true },
             )
@@ -79,7 +72,7 @@ fun ContactGroupsScreen(navigator: ContactsNavigator, viewModel: ContactGroupsVi
         if (list.isEmpty()) {
             item {
                 EmptyState(
-                    Icons.Filled.Group,
+                    ParloIcons.UsersThree,
                     stringResource(R.string.feature_contacts_no_groups),
                     null,
                     Modifier.animateItem().padding(top = 32.dp),
@@ -97,7 +90,7 @@ fun ContactGroupsScreen(navigator: ContactsNavigator, viewModel: ContactGroupsVi
                             group.memberCount,
                         ),
                         onClick = { navigator.openGroup(group.id, group.title) },
-                        leading = { Icon(Icons.Filled.Group, contentDescription = null) },
+                        leading = { Icon(ParloIcons.UsersThree, contentDescription = null) },
                     )
                 }
             }
@@ -135,7 +128,7 @@ fun ContactGroupScreen(
         navigationIcon = { ParloBackButton(navigator::back) },
         actions = {
             ParloIconButton(
-                Icons.Filled.PersonAdd,
+                ParloIcons.UserPlus,
                 stringResource(R.string.feature_contacts_add_members),
                 enabled = members != null,
                 onClick = {
@@ -144,12 +137,12 @@ fun ContactGroupScreen(
                 },
             )
             ParloIconButton(
-                Icons.Filled.Edit,
+                ParloIcons.PencilSimple,
                 stringResource(R.string.feature_contacts_rename_group),
                 onClick = { renaming = true },
             )
             ParloIconButton(
-                Icons.Filled.Delete,
+                ParloIcons.Trash,
                 stringResource(R.string.feature_contacts_delete_group),
                 onClick = { confirmDelete = true },
             )
@@ -163,7 +156,7 @@ fun ContactGroupScreen(
         if (list.isEmpty()) {
             item {
                 EmptyState(
-                    Icons.Filled.Group,
+                    ParloIcons.UsersThree,
                     stringResource(R.string.feature_contacts_no_members),
                     null,
                     Modifier.animateItem().padding(top = 32.dp),
@@ -261,7 +254,7 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
         actions = {
             if (!items.isNullOrEmpty()) {
                 ParloIconButton(
-                    Icons.Filled.DeleteSweep,
+                    ParloIcons.Broom,
                     stringResource(R.string.feature_contacts_empty_trash),
                     onClick = { confirmEmpty = true },
                 )
@@ -276,7 +269,7 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
         if (list.isEmpty()) {
             item {
                 EmptyState(
-                    Icons.Filled.Delete,
+                    ParloIcons.Trash,
                     stringResource(R.string.feature_contacts_trash_empty),
                     stringResource(R.string.feature_contacts_trash_explain),
                     Modifier.animateItem().padding(top = 32.dp),
@@ -316,7 +309,7 @@ fun ContactTrashScreen(navigator: ContactsNavigator, viewModel: ContactTrashView
                                 onClick = { viewModel.restore(contact.id) },
                             )
                             ParloIconButton(
-                                Icons.Filled.Delete,
+                                ParloIcons.Trash,
                                 stringResource(R.string.feature_contacts_delete_forever),
                                 onClick = { confirmForever = contact.id },
                             )
@@ -374,7 +367,7 @@ fun ContactDuplicatesScreen(navigator: ContactsNavigator, viewModel: ContactDupl
         if (list.isEmpty()) {
             item {
                 EmptyState(
-                    Icons.Filled.MergeType,
+                    ParloIcons.ArrowsMerge,
                     stringResource(R.string.feature_contacts_no_duplicates),
                     stringResource(R.string.feature_contacts_no_duplicates_hint),
                     Modifier.animateItem().padding(top = 32.dp),

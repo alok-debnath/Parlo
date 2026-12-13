@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +30,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.dimmed
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import kotlinx.coroutines.launch
 
 @Composable
@@ -119,7 +117,7 @@ internal fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsV
                         onKeyboardAction = { add() },
                     )
                     ParloIconButton(
-                        icon = Icons.Filled.Add,
+                        icon = ParloIcons.Plus,
                         contentDescription = stringResource(R.string.feature_settings_block_add),
                         onClick = ::add,
                         enabled = canAdd,
@@ -137,7 +135,7 @@ internal fun BlockNumbersPage(navigator: SettingsNavigator, viewModel: SettingsV
                         title = blocked.number,
                         trailing = {
                             ParloIconButton(
-                                icon = Icons.Filled.RemoveCircleOutline,
+                                icon = ParloIcons.MinusCircle,
                                 contentDescription = stringResource(R.string.feature_settings_unblock),
                                 onClick = {
                                     viewModel.unblock(blocked.number)

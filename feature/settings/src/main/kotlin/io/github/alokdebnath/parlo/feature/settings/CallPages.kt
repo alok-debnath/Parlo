@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +43,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallDisplay
@@ -229,7 +227,7 @@ internal fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsV
                         onClick = { editing = index },
                         trailing = {
                             ParloIconButton(
-                                icon = Icons.Filled.RemoveCircleOutline,
+                                icon = ParloIcons.MinusCircle,
                                 contentDescription = stringResource(R.string.feature_settings_delete),
                                 onClick = {
                                     viewModel.updateCall { settings ->
@@ -277,7 +275,7 @@ internal fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsV
                     bottom = 8.dp,
                 ),
                 style = ButtonStyle.Text,
-                icon = Icons.Filled.Add,
+                icon = ParloIcons.Plus,
             )
         }
     }

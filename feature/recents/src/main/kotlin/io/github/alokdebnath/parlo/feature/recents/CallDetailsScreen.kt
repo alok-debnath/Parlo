@@ -8,12 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +42,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.label
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDateAndTime
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDuration
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
@@ -127,34 +122,34 @@ fun CallDetailsScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 RoundAction(
-                    Icons.Filled.Call,
+                    ParloIcons.PhoneFill,
                     stringResource(R.string.feature_recents_call),
                     viewModel::call,
                     size = 56.dp,
                 )
                 RoundAction(
-                    Icons.AutoMirrored.Filled.Message,
+                    ParloIcons.ChatCircleDotsFill,
                     stringResource(R.string.feature_recents_message),
                     { ExternalActions.message(context, number) },
                     size = 56.dp,
                 )
                 if (caller.contactId != null) {
                     RoundAction(
-                        Icons.Filled.Person,
+                        ParloIcons.User,
                         stringResource(R.string.feature_recents_view_contact),
                         { onOpenContact(caller.contactId!!) },
                         size = 56.dp,
                     )
                 } else {
                     RoundAction(
-                        Icons.Filled.PersonAdd,
+                        ParloIcons.UserPlus,
                         stringResource(R.string.feature_recents_add_contact),
                         { onAddContact(number) },
                         size = 56.dp,
                     )
                 }
                 RoundAction(
-                    Icons.Filled.ContentCopy,
+                    ParloIcons.Copy,
                     stringResource(R.string.feature_recents_copy_number),
                     { ExternalActions.copy(context, "number", number) },
                     size = 56.dp,

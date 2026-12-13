@@ -27,13 +27,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.automirrored.outlined.Message
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Voicemail
-import androidx.compose.material.icons.outlined.Voicemail
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
@@ -114,14 +108,14 @@ internal fun IncomingCall(call: OngoingCall, state: InCallUiState, viewModel: In
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     if (canMessage) {
                         SecondaryAction(
-                            icon = Icons.AutoMirrored.Outlined.Message,
+                            icon = ParloIcons.ChatCircleDots,
                             label = stringResource(R.string.feature_incall_decline_with_message),
                             onClick = { showMessages = true },
                         )
                     }
                     if (state.canAssist) {
                         SecondaryAction(
-                            icon = Icons.Outlined.Voicemail,
+                            icon = ParloIcons.Voicemail,
                             label = stringResource(R.string.feature_incall_send_to_assistant),
                             onClick = { viewModel.sendToAssistant(call) },
                         )
@@ -194,14 +188,14 @@ private fun AnswerSlider(onAnswer: () -> Unit, onDecline: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         DragCircle(
-            icon = Icons.Filled.Call,
+            icon = ParloIcons.PhoneFill,
             label = stringResource(R.string.feature_incall_answer),
             color = ParloGreen,
             enabled = !done,
             onAction = { decide(onAnswer) },
         )
         DragCircle(
-            icon = Icons.Filled.CallEnd,
+            icon = ParloIcons.PhoneDisconnectFill,
             label = stringResource(R.string.feature_incall_decline),
             color = ParloRed,
             enabled = !done,

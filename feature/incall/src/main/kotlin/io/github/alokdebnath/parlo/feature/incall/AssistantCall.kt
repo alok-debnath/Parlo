@@ -24,9 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +41,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
@@ -90,14 +88,14 @@ internal fun AssistantCall(
         ) {
             PillButton(
                 label = stringResource(R.string.feature_incall_end),
-                icon = { Icon(Icons.Filled.CallEnd, contentDescription = null, tint = Color.White) },
+                icon = { Icon(ParloIcons.PhoneDisconnectFill, contentDescription = null, tint = Color.White) },
                 color = ParloRed,
                 onClick = { viewModel.hangUp(call) },
                 modifier = Modifier.weight(1f),
             )
             PillButton(
                 label = stringResource(R.string.feature_incall_take_call),
-                icon = { Icon(Icons.Filled.Call, contentDescription = null, tint = Color.White) },
+                icon = { Icon(ParloIcons.PhoneFill, contentDescription = null, tint = Color.White) },
                 color = ParloGreen,
                 onClick = { viewModel.takeOver(call) },
                 modifier = Modifier.weight(1.4f),

@@ -32,8 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +73,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.dimmed
 import io.github.alokdebnath.parlo.core.designsystem.component.findActivity
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
 import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
@@ -349,7 +348,7 @@ private fun SelectedNumbers(numbers: Set<String>, viewModel: RecordingSettingsVi
                     ) {
                         Text(number, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         ParloIconButton(
-                            icon = Icons.Filled.Close,
+                            icon = ParloIcons.X,
                             contentDescription = stringResource(R.string.feature_recorder_remove),
                             onClick = {
                                 removing += number

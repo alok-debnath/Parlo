@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
 import io.github.alokdebnath.parlo.core.model.CallDisplay
@@ -121,14 +119,14 @@ internal fun CallStylePreview(style: CallStyle) {
                 Spacer(Modifier.weight(1f))
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        Icons.Filled.KeyboardArrowUp,
+                        ParloIcons.CaretUp,
                         contentDescription = null,
                         tint = ActionGreen,
                         modifier = Modifier.size(14.dp),
                     )
                     Dot(white, 16.dp)
                     Icon(
-                        Icons.Filled.KeyboardArrowDown,
+                        ParloIcons.CaretDown,
                         contentDescription = null,
                         tint = ParloRed,
                         modifier = Modifier.size(14.dp),

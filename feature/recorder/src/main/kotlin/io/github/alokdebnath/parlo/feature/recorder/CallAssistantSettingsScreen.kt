@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +50,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
 import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
@@ -283,7 +281,7 @@ private fun PlayStopButton(playing: Boolean, onClick: () -> Unit) {
             ),
             onClick = onClick,
             style = ButtonStyle.Tonal,
-            icon = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+            icon = if (isPlaying) ParloIcons.StopFill else ParloIcons.PlayFill,
         )
     }
 }

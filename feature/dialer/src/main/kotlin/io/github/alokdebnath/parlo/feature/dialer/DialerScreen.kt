@@ -34,39 +34,39 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.BaselineShift
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -88,6 +88,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.highlightRanges
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
@@ -99,6 +100,9 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -209,7 +213,7 @@ fun DialerScreen(
         Column(Modifier.fillMaxSize().padding(bottom = TAB_BAR_ROOM)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
                 ParloIconButton(
-                    Icons.Filled.Search,
+                    ParloIcons.MagnifyingGlass,
                     stringResource(R.string.feature_dialer_search),
                     onClick = onOpenSearch,
                     // Grows into the search screen's field as that screen opens.
@@ -320,32 +324,63 @@ private fun NumberDisplay(number: String, name: String?, onName: () -> Unit, onA
         lastLength[0] = formatted.length
         val appear = remember(formatted) { Animatable(if (grew) 0f else 1f) }
         LaunchedEffect(appear) { appear.animateTo(1f, ParloMotion.standard()) }
-        val ink = LocalContentColor.current
-        val shown = if (formatted.isEmpty() || appear.value >= 1f) {
-            AnnotatedString(formatted)
-        } else {
-            buildAnnotatedString {
-                append(formatted.dropLast(1))
-                withStyle(
-                    SpanStyle(
-                        color = ink.copy(alpha = ink.alpha * appear.value),
-                        baselineShift = BaselineShift(-DIGIT_RISE * (1f - appear.value)),
-                    ),
-                ) { append(formatted.last()) }
+        // The number stays centred, but its width glides to the new width instead of snapping, so
+        // the digits already shown slide aside smoothly while the new one rises.
+        val width = remember { Animatable(Float.NaN) }
+        var measured by remember { mutableFloatStateOf(Float.NaN) }
+        LaunchedEffect(width) {
+            snapshotFlow { measured }.filterNot(Float::isNaN).collectLatest { target ->
+                if (width.value.isNaN()) width.snapTo(target) else width.animateTo(target, ParloMotion.standard())
             }
         }
-        Text(
-            text = shown,
-            // Numbers read left to right in every language.
-            style = ParloThemeExtras.typography.numberLarge.copy(
-                fontSize = fontSize.sp,
-                textDirection = TextDirection.Ltr,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.StartEllipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        val style = ParloThemeExtras.typography.numberLarge.copy(fontSize = fontSize.sp)
+        val rise = with(LocalDensity.current) { fontSize.sp.toPx() } * DIGIT_RISE
+        // The last character rises on its own, with any separator just before it ("555 1"), so a
+        // trailing space is never measured away from the end of the first part.
+        val split = remember(formatted) {
+            var start = (formatted.length - 1).coerceAtLeast(0)
+            while (start > 0 && formatted[start - 1] in SEPARATORS) start--
+            start
+        }
+        // Numbers read left to right in every language.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    // One TalkBack item reading the whole number, not its two parts.
+                    .clearAndSetSemantics { text = AnnotatedString(formatted) }
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(minWidth = 0))
+                        val full = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
+                        layout(full, placeable.height) {
+                            val shown = width.value.takeUnless(Float::isNaN) ?: placeable.width.toFloat()
+                            placeable.place(((full - shown) / 2f).roundToInt(), 0)
+                        }
+                    }
+                    .onSizeChanged { measured = it.width.toFloat() },
+            ) {
+                Text(
+                    text = formatted.substring(0, split),
+                    style = style,
+                    maxLines = 1,
+                    overflow = TextOverflow.StartEllipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (formatted.isNotEmpty()) {
+                    // Moved and faded only while drawing, so the line's size never changes mid-rise.
+                    Text(
+                        text = formatted.substring(split),
+                        style = style,
+                        maxLines = 1,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = appear.value
+                            translationY = rise * (1f - appear.value)
+                        },
+                    )
+                }
+            }
+        }
         AnimatedContent(
             targetState = line,
             transitionSpec = {
@@ -368,7 +403,7 @@ private fun NumberDisplay(number: String, name: String?, onName: () -> Unit, onA
                 current.canAdd -> ParloButton(
                     text = stringResource(R.string.feature_dialer_add_to_contacts),
                     style = ButtonStyle.Text,
-                    icon = Icons.Filled.PersonAdd,
+                    icon = ParloIcons.UserPlus,
                     onClick = onAddContact,
                 )
 
@@ -434,7 +469,7 @@ private fun MatchRow(
                 )
             }
             ParloIconButton(
-                Icons.Filled.Call,
+                ParloIcons.PhoneFill,
                 stringResource(R.string.feature_dialer_call),
                 onClick = onCall,
                 tint = ParloGreen,
@@ -513,7 +548,7 @@ private fun BackspaceKey(visible: Boolean, onDelete: () -> Unit, onClear: () -> 
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = null)
+            Icon(ParloIcons.Backspace, contentDescription = null)
         }
     }
 }
@@ -539,7 +574,7 @@ private fun PlaceCallButton(onClick: () -> Unit, modifier: Modifier, label: Stri
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Filled.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+        Icon(ParloIcons.PhoneFill, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
         if (label != null) {
             Text(
                 label,
@@ -579,3 +614,6 @@ private fun KeypadMenu(
 
 /** How far below the line a new digit starts, as a fraction of the text size. */
 private const val DIGIT_RISE = 0.25f
+
+/** Characters the number formatter puts between digit groups. */
+private val SEPARATORS = setOf(' ', '-', '(', ')', '\u00A0')

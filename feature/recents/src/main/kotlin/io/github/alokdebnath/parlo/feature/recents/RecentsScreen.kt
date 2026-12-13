@@ -19,15 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +66,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDayLabel
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
@@ -133,7 +125,7 @@ fun RecentsScreen(
             when {
                 !granted -> EmptyPage(
                     title = stringResource(R.string.feature_recents_title),
-                    icon = Icons.Filled.History,
+                    icon = ParloIcons.ClockCounterClockwise,
                     heading = stringResource(R.string.feature_recents_permission_title),
                     message = stringResource(R.string.feature_recents_permission_message),
                     action = {
@@ -174,7 +166,7 @@ fun RecentsScreen(
             onCancel = viewModel::clearSelection,
             actions = listOf(
                 SelectionAction(
-                    Icons.Outlined.Block,
+                    ParloIcons.Prohibit,
                     stringResource(R.string.feature_recents_block),
                     onClick = {
                         blockCount = count
@@ -183,7 +175,7 @@ fun RecentsScreen(
                     enabled = count > 0,
                 ),
                 SelectionAction(
-                    Icons.Outlined.Delete,
+                    ParloIcons.Trash,
                     stringResource(R.string.feature_recents_delete),
                     onClick = {
                         // No confirmation: the delete can be undone from its message.
@@ -259,7 +251,7 @@ private fun RecentsList(
                             onSelect = viewModel::setFilter,
                         )
                         ParloIconButton(
-                            Icons.Filled.Search,
+                            ParloIcons.MagnifyingGlass,
                             contentDescription = stringResource(R.string.feature_recents_search),
                             onClick = { viewModel.setSearching(true) },
                         )
@@ -296,7 +288,7 @@ private fun RecentsList(
         if (state.sections.isEmpty() && state.unmatchedVoiceMessages.isEmpty() && !state.loading) {
             item(key = "empty", contentType = "empty") {
                 EmptyState(
-                    icon = Icons.Filled.History,
+                    icon = ParloIcons.ClockCounterClockwise,
                     title = if (state.isEmpty) {
                         stringResource(R.string.feature_recents_empty_title)
                     } else {
@@ -427,7 +419,7 @@ private fun FilterButton(selected: RecentsFilter, voicemail: Boolean, onSelect: 
     val filters = RecentsFilter.entries.filter { voicemail || it != RecentsFilter.Voicemail }
     MoreMenuButton(
         contentDescription = stringResource(R.string.feature_recents_filter),
-        icon = Icons.Filled.FilterList,
+        icon = ParloIcons.FunnelSimple,
         tint = if (selected != RecentsFilter.All) MaterialTheme.colorScheme.primary else Color.Unspecified,
         entries = filters.map { filter ->
             MenuEntry(stringResource(filter.label()), selected = filter == selected, onClick = { onSelect(filter) })
@@ -456,7 +448,7 @@ private fun ActiveFilter(filter: RecentsFilter, onClear: () -> Unit) {
                 )
             }
             Icon(
-                Icons.Filled.Close,
+                ParloIcons.X,
                 contentDescription = stringResource(R.string.feature_recents_filter_clear),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(16.dp),

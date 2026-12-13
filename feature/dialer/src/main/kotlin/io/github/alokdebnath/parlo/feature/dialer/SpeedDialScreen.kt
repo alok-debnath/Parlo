@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +48,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -150,7 +149,7 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltView
             ParloButton(
                 text = stringResource(R.string.feature_dialer_choose_contact),
                 style = ButtonStyle.Tonal,
-                icon = Icons.Filled.Contacts,
+                icon = ParloIcons.AddressBook,
                 onClick = {
                     contactPicker.launch(
                         Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI),

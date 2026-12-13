@@ -31,10 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +64,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
@@ -187,7 +184,7 @@ fun ContactEditScreen(
                             )
                         } else {
                             Icon(
-                                Icons.Filled.PhotoCamera,
+                                ParloIcons.Camera,
                                 contentDescription = stringResource(R.string.feature_contacts_add_photo),
                             )
                         }
@@ -243,7 +240,7 @@ fun ContactEditScreen(
                         },
                     ),
                     style = ButtonStyle.Text,
-                    icon = if (moreFields) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    icon = if (moreFields) ParloIcons.CaretUp else ParloIcons.CaretDown,
                     onClick = { moreFields = !moreFields },
                 )
                 AnimatedVisibility(
@@ -295,7 +292,7 @@ private fun NameFields(
                     Field(name.given, R.string.feature_contacts_name_first) { onChange(name.copy(given = it)) }
                 }
                 ParloIconButton(
-                    if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    if (expanded) ParloIcons.CaretUp else ParloIcons.CaretDown,
                     stringResource(
                         if (expanded) {
                             R.string.feature_contacts_fewer_name_fields

@@ -28,10 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
@@ -171,9 +168,9 @@ fun AudioClipPlayer(
             ) { icon ->
                 Icon(
                     when (icon) {
-                        2 -> Icons.Filled.ErrorOutline
-                        1 -> Icons.Filled.Pause
-                        else -> Icons.Filled.PlayArrow
+                        2 -> ParloIcons.WarningCircle
+                        1 -> ParloIcons.PauseFill
+                        else -> ParloIcons.PlayFill
                     },
                     contentDescription = null,
                     tint = if (failed) {
@@ -318,8 +315,8 @@ fun ClipPlayButton(
         ) { state ->
             Icon(
                 when (state) {
-                    2 -> Icons.Filled.ErrorOutline
-                    1 -> Icons.Filled.Pause
+                    2 -> ParloIcons.WarningCircle
+                    1 -> ParloIcons.PauseFill
                     else -> idleIcon
                 },
                 contentDescription = null,

@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +44,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloMenu
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.model.LabeledValue
 import kotlinx.coroutines.flow.first
@@ -131,7 +128,7 @@ internal fun StringFieldList(
 @Composable
 private fun RemoveButton(onClick: () -> Unit) {
     ParloIconButton(
-        Icons.Filled.RemoveCircleOutline,
+        ParloIcons.MinusCircle,
         stringResource(R.string.feature_contacts_remove),
         onClick = onClick,
     )
@@ -201,7 +198,7 @@ private fun <T> ColumnScope.FieldRows(
     ParloButton(
         text = addLabel,
         style = ButtonStyle.Text,
-        icon = Icons.Filled.Add,
+        icon = ParloIcons.Plus,
         onClick = {
             list.add(newValue)
             onChange(list.live())
@@ -218,7 +215,7 @@ private fun LabelPicker(kind: FieldKind, value: LabeledValue, onPick: (Int, Stri
         ParloButton(
             text = value.label(kind),
             style = ButtonStyle.Text,
-            icon = Icons.Filled.ArrowDropDown,
+            icon = ParloIcons.CaretDown,
             onClick = { open = true },
         )
         ParloMenu(

@@ -1,7 +1,9 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,8 +39,8 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 
-/** One tab of a [FloatingTabBar]. */
-data class TabItem(val icon: ImageVector, val label: String)
+/** One tab of a [FloatingTabBar]: its outline icon, the filled one it turns into when selected, and its name. */
+data class TabItem(val icon: ImageVector, val selectedIcon: ImageVector, val label: String)
 
 /**
  * A small floating bar of icon tabs (labels go to TalkBack). The selected tab sits in a pill that glides to the next tab with
@@ -108,10 +110,26 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                        // The outline fills in as the tab is selected, and empties as it is left. A tab
+                        // with one icon for both states has nothing to fade.
+                        val fades = item.selectedIcon !== item.icon
+                        Crossfade(
+                            isSelected && fades,
+                            animationSpec = tween(TAB_ICON_FADE_MILLIS),
+                            label = "tabIcon",
+                        ) { on ->
+                            Icon(
+                                if (on) item.selectedIcon else item.icon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private const val TAB_ICON_FADE_MILLIS = 160

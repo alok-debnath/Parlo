@@ -22,10 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.SimCard
-import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRedOnDark
@@ -66,7 +63,7 @@ internal fun CallerHeader(call: OngoingCall, state: InCallUiState, status: Strin
     ) {
         call.account?.let { account ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Filled.SimCard, contentDescription = null, modifier = Modifier.size(14.dp))
+                Icon(ParloIcons.SimCard, contentDescription = null, modifier = Modifier.size(14.dp))
                 Text(account.label, style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -127,7 +124,7 @@ internal fun CallStatusLine(
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         val style = ParloThemeExtras.typography.number.copy(fontSize = 14.sp)
         call.account?.let { account ->
-            Icon(Icons.Filled.SimCard, contentDescription = null, tint = muted, modifier = Modifier.size(14.dp))
+            Icon(ParloIcons.SimCard, contentDescription = null, tint = muted, modifier = Modifier.size(14.dp))
             Text(
                 account.label,
                 style = MaterialTheme.typography.labelLarge,
@@ -142,7 +139,7 @@ internal fun CallStatusLine(
                 color = MaterialTheme.colorScheme.error,
             )
         } else {
-            Icon(Icons.Outlined.Call, contentDescription = null, tint = muted, modifier = Modifier.size(14.dp))
+            Icon(ParloIcons.Phone, contentDescription = null, tint = muted, modifier = Modifier.size(14.dp))
             // Cross-fades when the call changes state; the running timer itself just ticks. The
             // status is read inside the content, so only this Text recomposes every second.
             AnimatedContent(

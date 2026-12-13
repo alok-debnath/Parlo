@@ -10,6 +10,14 @@ Parlo is licensed under the GNU General Public License v3.0. It includes the fol
 
 The fonts are bundled unmodified.
 
+## Icons
+
+| Icons | Copyright | Licence | Files |
+|---|---|---|---|
+| [Phosphor](https://github.com/phosphor-icons/core) | Copyright (c) 2023 Phosphor Icons | MIT License ([text](third_party/icons/Phosphor-LICENSE.txt)) | `core/designsystem/src/main/kotlin/io/github/alokdebnath/parlo/core/designsystem/icon/ParloIcons.kt` |
+
+The icon paths are copied unmodified from Phosphor's SVG files by `tools/icons/generate_icons.py`.
+
 ## Libraries
 
 | Library | Copyright | Licence |

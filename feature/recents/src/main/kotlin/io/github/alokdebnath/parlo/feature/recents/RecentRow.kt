@@ -24,14 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.automirrored.rounded.List
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Voicemail
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +58,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.icon
 import io.github.alokdebnath.parlo.core.designsystem.component.label
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDuration
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
@@ -116,10 +109,15 @@ internal fun RecentRow(
     val missed = call.type.isMissedKind
 
     SwipeActionsRow(
-        startAction = SwipeAction(Icons.Filled.Call, stringResource(R.string.feature_recents_call), ParloGreen, onCall)
+        startAction = SwipeAction(
+            ParloIcons.PhoneFill,
+            stringResource(R.string.feature_recents_call),
+            ParloGreen,
+            onCall,
+        )
             .takeIf { hasNumber },
         endAction = SwipeAction(
-            Icons.AutoMirrored.Filled.Message,
+            ParloIcons.ChatCircleDotsFill,
             stringResource(R.string.feature_recents_message),
             MaterialTheme.colorScheme.primary,
             onMessage,
@@ -239,7 +237,7 @@ internal fun RecentRow(
                                         if (voiceMessages.isNotEmpty()) {
                                             val unheard = voiceMessages.any { it.isNew }
                                             Icon(
-                                                Icons.Filled.Voicemail,
+                                                ParloIcons.Voicemail,
                                                 contentDescription = stringResource(
                                                     if (unheard) {
                                                         R.string.feature_recents_new_voice_message
@@ -257,7 +255,7 @@ internal fun RecentRow(
                                         }
                                         if (recordings.isNotEmpty()) {
                                             Icon(
-                                                Icons.Filled.Mic,
+                                                ParloIcons.Microphone,
                                                 contentDescription = stringResource(
                                                     R.string.feature_recents_has_recording,
                                                 ),
@@ -301,20 +299,20 @@ internal fun RecentRow(
                     ) {
                         if (hasNumber) {
                             ExpandedAction(
-                                Icons.Rounded.Call,
+                                ParloIcons.PhoneFill,
                                 stringResource(R.string.feature_recents_call),
                                 onCall,
                                 ActionGreen,
                             )
                             ExpandedAction(
-                                Icons.Rounded.ChatBubble,
+                                ParloIcons.ChatCircleDotsFill,
                                 stringResource(R.string.feature_recents_message),
                                 onMessage,
                                 ActionBlue,
                             )
                         }
                         ExpandedAction(
-                            Icons.AutoMirrored.Rounded.List,
+                            ParloIcons.ListBullets,
                             stringResource(R.string.feature_recents_details),
                             onDetails,
                             MaterialTheme.colorScheme.onSurfaceVariant,
@@ -412,7 +410,7 @@ private fun ExpandedHeader(
                             ClipPlayButton(
                                 location = recording.location,
                                 durationMillis = recording.duration.inWholeMilliseconds,
-                                idleIcon = Icons.Filled.Mic,
+                                idleIcon = ParloIcons.Microphone,
                                 playLabel = stringResource(R.string.feature_recents_play_recording),
                                 pauseLabel = stringResource(R.string.feature_recents_pause_recording),
                                 unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),

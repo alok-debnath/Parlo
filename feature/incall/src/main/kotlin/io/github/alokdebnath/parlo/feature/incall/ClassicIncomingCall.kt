@@ -26,12 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Message
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Voicemail
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
@@ -133,7 +128,7 @@ internal fun ClassicIncomingCall(call: OngoingCall, state: InCallUiState, viewMo
         Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp)) {
             if (canMessage) {
                 CornerAction(
-                    icon = Icons.AutoMirrored.Outlined.Message,
+                    icon = ParloIcons.ChatCircleDots,
                     label = stringResource(R.string.feature_incall_decline_with_message),
                     onClick = { showMessages = true },
                     modifier = Modifier.align(Alignment.BottomStart),
@@ -141,7 +136,7 @@ internal fun ClassicIncomingCall(call: OngoingCall, state: InCallUiState, viewMo
             }
             if (state.canAssist) {
                 CornerAction(
-                    icon = Icons.Outlined.Voicemail,
+                    icon = ParloIcons.Voicemail,
                     label = stringResource(R.string.feature_incall_send_to_assistant),
                     onClick = { viewModel.sendToAssistant(call) },
                     modifier = Modifier.align(Alignment.BottomEnd),
@@ -279,7 +274,7 @@ private fun SwipeUpDownButton(onAnswer: () -> Unit, onDecline: () -> Unit, modif
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Filled.Call,
+                ParloIcons.PhoneFill,
                 contentDescription = null,
                 tint = glyph,
                 modifier = Modifier.size(30.dp).graphicsLayer { rotationZ = 135f * progress.coerceAtLeast(0f) },
@@ -308,7 +303,7 @@ private fun Chevrons(up: Boolean, color: Color, fade: Float) {
             // Up chevrons light from the bottom one upwards; down ones from the top downwards.
             val step = if (up) 2 - i else i
             Icon(
-                if (up) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                if (up) ParloIcons.CaretUp else ParloIcons.CaretDown,
                 contentDescription = null,
                 tint = color,
                 modifier = Modifier

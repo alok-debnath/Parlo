@@ -23,13 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +66,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
@@ -126,7 +120,7 @@ fun ContactDetailsScreen(
             if (contact == null) return@LargeHeaderList
             StarButton(starred = contact.starred, onToggle = viewModel::toggleStarred)
             ParloIconButton(
-                Icons.Filled.Edit,
+                ParloIcons.PencilSimple,
                 stringResource(R.string.feature_contacts_edit),
                 onClick = { navigator.editContact(ContactEditKey(contactId = contact.id)) },
             )
@@ -223,21 +217,21 @@ private fun QuickActions(contact: ContactDetails, viewModel: ContactDetailsViewM
     val email = contact.emails.firstOrNull()
     Row(modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         RoundAction(
-            Icons.Filled.Call,
+            ParloIcons.PhoneFill,
             stringResource(R.string.feature_contacts_call),
             { phone?.let { viewModel.call(it.value) } },
             enabled = phone != null,
             size = 56.dp,
         )
         RoundAction(
-            Icons.AutoMirrored.Filled.Message,
+            ParloIcons.ChatCircleDotsFill,
             stringResource(R.string.feature_contacts_message),
             { phone?.let { ExternalActions.message(context, it.value) } },
             enabled = phone != null,
             size = 56.dp,
         )
         RoundAction(
-            Icons.Filled.Email,
+            ParloIcons.EnvelopeSimple,
             stringResource(R.string.feature_contacts_email),
             { email?.let { context.startActivity(Intent(Intent.ACTION_SENDTO, ("mailto:" + it.value).toUri())) } },
             enabled = email != null,
@@ -270,7 +264,7 @@ private fun LazyListScope.detailSections(contact: ContactDetails, groups: List<S
                 val context = LocalContext.current
                 DetailRow(phone.value, phone.label(FieldKind.Phone), onClick = { onCall(phone.value) }) {
                     ParloIconButton(
-                        Icons.AutoMirrored.Filled.Message,
+                        ParloIcons.ChatCircleDotsFill,
                         stringResource(R.string.feature_contacts_message),
                         onClick = { ExternalActions.message(context, phone.value) },
                     )
@@ -486,7 +480,7 @@ private fun StarButton(starred: Boolean, onToggle: () -> Unit) {
             label = "favourite star",
         ) { on ->
             Icon(
-                if (on) Icons.Filled.Star else Icons.Filled.StarBorder,
+                if (on) ParloIcons.StarFill else ParloIcons.Star,
                 contentDescription = null,
                 tint = if (on) MaterialTheme.colorScheme.primary else LocalContentColor.current,
             )

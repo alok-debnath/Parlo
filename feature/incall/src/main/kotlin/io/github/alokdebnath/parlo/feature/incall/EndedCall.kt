@@ -17,10 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Message
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.RoundAction
 import io.github.alokdebnath.parlo.core.designsystem.format.formatElapsed
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.OngoingCall
@@ -104,13 +101,13 @@ internal fun EndedCall(call: OngoingCall, state: InCallUiState, viewModel: InCal
                 Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
                     if (canReach) {
                         RoundAction(
-                            icon = Icons.Filled.Call,
+                            icon = ParloIcons.PhoneFill,
                             label = stringResource(R.string.feature_incall_call_back),
                             onClick = { viewModel.callBack(call) },
                             size = 64.dp,
                         )
                         RoundAction(
-                            icon = Icons.AutoMirrored.Outlined.Message,
+                            icon = ParloIcons.ChatCircleDots,
                             label = stringResource(R.string.feature_incall_message),
                             onClick = { ExternalActions.message(context, call.number) },
                             size = 64.dp,

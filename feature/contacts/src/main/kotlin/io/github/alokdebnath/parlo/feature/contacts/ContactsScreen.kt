@@ -21,15 +21,6 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Contacts
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -77,6 +68,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
@@ -141,7 +133,7 @@ fun ContactsScreen(
             if (!granted) {
                 EmptyPage(
                     title = stringResource(R.string.feature_contacts_title),
-                    icon = Icons.Filled.Contacts,
+                    icon = ParloIcons.AddressBook,
                     heading = stringResource(R.string.feature_contacts_permission_title),
                     message = stringResource(R.string.feature_contacts_permission_message),
                     action = {
@@ -193,12 +185,12 @@ fun ContactsScreen(
             onCancel = viewModel::clearSelection,
             actions = listOf(
                 SelectionAction(
-                    Icons.Filled.Share,
+                    ParloIcons.ShareNetwork,
                     stringResource(R.string.feature_contacts_share),
                     { exporter.launch("contacts.vcf") },
                 ),
                 SelectionAction(
-                    Icons.Filled.Delete,
+                    ParloIcons.Trash,
                     stringResource(R.string.feature_contacts_delete),
                     { confirmDelete = true },
                     color = MaterialTheme.colorScheme.error,
@@ -313,12 +305,12 @@ private fun ContactsList(
                 closeLabel = stringResource(R.string.feature_contacts_close),
             ) {
                 ParloIconButton(
-                    Icons.Filled.Add,
+                    ParloIcons.Plus,
                     stringResource(R.string.feature_contacts_add),
                     onClick = { navigator.editContact(ContactEditKey()) },
                 )
                 ParloIconButton(
-                    Icons.Filled.Search,
+                    ParloIcons.MagnifyingGlass,
                     stringResource(R.string.feature_contacts_search),
                     onClick = { viewModel.setSearching(true) },
                 )
@@ -398,7 +390,7 @@ private fun ContactsList(
             val noContacts = state.total == 0
             keyedItem(itemKeys, "empty") {
                 EmptyState(
-                    icon = Icons.Filled.Contacts,
+                    icon = ParloIcons.AddressBook,
                     title = stringResource(
                         if (noContacts) R.string.feature_contacts_empty_title else R.string.feature_contacts_no_matches,
                     ),
@@ -426,10 +418,10 @@ private fun ContactsList(
                     val number = numbers[contact.id]
                     SwipeActionsRow(
                         startAction = number?.let {
-                            SwipeAction(Icons.Filled.Call, callLabel, ParloGreen) { onCall(it) }
+                            SwipeAction(ParloIcons.PhoneFill, callLabel, ParloGreen) { onCall(it) }
                         },
                         endAction = number?.let {
-                            SwipeAction(Icons.AutoMirrored.Filled.Message, messageLabel, accent) { onMessage(it) }
+                            SwipeAction(ParloIcons.ChatCircleDotsFill, messageLabel, accent) { onMessage(it) }
                         },
                         enabled = !selecting,
                         modifier = Modifier.groupedItem(index, section.contacts.size).animateItem(),
@@ -463,7 +455,7 @@ private fun FavouritesHeader(modifier: Modifier = Modifier) {
             Modifier.padding(start = STAR_SIZE + 4.dp),
         )
         Icon(
-            Icons.Filled.Star,
+            ParloIcons.StarFill,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
