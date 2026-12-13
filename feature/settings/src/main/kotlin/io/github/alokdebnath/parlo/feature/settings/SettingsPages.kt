@@ -38,6 +38,7 @@ fun SettingsPageScreen(
         SettingsPage.QuickDecline -> QuickDeclinePage(navigator, viewModel)
         SettingsPage.Contacts -> ContactSettingsPage(navigator, viewModel)
         SettingsPage.Appearance -> AppearancePage(navigator, viewModel)
+        SettingsPage.CallHistory -> CallHistoryPage(navigator)
         SettingsPage.Backup -> BackupPage(navigator, viewModel)
         SettingsPage.About -> AboutPage(navigator)
         SettingsPage.Licence -> LegalTextPage(R.string.feature_settings_licence, "legal/LICENSE", navigator)

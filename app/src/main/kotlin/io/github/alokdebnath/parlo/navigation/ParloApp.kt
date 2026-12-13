@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -67,6 +66,8 @@ import io.github.alokdebnath.parlo.feature.contacts.ContactTrashScreen
 import io.github.alokdebnath.parlo.feature.contacts.ContactsKey
 import io.github.alokdebnath.parlo.feature.contacts.ContactsNavigator
 import io.github.alokdebnath.parlo.feature.contacts.ContactsScreen
+import io.github.alokdebnath.parlo.feature.contacts.ManageContactsKey
+import io.github.alokdebnath.parlo.feature.contacts.ManageContactsScreen
 import io.github.alokdebnath.parlo.feature.dialer.DialerKey
 import io.github.alokdebnath.parlo.feature.dialer.DialerScreen
 import io.github.alokdebnath.parlo.feature.dialer.SpeedDialKey
@@ -95,6 +96,9 @@ sealed interface StartDestination {
     data object Contacts : StartDestination
     data class ViewContact(val contactId: Long) : StartDestination
     data class EditContact(val key: ContactEditKey) : StartDestination
+
+    /** Record calls settings, from the "Voicemail is paused" notification (full build only). */
+    data object RecorderSettings : StartDestination
 }
 
 @Composable
@@ -108,6 +112,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
             StartDestination.Contacts -> backStack.showTopLevel(ContactsKey)
             is StartDestination.ViewContact -> backStack.add(ContactDetailsKey(pendingDestination.contactId))
             is StartDestination.EditContact -> backStack.add(pendingDestination.key)
+            StartDestination.RecorderSettings -> FlavorFeatures.recorderSettingsKey?.let(backStack::add)
             null -> return@LaunchedEffect
         }
         onDestinationConsumed()
@@ -129,6 +134,10 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
 
             override fun openRecordingSettings() {
                 FlavorFeatures.recorderSettingsKey?.let(backStack::add)
+            }
+
+            override fun openVoicemail() {
+                FlavorFeatures.voicemailKey?.let(backStack::add)
             }
 
             override fun back() = goBack()
@@ -154,6 +163,10 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
 
             override fun openTrash() {
                 backStack.add(ContactTrashKey)
+            }
+
+            override fun openManage() {
+                backStack.add(ManageContactsKey)
             }
 
             override fun openDuplicates() {
@@ -250,6 +263,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                                     ContactGroupScreen(key.groupId, key.title, contactsNavigator)
                                 }
                                 entry<ContactTrashKey> { ContactTrashScreen(navigator = contactsNavigator) }
+                                entry<ManageContactsKey> { ManageContactsScreen(navigator = contactsNavigator) }
                                 entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
                                 entry<RecordingsKey> { RecordingsScreen(onBack = goBack) }
                                 entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }

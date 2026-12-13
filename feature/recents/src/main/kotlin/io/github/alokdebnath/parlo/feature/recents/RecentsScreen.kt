@@ -92,15 +92,12 @@ fun RecentsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
     var confirmBlockSelected by rememberSaveable { mutableStateOf(false) }
     // The count when the question opened, so it doesn't change while the card closes.
     var blockCount by rememberSaveable { mutableIntStateOf(0) }
     val messenger = rememberMessenger()
     val resources = LocalResources.current
     val undoLabel = stringResource(R.string.feature_recents_undo)
-    val exportedText = stringResource(R.string.feature_recents_exported)
-    val exportFailedText = stringResource(R.string.feature_recents_export_failed)
 
     LifecycleResumeEffect(Unit) {
         viewModel.refreshPermission()
@@ -109,11 +106,6 @@ fun RecentsScreen(
     }
     val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         viewModel.refreshPermission()
-    }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) {
-            scope.launch { messenger.show(if (viewModel.export(uri)) exportedText else exportFailedText) }
-        }
     }
 
     Box(modifier.fillMaxSize()) {
@@ -148,8 +140,6 @@ fun RecentsScreen(
                     menu = {
                         RecentsMenu(
                             onRecordings = onOpenRecordings,
-                            onExport = { exporter.launch("call-history.csv") },
-                            onDeleteAll = { confirmDeleteAll = true },
                             onSettings = onOpenSettings,
                         )
                     },
@@ -193,14 +183,6 @@ fun RecentsScreen(
         )
     }
 
-    ParloDialog(
-        visible = confirmDeleteAll,
-        text = stringResource(R.string.feature_recents_delete_all_confirm),
-        confirmLabel = stringResource(R.string.feature_recents_delete),
-        destructive = true,
-        onConfirm = viewModel::deleteAll,
-        onDismiss = { confirmDeleteAll = false },
-    )
     ParloDialog(
         visible = confirmBlockSelected,
         destructive = true,
@@ -467,18 +449,11 @@ private fun RecentsFilter.label(): Int = when (this) {
 }
 
 @Composable
-private fun RecentsMenu(
-    onRecordings: (() -> Unit)?,
-    onExport: () -> Unit,
-    onDeleteAll: () -> Unit,
-    onSettings: () -> Unit,
-) {
+private fun RecentsMenu(onRecordings: (() -> Unit)?, onSettings: () -> Unit) {
     MoreMenuButton(
         contentDescription = stringResource(R.string.feature_recents_more),
         entries = listOfNotNull(
             onRecordings?.let { MenuEntry(stringResource(R.string.feature_recents_recordings), onClick = it) },
-            MenuEntry(stringResource(R.string.feature_recents_export), onClick = onExport),
-            MenuEntry(stringResource(R.string.feature_recents_delete_all), destructive = true, onClick = onDeleteAll),
             MenuEntry(stringResource(R.string.feature_recents_settings), onClick = onSettings),
         ),
     )

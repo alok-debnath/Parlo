@@ -12,6 +12,7 @@ import io.github.alokdebnath.parlo.core.adb.AdbPairing
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.DaemonStatus
+import io.github.alokdebnath.parlo.recorder.daemon.ForwardingStatus
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 import io.github.alokdebnath.parlo.recorder.daemon.RecorderDaemon
 import io.github.alokdebnath.parlo.recorder.daemon.StopResult
@@ -160,6 +161,34 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
 
     /** Recordings the daemon finished but the app never collected (the app died mid-call). */
     internal suspend fun leftovers(): List<String> = io { runCatching { client.list() }.getOrDefault(emptyList()) }
+
+    /**
+     * The carrier's no-answer forwarding, read through the daemon (only the shell user may).
+     * [ForwardingState.Unavailable] when the daemon is not running.
+     */
+    suspend fun carrierNoReplyForwarding(): ForwardingState = io {
+        runCatching { client.forwarding() }.fold(
+            onSuccess = { reply ->
+                when (reply.status) {
+                    ForwardingStatus.Unsupported -> ForwardingState.Unsupported
+                    ForwardingStatus.NotActive -> ForwardingState.NotActive
+                    ForwardingStatus.Active -> ForwardingState.Active(reply.number, reply.timerSeconds)
+                }
+            },
+            onFailure = { ForwardingState.Unavailable },
+        )
+    }
+
+    /** Sets how long the carrier lets a call ring before forwarding it; [seconds] is 5 to 30 in steps of 5. */
+    suspend fun setNoReplyTimer(seconds: Int): Boolean = io {
+        seconds in CarrierVoicemail.TIMER_SECONDS &&
+            runCatching { client.setForwarding(seconds).ok }.getOrDefault(false)
+    }
+
+    /** Switches off the carrier's forwarding of unanswered calls. */
+    suspend fun disableNoReplyForwarding(): Boolean = io {
+        runCatching { client.setForwarding(0).ok }.getOrDefault(false)
+    }
 
     fun isPaired(): Boolean = File(directory, PAIRED_MARKER).isFile && AdbKey.exists(directory)
 

@@ -3,14 +3,12 @@ package io.github.alokdebnath.parlo.feature.recents
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.alokdebnath.parlo.core.data.archive.CallHistoryCsv
 import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.calllog.CallLogRepository
@@ -51,7 +49,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 enum class RecentsFilter { All, Missed, Voicemail, Incoming, Outgoing }
 
@@ -332,23 +329,9 @@ class RecentsViewModel @Inject constructor(
 
     fun deleteGroup(group: CallLogGroup) = scheduleDelete(group.entries.map { it.id })
 
-    fun deleteAll() {
-        viewModelScope.launch { callLog.deleteAll() }
-    }
-
     @android.annotation.SuppressLint("MissingPermission") // The default dialer holds CALL_PHONE.
     fun call(number: String) {
         if (number.isNotEmpty()) callPlacer.placeCall(number)
-    }
-
-    /** Writes the whole call log to [uri] as CSV, whatever the filter or search shows. Returns false on failure. */
-    suspend fun export(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val all = callLog.observeCalls().first()
-            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { out ->
-                CallHistoryCsv.write(out, all) { names.value[it.number] }
-            } ?: error("No output stream")
-        }.isSuccess
     }
 
     private fun resolveNames(calls: List<CallLogEntry>) {

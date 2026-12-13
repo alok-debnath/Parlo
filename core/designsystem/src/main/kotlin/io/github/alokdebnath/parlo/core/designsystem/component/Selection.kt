@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -182,35 +184,40 @@ fun BoxScope.BottomActionBar(visible: Boolean, actions: List<BottomAction>, abov
                     // A step lighter than the cards, so it reads as floating over them.
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .shineEdge(shape)
-                    .height(64.dp)
-                    .padding(horizontal = 6.dp),
+                    .height(BAR_HEIGHT)
+                    .padding(BAR_PADDING),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                actions.forEach { action -> BottomActionItem(action) }
+                // Each action's pressed area is a segment of the pill: round at the pill's ends,
+                // gently cornered between actions.
+                actions.forEachIndexed { index, action ->
+                    BottomActionItem(action, segmentShape(index, actions.size, outer = BAR_HEIGHT / 2 - BAR_PADDING))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun BottomActionItem(action: BottomAction) {
+private fun BottomActionItem(action: BottomAction, shape: Shape) {
     val target = action.color.takeOrElse { MaterialTheme.colorScheme.onSurface }
         .let { if (action.enabled) it else it.copy(alpha = ParloAlpha.disabled) }
     // Enabling and disabling fades; a new label ("Save" to "Saving…") cross-fades in place.
     val color by animateColorAsState(target, ParloMotion.standard(), label = "action colour")
     Column(
         Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .fillMaxHeight()
+            .clip(shape)
             .pressable(
                 onClick = action.onClick,
                 enabled = action.enabled,
                 pressedScale = PressScale.Icon,
                 highlight = true,
             )
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Icon(action.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
         AnimatedContent(
@@ -230,3 +237,6 @@ private fun BottomActionItem(action: BottomAction) {
         }
     }
 }
+
+private val BAR_HEIGHT = 64.dp
+private val BAR_PADDING = 6.dp

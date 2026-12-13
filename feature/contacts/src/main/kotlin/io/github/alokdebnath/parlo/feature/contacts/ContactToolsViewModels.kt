@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.feature.contacts
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -9,6 +10,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.alokdebnath.parlo.core.data.contacts.ContactGroupsRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactTrashRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
+import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactGroup
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.DuplicateSet
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -115,4 +118,23 @@ class ContactDuplicatesViewModel @Inject constructor(private val contacts: Conta
     fun mergeAll() {
         viewModelScope.launch { sets.value.orEmpty().forEach { contacts.merge(it.contacts.map { c -> c.id }) } }
     }
+}
+
+@HiltViewModel
+class ManageContactsViewModel @Inject constructor(
+    private val contacts: ContactsRepository,
+    trash: ContactTrashRepository,
+) : ViewModel() {
+    val duplicateSets: StateFlow<Int?> = contacts.observeDuplicates().map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val trashed: StateFlow<Int?> = trash.observeTrash().map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    suspend fun writableAccounts(): List<ContactAccount> = contacts.writableAccounts()
+
+    suspend fun import(uri: Uri, account: ContactAccount?): Int = contacts.importVCard(uri, account)
+
+    /** Writes every contact on the phone to [uri]; an empty id list means all. */
+    suspend fun exportAll(uri: Uri): Int = contacts.exportVCard(uri)
 }

@@ -3,6 +3,8 @@ package io.github.alokdebnath.parlo.core.recorder
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.DaemonStatus
+import io.github.alokdebnath.parlo.recorder.daemon.ForwardingReply
+import io.github.alokdebnath.parlo.recorder.daemon.ForwardingWrite
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 import io.github.alokdebnath.parlo.recorder.daemon.StopResult
 import java.io.DataInputStream
@@ -63,6 +65,12 @@ internal class DaemonClient(private val token: () -> ByteArray?) {
     fun delete(id: String): Boolean = request(Protocol.DELETE, { writeUTF(id) }) { readBoolean() }
 
     fun list(): List<String> = request(Protocol.LIST) { List(readInt()) { readUTF() } }
+
+    fun forwarding(): ForwardingReply = request(Protocol.FORWARDING_GET) { ForwardingReply.readFrom(this) }
+
+    /** Sets the no-answer timer, or switches no-answer forwarding off when [seconds] is 0. */
+    fun setForwarding(seconds: Int): ForwardingWrite =
+        request(Protocol.FORWARDING_SET, { writeInt(seconds) }) { ForwardingWrite.readFrom(this) }
 
     fun wirelessDebuggingOff(): Boolean = request(Protocol.WIRELESS_DEBUGGING_OFF) { readBoolean() }
 

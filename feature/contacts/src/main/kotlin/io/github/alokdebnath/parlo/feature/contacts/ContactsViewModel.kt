@@ -15,7 +15,6 @@ import io.github.alokdebnath.parlo.core.data.contacts.ContactTrashRepository
 import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
-import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactPhone
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.ContactSummary
@@ -249,10 +248,6 @@ class ContactsViewModel @Inject constructor(
 
     @SuppressLint("MissingPermission") // The default dialer holds CALL_PHONE.
     fun call(number: String) = callPlacer.placeCall(number)
-
-    suspend fun writableAccounts(): List<ContactAccount> = contacts.writableAccounts()
-
-    suspend fun import(uri: Uri, account: ContactAccount?): Int = contacts.importVCard(uri, account)
 
     suspend fun export(uri: Uri): Int = contacts.exportVCard(uri, selected.value)
 

@@ -36,7 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -181,7 +181,7 @@ fun ContactEditScreen(
                         )
                     }
                     Reveal(state.isNew && !draft.isProfile && state.accounts.size > 1) {
-                        EditorCard(spacing = 0.dp, padding = 0.dp) {
+                        EditorCard {
                             ParloRow(
                                 title = stringResource(R.string.feature_contacts_saved_in),
                                 value = draft.account?.label ?: stringResource(R.string.feature_contacts_device),
@@ -293,45 +293,55 @@ private fun NameFields(
     onToggle: () -> Unit,
     onChange: (StructuredName) -> Unit,
 ) {
-    EditorCard(spacing = 0.dp) {
-        // The chevron sits on the first-name line; the other fields keep the same room at their
-        // end, so every field ends at the same edge.
-        val chevronRoom = Modifier.padding(end = 48.dp)
-        Column {
-            Reveal(expanded, chevronRoom) {
+    EditorCard {
+        Reveal(expanded) {
+            Column {
                 Field(name.prefix, R.string.feature_contacts_name_prefix) { onChange(name.copy(prefix = it)) }
+                FieldDivider()
             }
-            Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    Field(name.given, R.string.feature_contacts_name_first) { onChange(name.copy(given = it)) }
-                }
-                ParloIconButton(
-                    if (expanded) ParloIcons.CaretUp else ParloIcons.CaretDown,
-                    stringResource(
-                        if (expanded) {
-                            R.string.feature_contacts_fewer_name_fields
-                        } else {
-                            R.string.feature_contacts_more_name_fields
-                        },
-                    ),
-                    onClick = onToggle,
-                )
+        }
+        // The chevron that shows every name field sits on the first-name line.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Field(name.given, R.string.feature_contacts_name_first) { onChange(name.copy(given = it)) }
             }
-            Reveal(expanded, chevronRoom) {
+            ParloIconButton(
+                if (expanded) ParloIcons.CaretUp else ParloIcons.CaretDown,
+                stringResource(
+                    if (expanded) {
+                        R.string.feature_contacts_fewer_name_fields
+                    } else {
+                        R.string.feature_contacts_more_name_fields
+                    },
+                ),
+                onClick = onToggle,
+            )
+        }
+        Reveal(expanded) {
+            Column {
+                FieldDivider()
                 Field(name.middle, R.string.feature_contacts_name_middle) { onChange(name.copy(middle = it)) }
             }
-            Box(chevronRoom) {
-                Field(name.family, R.string.feature_contacts_name_last) { onChange(name.copy(family = it)) }
-            }
-            Reveal(expanded, chevronRoom) {
-                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field(name.suffix, R.string.feature_contacts_name_suffix) { onChange(name.copy(suffix = it)) }
-                    Field(name.phoneticGiven, R.string.feature_contacts_name_phonetic_first) {
-                        onChange(name.copy(phoneticGiven = it))
-                    }
-                    Field(name.phoneticFamily, R.string.feature_contacts_name_phonetic_last) {
-                        onChange(name.copy(phoneticFamily = it))
-                    }
+        }
+        FieldDivider()
+        Field(name.family, R.string.feature_contacts_name_last) { onChange(name.copy(family = it)) }
+        Reveal(expanded) {
+            Column {
+                FieldDivider()
+                Field(name.suffix, R.string.feature_contacts_name_suffix) { onChange(name.copy(suffix = it)) }
+                // How the name is said gets its own small heading, apart from the name itself.
+                Text(
+                    stringResource(R.string.feature_contacts_phonetic_name),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = FIELD_INSET, top = 18.dp, bottom = 2.dp),
+                )
+                Field(name.phoneticGiven, R.string.feature_contacts_name_phonetic_first) {
+                    onChange(name.copy(phoneticGiven = it))
+                }
+                FieldDivider()
+                Field(name.phoneticFamily, R.string.feature_contacts_name_phonetic_last) {
+                    onChange(name.copy(phoneticFamily = it))
                 }
             }
         }
@@ -346,9 +356,7 @@ private fun Reveal(visible: Boolean, modifier: Modifier = Modifier, content: @Co
         modifier = modifier,
         enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
         exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
-    ) {
-        Box(Modifier.padding(bottom = 8.dp)) { content() }
-    }
+    ) { content() }
 }
 
 @Composable
@@ -365,9 +373,11 @@ private fun MoreFields(state: ContactEditUiState, viewModel: ContactEditViewMode
             Field(draft.organization.company, R.string.feature_contacts_company) { value ->
                 viewModel.update { it.copy(organization = it.organization.copy(company = value)) }
             }
+            FieldDivider()
             Field(draft.organization.title, R.string.feature_contacts_job_title) { value ->
                 viewModel.update { it.copy(organization = it.organization.copy(title = value)) }
             }
+            FieldDivider()
             Field(draft.organization.department, R.string.feature_contacts_department) { value ->
                 viewModel.update { it.copy(organization = it.organization.copy(department = value)) }
             }
@@ -414,11 +424,12 @@ private fun MoreFields(state: ContactEditUiState, viewModel: ContactEditViewMode
                 clearDescription = stringResource(R.string.feature_contacts_clear),
                 singleLine = false,
                 minLines = 3,
+                container = Color.Transparent,
             )
         }
         if (state.groups.isNotEmpty() && !draft.isProfile) {
             SectionHeader(stringResource(R.string.feature_contacts_groups))
-            EditorCard(spacing = 0.dp, padding = 0.dp) {
+            EditorCard {
                 state.groups.forEachIndexed { index, group ->
                     val member = group.id in draft.groupIds
                     CheckRow(
@@ -444,6 +455,8 @@ private fun Field(value: String, label: Int, onChange: (String) -> Unit) {
         onValueChange = onChange,
         hint = stringResource(label),
         clearDescription = stringResource(R.string.feature_contacts_clear),
+        // A plain row in its card; the card and the lines between rows do the grouping.
+        container = Color.Transparent,
     )
 }
 

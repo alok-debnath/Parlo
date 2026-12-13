@@ -3,6 +3,7 @@ package io.github.alokdebnath.parlo.core.recorder
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallerInfo
+import io.github.alokdebnath.parlo.core.model.Greeting
 import io.github.alokdebnath.parlo.core.model.UplinkRoute
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.model.isLive
@@ -76,7 +77,7 @@ internal class AssistantEngine(
     private val calls: AssistantCalls,
     private val daemon: AssistantDaemon,
     private val settings: Flow<CallAssistantSettings>,
-    private val greeting: suspend (CallAssistantSettings) -> ByteArray,
+    private val greeting: suspend (Greeting) -> ByteArray,
     private val callerInfo: suspend (String) -> CallerInfo,
     private val saveMessage: suspend (VoiceMessage) -> Long,
     private val knownPaths: suspend () -> Set<String>,
@@ -149,14 +150,14 @@ internal class AssistantEngine(
             return
         }
         // Get the recorder and greeting ready while the phone rings, so answering is instant.
-        val ready = followScope.launch { guarded("prepare") { prepare(config) } }
+        val number = calls.state.value.call(callId)?.number.orEmpty()
+        val ready = followScope.launch { guarded("prepare") { prepare(config.greetingFor(isContact(number))) } }
         delay(config.ringSeconds * MILLIS)
         ready.join()
         val state = calls.state.value
         val call = state.call(callId) ?: return
         val current = settings.first()
-        val isContact = callerInfo(call.number).contactId != null
-        if (AssistantRules.shouldAnswer(current, call, isContact, otherLiveCalls(state, callId))) {
+        if (AssistantRules.shouldAnswer(current, call, isContact(call.number), otherLiveCalls(state, callId))) {
             // This timer is about to see the call go active; take it out of the map first so
             // onCallsChanged does not cancel the very job that is answering.
             fired += callId
@@ -167,10 +168,12 @@ internal class AssistantEngine(
         }
     }
 
-    private suspend fun prepare(config: CallAssistantSettings) {
+    private suspend fun prepare(forCaller: Greeting) {
         daemon.ensureRunning()
-        greeting(config)
+        greeting(forCaller)
     }
+
+    private suspend fun isContact(number: String) = callerInfo(number).contactId != null
 
     private suspend fun guarded(what: String, block: suspend () -> Unit) {
         try {
@@ -226,7 +229,7 @@ internal class AssistantEngine(
             _lastError.value = "The recorder is not running"
             return
         }
-        val words = greeting(config)
+        val words = greeting(config.greetingFor(isContact(call.number)))
         // Look again and answer with no suspension between, so a user who just picked up is not muted.
         val state = calls.state.value
         val ringing = state.call(run.callId)

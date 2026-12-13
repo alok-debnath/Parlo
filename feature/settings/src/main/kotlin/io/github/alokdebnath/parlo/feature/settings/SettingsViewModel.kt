@@ -13,6 +13,7 @@ import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
+import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
@@ -43,6 +44,7 @@ data class SettingsUiState(
     val isDefaultDialer: Boolean = false,
     val accounts: List<ContactAccount> = emptyList(),
     val sources: List<ContactSource> = emptyList(),
+    val voicemail: CallAssistantSettings = CallAssistantSettings(),
     val loaded: Boolean = false,
 )
 
@@ -62,9 +64,11 @@ class SettingsViewModel @Inject constructor(
         settings.contactSettings,
         settings.appearance,
         combine(blocked.observeBlocked(), isDefault, ::Pair),
-        combine(accounts, contacts.observeSources(), ::Pair),
-    ) { call, contactSettings, appearance, (blockedList, default), (accounts, sources) ->
-        SettingsUiState(call, contactSettings, appearance, blockedList, default, accounts, sources, loaded = true)
+        combine(accounts, contacts.observeSources(), settings.callAssistantSettings, ::Triple),
+    ) { call, contactSettings, appearance, (blockedList, default), (accounts, sources, voicemail) ->
+        SettingsUiState(
+            call, contactSettings, appearance, blockedList, default, accounts, sources, voicemail, loaded = true,
+        )
     }.catch { error ->
         // A failing source must not leave every page on placeholders: show defaults instead.
         Log.e(TAG, "Settings could not be read", error)

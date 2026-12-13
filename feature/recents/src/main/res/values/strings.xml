@@ -26,11 +26,6 @@
     <string name="feature_recents_more">More options</string>
     <string name="feature_recents_delete_history_confirm">Delete the call history with this number?</string>
     <string name="feature_recents_delete">Delete</string>
-    <string name="feature_recents_delete_all">Delete all call history</string>
-    <string name="feature_recents_delete_all_confirm">All calls will be removed from your call history.</string>
-    <string name="feature_recents_export">Export call history</string>
-    <string name="feature_recents_exported">Call history exported</string>
-    <string name="feature_recents_export_failed">Couldn\'t export call history</string>
     <string name="feature_recents_settings">Settings</string>
     <plurals name="feature_recents_selected">
         <item quantity="one">%d selected</item>

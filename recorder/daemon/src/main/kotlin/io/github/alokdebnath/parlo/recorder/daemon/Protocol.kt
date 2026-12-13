@@ -21,7 +21,7 @@ import javax.crypto.spec.SecretKeySpec
  * Numbers are big-endian; strings are `DataOutputStream.writeUTF` strings.
  */
 object Protocol {
-    const val VERSION = 2
+    const val VERSION = 3
     const val PORT = 28_543
 
     /** IPv4 loopback, named explicitly: `getLoopbackAddress()` may pick `::1`. */
@@ -63,6 +63,18 @@ object Protocol {
     /** Switch wireless debugging off; the daemon keeps running while USB debugging is on. */
     const val WIRELESS_DEBUGGING_OFF: Byte = 'W'.code.toByte()
 
+    /**
+     * Read the carrier's no-answer forwarding (CFNRy) of the default voice subscription.
+     * Reply: a [ForwardingReply].
+     */
+    const val FORWARDING_GET: Byte = 'G'.code.toByte()
+
+    /**
+     * Change it. Args: seconds, [MIN_NO_REPLY_SECONDS]..[MAX_NO_REPLY_SECONDS] to set the timer
+     * keeping the number, or 0 to switch no-answer forwarding off. Reply: a [ForwardingWrite].
+     */
+    const val FORWARDING_SET: Byte = 'N'.code.toByte()
+
     /** Stop recording and exit. Reply: ok. */
     const val QUIT: Byte = 'Q'.code.toByte()
 
@@ -74,6 +86,11 @@ object Protocol {
 
     /** The call-screening system API's uplink injection track. */
     const val ROUTE_CALL_SCREENING: Byte = 2
+
+    /** Carriers take the no-answer timer in steps of 5 seconds, from 5 to 30 (3GPP). */
+    const val MIN_NO_REPLY_SECONDS = 5
+    const val MAX_NO_REPLY_SECONDS = 30
+    const val NO_REPLY_STEP_SECONDS = 5
 
     /** Largest greeting the daemon accepts, in bytes. */
     const val MAX_GREETING_BYTES = 8 * 1024 * 1024
@@ -283,5 +300,61 @@ class AnswerRequest(
             require(size in 0..Protocol.MAX_GREETING_BYTES) { "Greeting too large" }
             return AnswerRequest(id, max, silence, route, ByteArray(size).also(input::readFully))
         }
+    }
+}
+
+/** Whether the phone's no-answer forwarding could be read, and what it is. */
+enum class ForwardingStatus(val code: Byte) {
+    /** Android 12 or older, or the phone refused to say. */
+    Unsupported(0),
+
+    /** Unanswered calls are not forwarded. */
+    NotActive(1),
+
+    /** Unanswered calls go to a number after a timer. */
+    Active(2),
+    ;
+
+    companion object {
+        fun fromCode(code: Byte): ForwardingStatus = entries.firstOrNull { it.code == code } ?: Unsupported
+    }
+}
+
+/** The result of [Protocol.FORWARDING_GET]. */
+data class ForwardingReply(
+    val status: ForwardingStatus,
+    /** The number unanswered calls go to; empty unless [ForwardingStatus.Active]. */
+    val number: String,
+    /** Seconds the call rings before it is forwarded; 0 unless [ForwardingStatus.Active]. */
+    val timerSeconds: Int,
+    /** Why it is unsupported, for the log. */
+    val message: String,
+) {
+    fun writeTo(out: DataOutputStream) {
+        out.writeByte(status.code.toInt())
+        out.writeUTF(number)
+        out.writeInt(timerSeconds)
+        out.writeUTF(message)
+    }
+
+    companion object {
+        fun readFrom(input: DataInputStream) = ForwardingReply(
+            status = ForwardingStatus.fromCode(input.readByte()),
+            number = input.readUTF(),
+            timerSeconds = input.readInt(),
+            message = input.readUTF(),
+        )
+    }
+}
+
+/** The result of [Protocol.FORWARDING_SET]. */
+data class ForwardingWrite(val ok: Boolean, val message: String) {
+    fun writeTo(out: DataOutputStream) {
+        out.writeBoolean(ok)
+        out.writeUTF(message)
+    }
+
+    companion object {
+        fun readFrom(input: DataInputStream) = ForwardingWrite(input.readBoolean(), input.readUTF())
     }
 }

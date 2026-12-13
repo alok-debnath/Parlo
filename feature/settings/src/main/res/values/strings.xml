@@ -15,6 +15,7 @@
     <string name="feature_settings_call_alerts">Call alerts and ringtone</string>
     <string name="feature_settings_answering">Answering and ending calls</string>
     <string name="feature_settings_quick_decline">Quick decline messages</string>
+    <string name="feature_settings_voicemail_on">On · answers after %1$d s</string>
     <string name="feature_settings_voicemail">Voicemail</string>
     <string name="feature_settings_supplementary">Supplementary services</string>
     <string name="feature_settings_supplementary_summary">Call forwarding, call waiting, caller ID</string>
@@ -145,4 +146,13 @@
         <item quantity="other">%d messages</item>
     </plurals>
     <string name="feature_settings_legal_unreadable">This text couldn\'t be opened.</string>
+    <string name="feature_settings_history">Call history</string>
+    <string name="feature_settings_history_export">Export call history</string>
+    <string name="feature_settings_history_export_summary">Save every call as a spreadsheet file (CSV)</string>
+    <string name="feature_settings_history_exported">Call history exported</string>
+    <string name="feature_settings_history_export_failed">Couldn\'t export call history</string>
+    <string name="feature_settings_history_delete_all">Delete all call history</string>
+    <string name="feature_settings_history_delete_all_title">Delete all call history?</string>
+    <string name="feature_settings_history_delete_all_message">Every call is removed from your call history. This can\'t be undone.</string>
+    <string name="feature_settings_history_deleted">Call history deleted</string>
 </resources>

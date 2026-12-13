@@ -5,6 +5,8 @@ import io.github.alokdebnath.parlo.core.model.CallAudio
 import io.github.alokdebnath.parlo.core.model.CallDirection
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallerInfo
+import io.github.alokdebnath.parlo.core.model.Greeting
+import io.github.alokdebnath.parlo.core.model.GreetingChoice
 import io.github.alokdebnath.parlo.core.model.NumberPresentation
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
@@ -19,7 +21,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -115,6 +116,7 @@ class AssistantEngineTest {
 
     private val saved = mutableListOf<VoiceMessage>()
     private var contact = false
+    private val greetingsLoaded = mutableListOf<Greeting>()
 
     private class Rig(val engine: AssistantEngine, val service: CoroutineScope)
 
@@ -129,7 +131,10 @@ class AssistantEngineTest {
             calls = calls,
             daemon = daemon,
             settings = flowOf(settings),
-            greeting = { ByteArray(0) },
+            greeting = {
+                greetingsLoaded += it
+                ByteArray(0)
+            },
             callerInfo = { CallerInfo(it, if (contact) 1L else null, null, null, null) },
             saveMessage = {
                 saved += it
@@ -205,6 +210,39 @@ class AssistantEngineTest {
         advanceUntilIdle()
         assertTrue(calls.answered.isEmpty())
     }
+
+    @Test
+    fun `an unknown caller hears the separate greeting`() = runTest {
+        val calls = FakeCalls()
+        val settings = separateGreetings()
+        rig(calls, FakeDaemon(), settings)
+        calls.ring()
+        advanceUntilIdle()
+        assertEquals(1, saved.size)
+        assertTrue(greetingsLoaded.isNotEmpty())
+        assertTrue(greetingsLoaded.all { it == settings.unknownGreeting })
+    }
+
+    @Test
+    fun `a contact hears the standard greeting when contacts are answered`() = runTest {
+        val calls = FakeCalls()
+        contact = true
+        val settings = separateGreetings().copy(skipContacts = false)
+        rig(calls, FakeDaemon(), settings)
+        calls.ring()
+        advanceUntilIdle()
+        assertEquals(1, saved.size)
+        assertTrue(greetingsLoaded.isNotEmpty())
+        assertTrue(greetingsLoaded.all { it == settings.greeting })
+    }
+
+    private fun separateGreetings() = CallAssistantSettings(
+        enabled = true,
+        ringSeconds = 5,
+        greeting = Greeting(GreetingChoice.Spoken, text = "known"),
+        separateUnknownGreeting = true,
+        unknownGreeting = Greeting(GreetingChoice.ToneOnly),
+    )
 
     @Test
     fun `disabled assistant never answers`() = runTest {

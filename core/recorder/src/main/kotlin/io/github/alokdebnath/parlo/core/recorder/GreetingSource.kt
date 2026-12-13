@@ -6,11 +6,10 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
+import io.github.alokdebnath.parlo.core.model.Greeting
 import io.github.alokdebnath.parlo.core.model.GreetingChoice
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 import java.io.File
-import java.security.MessageDigest
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,7 +17,6 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -37,22 +35,20 @@ import kotlinx.coroutines.withTimeoutOrNull
  * prepares the greeting while the call is still ringing.
  */
 @Singleton
-class GreetingSource @Inject constructor(@ApplicationContext private val context: Context) {
+class GreetingSource @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val lines: GreetingText,
+) {
     private val cacheDir get() = File(context.cacheDir, "greetings").apply { mkdirs() }
 
     /** One synthesis at a time: two would write the same file. */
     private val synthesis = Mutex()
 
-    suspend fun load(settings: CallAssistantSettings): ByteArray = withContext(Dispatchers.IO) {
-        when (settings.greeting) {
+    suspend fun load(greeting: Greeting): ByteArray = withContext(Dispatchers.IO) {
+        when (greeting.kind) {
             GreetingChoice.ToneOnly -> ByteArray(0)
-
-            GreetingChoice.RecordedFile -> readLimited(File(settings.greetingFilePath).takeIf(::inAppStorage))
-
-            GreetingChoice.Spoken -> {
-                val text = settings.greetingText.ifBlank { context.getString(R.string.core_recorder_default_greeting) }
-                speak(text)?.let(::readLimited) ?: ByteArray(0)
-            }
+            GreetingChoice.RecordedFile -> readLimited(File(greeting.filePath).takeIf(::inAppStorage))
+            GreetingChoice.Spoken -> speak(lines.resolve(greeting))?.let(::readLimited) ?: ByteArray(0)
         }
     }
 
@@ -70,8 +66,8 @@ class GreetingSource @Inject constructor(@ApplicationContext private val context
     }
 
     /** Synthesizes [text] to a WAV in the cache, or null when no engine could. */
-    private suspend fun speak(text: String): File? {
-        val locale = Locale.getDefault()
+    private suspend fun speak(line: SpokenLine): File? {
+        val (text, locale) = line
         val file = File(cacheDir, "greeting_${(text + locale.toLanguageTag()).hashCode().toUInt()}.wav")
         if (file.isFile && file.length() > 0) return file
         val done =

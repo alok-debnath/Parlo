@@ -12,5 +12,6 @@ dependencies {
     // The daemon's protocol; the daemon itself runs from the same APK.
     implementation(projects.recorder.daemon)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
 }

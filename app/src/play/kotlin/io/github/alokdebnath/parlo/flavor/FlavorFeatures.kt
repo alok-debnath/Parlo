@@ -13,6 +13,9 @@ internal object FlavorFeatures {
 
     val recorderSettingsKey: NavKey? = null
 
+    /** No voicemail of its own: Settings opens the carrier's. */
+    val voicemailKey: NavKey? = null
+
     @Suppress("UnusedReceiverParameter", "unused")
     fun EntryProviderScope<NavKey>.flavorEntries(
         onBack: () -> Unit,

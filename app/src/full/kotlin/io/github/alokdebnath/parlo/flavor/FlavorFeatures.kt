@@ -13,6 +13,9 @@ internal object FlavorFeatures {
 
     val recorderSettingsKey: NavKey = RecorderSettingsKey
 
+    /** Parlo's own voicemail, which Settings opens instead of the carrier's. */
+    val voicemailKey: NavKey = CallAssistantSettingsKey
+
     fun EntryProviderScope<NavKey>.flavorEntries(
         onBack: () -> Unit,
         onOpenRecordings: () -> Unit,
@@ -25,9 +28,9 @@ internal object FlavorFeatures {
                 onOpenCallAssistant = { navigate(CallAssistantSettingsKey) },
             )
         }
-        // The only way in is from Record calls, so going back there is popping this screen.
+        // Reached from Settings and from Record calls; both can be asked to set up the recorder.
         entry<CallAssistantSettingsKey> {
-            CallAssistantSettingsScreen(onBack = onBack, onOpenRecordCalls = onBack)
+            CallAssistantSettingsScreen(onBack = onBack, onOpenRecordCalls = { navigate(RecorderSettingsKey) })
         }
     }
 }

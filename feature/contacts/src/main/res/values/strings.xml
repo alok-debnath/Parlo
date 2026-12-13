@@ -21,6 +21,11 @@
     <string name="feature_contacts_add">Create contact</string>
     <string name="feature_contacts_more">More options</string>
     <string name="feature_contacts_groups">Groups</string>
+    <string name="feature_contacts_manage">Manage contacts</string>
+    <plurals name="feature_contacts_duplicate_sets">
+        <item quantity="one">%d set to review</item>
+        <item quantity="other">%d sets to review</item>
+    </plurals>
     <string name="feature_contacts_trash">Trash</string>
     <string name="feature_contacts_duplicates">Merge duplicates</string>
     <string name="feature_contacts_import">Import contacts</string>
@@ -160,4 +165,5 @@
     <string name="feature_contacts_same_name">Same name</string>
     <string name="feature_contacts_same_number">Same phone number</string>
     <string name="feature_contacts_frequent">Frequently contacted</string>
+    <string name="feature_contacts_phonetic_name">Phonetic name</string>
 </resources>

@@ -79,6 +79,9 @@ class MainActivity : ComponentActivity() {
 
             intent.action == ACTION_SHOW_RECENTS -> pendingDestination.value = StartDestination.Recents
 
+            intent.action == ACTION_SHOW_RECORDER_SETTINGS ->
+                pendingDestination.value = StartDestination.RecorderSettings
+
             intent.action == Intent.ACTION_INSERT ->
                 pendingDestination.value =
                     StartDestination.EditContact(intent.insertExtras())
@@ -122,5 +125,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_SHOW_RECENTS = "io.github.alokdebnath.parlo.action.SHOW_RECENTS"
+
+        /** Sent by core:recorder's voicemail status notice; kept in step with its constant. */
+        const val ACTION_SHOW_RECORDER_SETTINGS = "io.github.alokdebnath.parlo.action.SHOW_RECORDER_SETTINGS"
     }
 }

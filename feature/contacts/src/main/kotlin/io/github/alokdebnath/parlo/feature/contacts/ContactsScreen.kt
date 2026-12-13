@@ -90,8 +90,6 @@ fun ContactsScreen(
     val listState = rememberLazyListState()
     val itemKeys = remember { mutableListOf<Any>() }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    var pendingImport by remember { mutableStateOf<android.net.Uri?>(null) }
-    var accounts by remember { mutableStateOf<List<ContactAccount>>(emptyList()) }
 
     LifecycleResumeEffect(Unit) {
         viewModel.refreshPermission()
@@ -99,19 +97,6 @@ fun ContactsScreen(
     }
     val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         viewModel.refreshPermission()
-    }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                accounts = viewModel.writableAccounts()
-                if (accounts.size <= 1) {
-                    val count = viewModel.import(uri, null)
-                    messenger.show(resources.getQuantityString(R.plurals.feature_contacts_imported, count, count))
-                } else {
-                    pendingImport = uri
-                }
-            }
-        }
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-vcard")) { uri ->
         if (uri != null) {
@@ -151,10 +136,7 @@ fun ContactsScreen(
                 ContactsList(state, viewModel, navigator, listState, itemKeys, menu = {
                     ContactsMenu(
                         onGroups = navigator::openGroups,
-                        onTrash = navigator::openTrash,
-                        onDuplicates = navigator::openDuplicates,
-                        onImport = { importer.launch(arrayOf("text/x-vcard", "text/vcard", "text/directory", "*/*")) },
-                        onExport = { exporter.launch("contacts.vcf") },
+                        onManage = navigator::openManage,
                         onSettings = navigator::openSettings,
                     )
                 })
@@ -223,19 +205,6 @@ fun ContactsScreen(
             title = pluralStringResource(R.plurals.feature_contacts_delete_confirm, count, count),
             text = stringResource(R.string.feature_contacts_delete_explain),
             destructive = true,
-        )
-    }
-    pendingImport?.let { uri ->
-        AccountPickerSheet(
-            accounts = accounts,
-            onPick = { account ->
-                pendingImport = null
-                scope.launch {
-                    val count = viewModel.import(uri, account.takeUnless { it.isDevice })
-                    messenger.show(resources.getQuantityString(R.plurals.feature_contacts_imported, count, count))
-                }
-            },
-            onDismiss = { pendingImport = null },
         )
     }
 }
@@ -469,22 +438,12 @@ private fun FavouritesHeader(modifier: Modifier = Modifier) {
 private val STAR_SIZE = 14.dp
 
 @Composable
-private fun ContactsMenu(
-    onGroups: () -> Unit,
-    onTrash: () -> Unit,
-    onDuplicates: () -> Unit,
-    onImport: () -> Unit,
-    onExport: () -> Unit,
-    onSettings: () -> Unit,
-) {
+private fun ContactsMenu(onGroups: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit) {
     MoreMenuButton(
         contentDescription = stringResource(R.string.feature_contacts_more),
         entries = listOf(
             MenuEntry(stringResource(R.string.feature_contacts_groups), onClick = onGroups),
-            MenuEntry(stringResource(R.string.feature_contacts_duplicates), onClick = onDuplicates),
-            MenuEntry(stringResource(R.string.feature_contacts_import), onClick = onImport),
-            MenuEntry(stringResource(R.string.feature_contacts_export), onClick = onExport),
-            MenuEntry(stringResource(R.string.feature_contacts_trash), onClick = onTrash),
+            MenuEntry(stringResource(R.string.feature_contacts_manage), onClick = onManage),
             MenuEntry(stringResource(R.string.feature_contacts_settings), onClick = onSettings),
         ),
     )

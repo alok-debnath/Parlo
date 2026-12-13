@@ -16,6 +16,7 @@ enum class SettingsPage : NavKey {
     QuickDecline,
     Contacts,
     Appearance,
+    CallHistory,
     Backup,
     About,
     Licence,
@@ -31,5 +32,8 @@ interface SettingsNavigator {
 
     fun open(page: SettingsPage)
     fun openRecordingSettings()
+
+    /** Opens Parlo's own voicemail; only in builds where [recordingAvailable]. */
+    fun openVoicemail()
     fun back()
 }

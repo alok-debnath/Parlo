@@ -14,10 +14,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.GreetingChoice
+import io.github.alokdebnath.parlo.core.model.GreetingSlot
 import io.github.alokdebnath.parlo.core.recorder.GreetingClip
+import io.github.alokdebnath.parlo.core.recorder.GreetingText
 import io.github.alokdebnath.parlo.core.recorder.RecorderAvailability
 import io.github.alokdebnath.parlo.core.recorder.RecorderManager
-import java.util.Locale
+import io.github.alokdebnath.parlo.core.recorder.SpokenLine
+import io.github.alokdebnath.parlo.core.recorder.VoiceLanguageLoader
+import io.github.alokdebnath.parlo.core.recorder.VoiceLanguages
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -42,8 +46,13 @@ data class GreetingClipState(
 data class CallAssistantUiState(
     val settings: CallAssistantSettings = CallAssistantSettings(),
     val recorderSetUp: Boolean = true,
-    val clip: GreetingClipState = GreetingClipState(),
-    val previewing: Boolean = false,
+    val clips: Map<GreetingSlot, GreetingClipState> = emptyMap(),
+    /** The greeting being read aloud on the speaker, if any. */
+    val previewing: GreetingSlot? = null,
+    /** The languages the text-to-speech engine offers; null until it has answered, or if it never does. */
+    val voices: VoiceLanguages? = null,
+    /** The built-in text each greeting would read, in the language it would be read in. */
+    val defaultTexts: Map<GreetingSlot, String> = emptyMap(),
     /** A string resource telling the user why something did not work; null when there is nothing to say. */
     val message: Int? = null,
 )
@@ -54,15 +63,19 @@ class CallAssistantSettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     recorder: RecorderManager,
     private val greeting: GreetingClip,
+    private val lines: GreetingText,
+    private val voiceLoader: VoiceLanguageLoader,
 ) : ViewModel() {
-    private val clip = MutableStateFlow(GreetingClipState())
-    private val previewing = MutableStateFlow(false)
+    private val clips = MutableStateFlow(GreetingSlot.entries.associateWith { GreetingClipState() })
+    private val previewing = MutableStateFlow<GreetingSlot?>(null)
+    private val voices = MutableStateFlow<VoiceLanguages?>(null)
     private val message = MutableStateFlow<Int?>(null)
 
     private var recordJob: Job? = null
 
     @Volatile private var stopRequested = false
     private var player: GreetingClip.Playback? = null
+    private var playingSlot: GreetingSlot? = null
     private var playbackStart: Job? = null
     private var tts: TextToSpeech? = null
 
@@ -72,21 +85,37 @@ class CallAssistantSettingsViewModel @Inject constructor(
     val uiState: StateFlow<CallAssistantUiState> = combine(
         settings.callAssistantSettings,
         recorder.state,
-        clip,
+        clips,
         previewing,
-        message,
-    ) { current, recorderState, clipState, preview, notice ->
+        combine(voices, message, ::Pair),
+    ) { current, recorderState, clipStates, preview, (voiceLanguages, notice) ->
         CallAssistantUiState(
             settings = current,
             recorderSetUp = recorderState.availability != RecorderAvailability.NotPaired,
-            clip = clipState,
+            clips = clipStates,
             previewing = preview,
+            voices = voiceLanguages,
+            defaultTexts = GreetingSlot.entries.associateWith {
+                lines.resolve(current.greeting(it).copy(text = "")).text
+            },
             message = notice,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallAssistantUiState())
 
     init {
-        viewModelScope.launch { clip.value = loadClip() }
+        viewModelScope.launch {
+            GreetingSlot.entries.forEach { reloadClip(it) }
+        }
+        refreshVoices()
+    }
+
+    /** Asks the engine again, for when the user comes back from installing a voice. */
+    fun refreshVoices() {
+        viewModelScope.launch { voices.value = voiceLoader.load() ?: voices.value }
+    }
+
+    private fun updateClip(slot: GreetingSlot, transform: (GreetingClipState) -> GreetingClipState) {
+        clips.update { it + (slot to transform(it.getValue(slot))) }
     }
 
     fun dismissMessage() {
@@ -100,27 +129,29 @@ class CallAssistantSettingsViewModel @Inject constructor(
     fun hasMicPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
         PackageManager.PERMISSION_GRANTED
 
-    fun startRecording() {
+    fun startRecording(slot: GreetingSlot) {
         if (recordJob?.isActive == true || !hasMicPermission()) return
         stopPlayback()
         stopRequested = false
-        clip.update { it.copy(recording = true, elapsedMillis = 0) }
+        updateClip(slot) { it.copy(recording = true, elapsedMillis = 0) }
         message.value = null
         recordJob = viewModelScope.launch {
             try {
-                val millis = greeting.record({ stopRequested }) { elapsed ->
-                    clip.update { it.copy(elapsedMillis = elapsed) }
+                val millis = greeting.record(slot, { stopRequested }) { elapsed ->
+                    updateClip(slot) { it.copy(elapsedMillis = elapsed) }
                 }
                 if (millis > 0) {
                     update {
-                        it.copy(greeting = GreetingChoice.RecordedFile, greetingFilePath = greeting.file.path)
+                        it.withGreeting(slot) { current ->
+                            current.copy(kind = GreetingChoice.RecordedFile, filePath = greeting.file(slot).path)
+                        }
                     }
                 } else if (!stopRequested) {
                     message.value = R.string.feature_recorder_assistant_record_failed
                 }
             } finally {
                 // Also on cancellation: never leave a stuck "recording" state.
-                withContext(NonCancellable) { clip.value = loadClip() }
+                withContext(NonCancellable) { reloadClip(slot) }
             }
         }
     }
@@ -129,14 +160,15 @@ class CallAssistantSettingsViewModel @Inject constructor(
         stopRequested = true
     }
 
-    fun togglePlayback() {
-        if (clip.value.playing || playbackStart?.isActive == true) {
+    fun togglePlayback(slot: GreetingSlot) {
+        if (playingSlot == slot || playbackStart?.isActive == true) {
             stopPlayback()
             return
         }
-        if (!clip.value.exists) return
+        if (!clips.value.getValue(slot).exists) return
+        stopPlayback()
         playbackStart = viewModelScope.launch {
-            val started = greeting.play { failed ->
+            val started = greeting.play(slot) { failed ->
                 stopPlayback()
                 if (failed) message.value = R.string.feature_recorder_assistant_play_failed
             }
@@ -144,30 +176,29 @@ class CallAssistantSettingsViewModel @Inject constructor(
                 message.value = R.string.feature_recorder_assistant_play_failed
             } else {
                 player = started
-                clip.update { it.copy(playing = true) }
+                playingSlot = slot
+                updateClip(slot) { it.copy(playing = true) }
             }
         }
     }
 
-    fun deleteRecording() {
+    fun deleteRecording(slot: GreetingSlot) {
         stopPlayback()
         viewModelScope.launch {
-            greeting.delete()
-            clip.value = GreetingClipState()
+            greeting.delete(slot)
+            updateClip(slot) { GreetingClipState() }
         }
-        update { it.copy(greetingFilePath = "") }
+        update { it.withGreeting(slot) { current -> current.copy(filePath = "") } }
     }
 
     /** Reads the greeting text aloud on the phone's speaker, or stops if it is already doing so. */
-    fun previewSpoken(text: String) {
-        if (previewing.value) {
+    fun previewSpoken(slot: GreetingSlot, text: String) {
+        if (previewing.value != null) {
             stopPreview()
             return
         }
-        val line = text.ifBlank {
-            context.getString(io.github.alokdebnath.parlo.core.recorder.R.string.core_recorder_default_greeting)
-        }
-        previewing.value = true
+        val line = lines.resolve(uiState.value.settings.greeting(slot).copy(text = text))
+        previewing.value = slot
         message.value = null
         previewTimeout?.cancel()
         previewTimeout = viewModelScope.launch {
@@ -193,8 +224,8 @@ class CallAssistantSettingsViewModel @Inject constructor(
         }
     }
 
-    private fun speak(engine: TextToSpeech, text: String) {
-        val language = engine.setLanguage(Locale.getDefault())
+    private fun speak(engine: TextToSpeech, line: SpokenLine) {
+        val language = engine.setLanguage(line.locale)
         if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
             previewFailed()
             return
@@ -213,14 +244,14 @@ class CallAssistantSettingsViewModel @Inject constructor(
                 override fun onError(utteranceId: String?) = previewFailed()
             },
         )
-        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "parlo-preview") != TextToSpeech.SUCCESS) {
+        if (engine.speak(line.text, TextToSpeech.QUEUE_FLUSH, null, "parlo-preview") != TextToSpeech.SUCCESS) {
             previewFailed()
         }
     }
 
     private fun endPreview() {
         previewTimeout?.cancel()
-        previewing.value = false
+        previewing.value = null
     }
 
     private fun previewFailed() {
@@ -245,12 +276,13 @@ class CallAssistantSettingsViewModel @Inject constructor(
         playbackStart = null
         player?.release()
         player = null
-        clip.update { it.copy(playing = false) }
+        playingSlot?.let { slot -> updateClip(slot) { it.copy(playing = false) } }
+        playingSlot = null
     }
 
-    private suspend fun loadClip(): GreetingClipState {
-        val length = greeting.lengthMillis()
-        return GreetingClipState(exists = length != null, lengthMillis = length ?: 0)
+    private suspend fun reloadClip(slot: GreetingSlot) {
+        val length = greeting.lengthMillis(slot)
+        updateClip(slot) { GreetingClipState(exists = length != null, lengthMillis = length ?: 0) }
     }
 
     private companion object {

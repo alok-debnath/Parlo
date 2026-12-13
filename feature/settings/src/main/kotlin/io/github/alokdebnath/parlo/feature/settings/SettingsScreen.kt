@@ -35,6 +35,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLau
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
+import io.github.alokdebnath.parlo.core.model.CallAssistantSettings
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.DarkMode
@@ -110,8 +111,15 @@ fun SettingsScreen(navigator: SettingsNavigator, viewModel: SettingsViewModel = 
                 "network",
                 rows = listOf(
                     {
-                        Link(R.string.feature_settings_voicemail, external = true) {
-                            open(Intent(TelephonyManager.ACTION_CONFIGURE_VOICEMAIL))
+                        if (navigator.recordingAvailable) {
+                            // Parlo answers and records itself, so it does not depend on the carrier.
+                            Link(R.string.feature_settings_voicemail, value = voicemailValue(state.voicemail)) {
+                                navigator.openVoicemail()
+                            }
+                        } else {
+                            Link(R.string.feature_settings_voicemail, external = true) {
+                                open(Intent(TelephonyManager.ACTION_CONFIGURE_VOICEMAIL))
+                            }
                         }
                     },
                     {
@@ -138,6 +146,7 @@ fun SettingsScreen(navigator: SettingsNavigator, viewModel: SettingsViewModel = 
                             navigator.open(SettingsPage.Appearance)
                         }
                     },
+                    { Link(R.string.feature_settings_history) { navigator.open(SettingsPage.CallHistory) } },
                     { Link(R.string.feature_settings_backup) { navigator.open(SettingsPage.Backup) } },
                     { Link(R.string.feature_settings_about) { navigator.open(SettingsPage.About) } },
                 ),
@@ -192,6 +201,13 @@ private fun blockedValue(state: SettingsUiState): String {
         filters -> stringResource(R.string.feature_settings_value_on)
         else -> stringResource(R.string.feature_settings_value_off)
     }
+}
+
+@Composable
+private fun voicemailValue(voicemail: CallAssistantSettings): String = if (voicemail.enabled) {
+    stringResource(R.string.feature_settings_voicemail_on, voicemail.ringSeconds)
+} else {
+    stringResource(R.string.feature_settings_value_off)
 }
 
 @Composable

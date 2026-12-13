@@ -74,7 +74,10 @@ internal class ControlServer(private val token: ByteArray, private val build: St
     }
 
     private fun command(command: Byte, input: DataInputStream, output: DataOutputStream, onQuit: () -> Unit) {
-        lastHeartbeat = System.currentTimeMillis()
+        // Carrier-forwarding commands are not signs the app is alive, so they leave the heartbeat alone.
+        if (command != Protocol.FORWARDING_GET && command != Protocol.FORWARDING_SET) {
+            lastHeartbeat = System.currentTimeMillis()
+        }
         when (command) {
             Protocol.START -> {
                 val id = input.readUTF()
@@ -113,6 +116,11 @@ internal class ControlServer(private val token: ByteArray, private val build: St
                 output.writeInt(ids.size)
                 ids.forEach(output::writeUTF)
             }
+
+            Protocol.FORWARDING_GET -> CarrierForwarding.read(ShellEnvironment.context).writeTo(output)
+
+            Protocol.FORWARDING_SET ->
+                CarrierForwarding.write(ShellEnvironment.context, input.readInt()).writeTo(output)
 
             Protocol.WIRELESS_DEBUGGING_OFF -> output.writeBoolean(wirelessDebuggingOff())
 

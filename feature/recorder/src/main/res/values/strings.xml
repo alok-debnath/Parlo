@@ -32,7 +32,7 @@
     <string name="feature_recorder_remove">Remove</string>
     <string name="feature_recorder_add">Add</string>
     <string name="feature_recorder_phone_number">Phone number</string>
-    <string name="feature_recorder_assistant">Call assistant</string>
+    <string name="feature_recorder_assistant">Voicemail</string>
     <string name="feature_recorder_assistant_off">Off</string>
     <string name="feature_recorder_assistant_row_summary">Answers calls you miss and takes a message</string>
     <plurals name="feature_recorder_assistant_on_ring">
@@ -47,11 +47,23 @@
     <string name="feature_recorder_assistant_skip">Skip saved contacts</string>
     <string name="feature_recorder_assistant_skip_summary">Calls from your contacts keep ringing and are never answered.</string>
     <string name="feature_recorder_assistant_greeting">Greeting</string>
+    <string name="feature_recorder_assistant_greeting_known">Greeting for everyone else</string>
+    <string name="feature_recorder_assistant_greeting_unknown">Greeting for unknown callers</string>
+    <string name="feature_recorder_assistant_unknown">Different greeting for unknown callers</string>
+    <string name="feature_recorder_assistant_unknown_summary">Numbers that are not in your contacts hear their own greeting. Your contacts hear the main one when Skip saved contacts is off.</string>
+    <string name="feature_recorder_assistant_voice_language">Voice language</string>
+    <string name="feature_recorder_assistant_voice_phone">Phone language (%1$s)</string>
+    <string name="feature_recorder_assistant_voice_not_installed">Voice not installed</string>
+    <string name="feature_recorder_assistant_voice_none">The text-to-speech engine did not answer, so the list of languages is not available.</string>
+    <string name="feature_recorder_assistant_voice_missing">The %1$s voice is not installed on this phone. Until it is, callers hear only the tone.</string>
+    <string name="feature_recorder_assistant_voice_install">Install voice</string>
+    <string name="feature_recorder_carrier_voicemail">Carrier voicemail</string>
+    <string name="feature_recorder_carrier_voicemail_summary">Your carrier\'s own voicemail settings</string>
+    <string name="feature_recorder_opens_system">Opens system settings</string>
     <string name="feature_recorder_assistant_greeting_tone">Tone only</string>
     <string name="feature_recorder_assistant_greeting_spoken">Spoken</string>
     <string name="feature_recorder_assistant_greeting_recorded">Recorded</string>
     <string name="feature_recorder_assistant_greeting_text">Greeting text</string>
-    <string name="feature_recorder_assistant_greeting_default">I can\'t take your call right now. Please leave a message after the tone.</string>
     <string name="feature_recorder_assistant_play">Play greeting</string>
     <string name="feature_recorder_assistant_stop">Stop</string>
     <string name="feature_recorder_assistant_record">Record</string>
@@ -66,7 +78,7 @@
     <string name="feature_recorder_assistant_route_screening">Call screening</string>
     <string name="feature_recorder_assistant_route_note">How the greeting reaches the caller. Leave it on Auto; if callers cannot hear the greeting, try the other two.</string>
     <string name="feature_recorder_assistant_needs_recorder">Set up the recorder first</string>
-    <string name="feature_recorder_assistant_needs_recorder_summary">The call assistant uses the same wireless debugging setup as call recording. Set that up, then come back.</string>
+    <string name="feature_recorder_assistant_needs_recorder_summary">Voicemail uses the same wireless debugging setup as call recording. Set that up, then come back.</string>
     <string name="feature_recorder_assistant_go_record_calls">Go to Record calls</string>
     <string name="feature_recorder_assistant_mic_denied">Parlo needs the microphone to record your greeting.</string>
     <string name="feature_recorder_assistant_open_settings">Open settings</string>
@@ -89,4 +101,19 @@
         <item quantity="one">%d voice message</item>
         <item quantity="other">%d voice messages</item>
     </plurals>
+    <string name="feature_recorder_carrier_title">Answer before your carrier</string>
+    <string name="feature_recorder_carrier_checking">Checking what your carrier does with unanswered calls…</string>
+    <string name="feature_recorder_carrier_unavailable">Parlo asks the recorder what your carrier does with calls nobody answers. Start the recorder to check.</string>
+    <string name="feature_recorder_carrier_check">Start and check</string>
+    <string name="feature_recorder_carrier_unsupported">Parlo can\'t read your carrier\'s voicemail setting on this phone. If your carrier answers before Parlo does, dial **61*&lt;voicemail number&gt;**30# to make it wait 30 seconds. Use your carrier\'s voicemail number.</string>
+    <string name="feature_recorder_carrier_off">Your carrier doesn\'t answer calls nobody picks up, so Parlo takes them.</string>
+    <string name="feature_recorder_carrier_fine">Your carrier sends unanswered calls to its voicemail after %1$d seconds. Parlo answers after %2$d seconds, so Parlo answers first.</string>
+    <string name="feature_recorder_carrier_race">Your carrier sends unanswered calls to its voicemail after %1$d seconds. Parlo answers after %2$d seconds, so your carrier may answer first.</string>
+    <string name="feature_recorder_carrier_wait_longer">Wait longer before the carrier answers (%1$d s)</string>
+    <string name="feature_recorder_carrier_answer_sooner">Have Parlo answer sooner (%1$d s)</string>
+    <string name="feature_recorder_carrier_turn_off">Turn off carrier voicemail on no answer</string>
+    <string name="feature_recorder_carrier_turn_off_title">Turn off carrier voicemail?</string>
+    <string name="feature_recorder_carrier_turn_off_text">Unanswered calls will no longer go to your carrier\'s voicemail. If Parlo\'s recorder isn\'t running, they just keep ringing until the caller gives up. To turn it back on, dial **61*&lt;voicemail number&gt;**20# or use your phone\'s call forwarding settings.</string>
+    <string name="feature_recorder_carrier_turn_off_confirm">Turn off</string>
+    <string name="feature_recorder_carrier_failed">Your carrier or phone didn\'t accept the change. Try again.</string>
 </resources>

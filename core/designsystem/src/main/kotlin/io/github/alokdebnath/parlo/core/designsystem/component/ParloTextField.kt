@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
@@ -136,7 +137,9 @@ fun ParloTextField(
                             hint,
                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
                             color = colors.onSurfaceVariant,
-                            maxLines = 1,
+                            // A long hint wraps in a multi-line field instead of being cut off.
+                            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                            overflow = TextOverflow.Ellipsis,
                             // The field carries the label, so TalkBack skips the placeholder.
                             modifier = Modifier.graphicsLayer { alpha = hintAlpha }.clearAndSetSemantics {},
                         )

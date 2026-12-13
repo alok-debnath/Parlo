@@ -54,6 +54,7 @@ class CallAssistant @Inject constructor(
     archive: RecordingArchive,
     greetings: GreetingSource,
     notifier: VoiceMessageNotifier,
+    voicemailStatus: VoicemailStatusNotifier,
 ) : CallAssistance {
     private val sessionScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default +
@@ -104,6 +105,7 @@ class CallAssistant @Inject constructor(
     )
 
     init {
+        voicemailStatus.start(sessionScope)
         sessionScope.launch {
             engine.lastResult.filterNotNull().collect { result ->
                 try {

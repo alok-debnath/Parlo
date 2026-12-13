@@ -28,4 +28,10 @@
     <string name="core_recorder_call_back">Call back</string>
     <string name="core_recorder_mark_heard">Mark as heard</string>
     <string name="core_recorder_public_title">New voice message</string>
+    <string name="core_recorder_voicemail_status_channel">Voicemail status</string>
+    <string name="core_recorder_paused_title">Voicemail is paused</string>
+    <string name="core_recorder_paused_text">Calls go to your carrier\'s voicemail until Parlo\'s recorder is running again.</string>
+    <string name="core_recorder_paused_starting">Turning the recorder on…</string>
+    <string name="core_recorder_paused_failed">The recorder didn\'t start. Tap to open its settings. Wireless debugging must be on.</string>
+    <string name="core_recorder_paused_turn_on">Turn on</string>
 </resources>

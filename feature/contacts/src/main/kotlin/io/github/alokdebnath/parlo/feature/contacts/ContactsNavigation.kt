@@ -34,12 +34,16 @@ data object ContactTrashKey : NavKey
 @Serializable
 data object ContactDuplicatesKey : NavKey
 
+@Serializable
+data object ManageContactsKey : NavKey
+
 /** Where the contacts screens can go; the app wires these to its back stack. */
 interface ContactsNavigator {
     fun openContact(contactId: Long)
     fun editContact(key: ContactEditKey)
     fun openGroups()
     fun openGroup(groupId: Long, title: String)
+    fun openManage()
     fun openTrash()
     fun openDuplicates()
     fun openSettings()

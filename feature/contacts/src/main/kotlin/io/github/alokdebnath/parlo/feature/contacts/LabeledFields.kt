@@ -31,6 +31,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,6 +45,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloMenu
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
+import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.model.LabeledValue
@@ -53,8 +55,8 @@ import kotlinx.coroutines.flow.first
 @Composable
 internal fun EditorCard(
     modifier: Modifier = Modifier,
-    spacing: Dp = 8.dp,
-    padding: Dp = 12.dp,
+    spacing: Dp = 0.dp,
+    padding: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -94,6 +96,7 @@ internal fun LabeledFieldList(
                 singleLine = singleLine,
                 minLines = if (singleLine) 1 else 2,
                 keyboardOptions = keyboard,
+                container = Color.Transparent,
                 modifier = Modifier.weight(1f),
             )
             LabelPicker(kind, value) { type, label -> onValue(value.copy(type = type, label = label)) }
@@ -118,6 +121,7 @@ internal fun StringFieldList(
                 hint = placeholder,
                 clearDescription = stringResource(R.string.feature_contacts_clear),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                container = Color.Transparent,
                 modifier = Modifier.weight(1f),
             )
             RemoveButton(remove)
@@ -179,22 +183,27 @@ private fun <T> ColumnScope.FieldRows(
                 enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
                 exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    row(
-                        entry.value,
-                        { updated ->
-                            entry.value = updated
-                            onChange(list.live())
-                        },
-                        {
-                            entry.removed = true
-                            onChange(list.live())
-                        },
-                    )
+                Column {
+                    // A line between entries, as rows in a card have, instead of a stack of pills.
+                    if (entry !== list.rows.firstOrNull { !it.removed }) FieldDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        row(
+                            entry.value,
+                            { updated ->
+                                entry.value = updated
+                                onChange(list.live())
+                            },
+                            {
+                                entry.removed = true
+                                onChange(list.live())
+                            },
+                        )
+                    }
                 }
             }
         }
     }
+    if (list.rows.any { !it.removed }) FieldDivider()
     ParloButton(
         text = addLabel,
         style = ButtonStyle.Text,
@@ -263,3 +272,12 @@ private fun LabelPicker(kind: FieldKind, value: LabeledValue, onPick: (Int, Stri
         )
     }
 }
+
+/** The line between fields in an editor card, inset to the fields' text. */
+@Composable
+internal fun FieldDivider() {
+    RowDivider(start = FIELD_INSET, end = FIELD_INSET)
+}
+
+/** Where a field's text starts in its card. */
+internal val FIELD_INSET = 20.dp
