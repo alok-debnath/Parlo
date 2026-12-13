@@ -8,14 +8,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,23 +27,34 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,21 +66,39 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,7 +109,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
-import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
+import io.github.alokdebnath.parlo.core.designsystem.component.CARD_RADIUS
 import io.github.alokdebnath.parlo.core.designsystem.component.Dialpad
 import io.github.alokdebnath.parlo.core.designsystem.component.KEY_SIZE
 import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
@@ -208,59 +241,48 @@ fun DialerScreen(
         }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    BoxWithConstraints(modifier.fillMaxSize().navigationBarsPadding()) {
+        val topInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+        val statusTop = topInsets.asPaddingValues().calculateTopPadding()
         // Everything but the keys has a fixed height; the keys shrink to fit short screens.
-        val keySize = ((maxHeight - FIXED_HEIGHT) / 4 - 10.dp).coerceIn(48.dp, KEY_SIZE)
-        Column(Modifier.fillMaxSize().padding(bottom = TAB_BAR_ROOM)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                ParloIconButton(
-                    ParloIcons.MagnifyingGlass,
-                    stringResource(R.string.feature_dialer_search),
-                    onClick = onOpenSearch,
-                    // Grows into the search screen's field as that screen opens.
-                    modifier = Modifier.sharedContainerAcrossScreens(SharedKeys.SEARCH, CircleShape),
-                )
-                KeypadMenu(
-                    hasNumber = state.number.isNotEmpty(),
-                    onPause = { viewModel.type(',') },
-                    onWait = { viewModel.type(';') },
-                    onPaste = {
-                        context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text
-                            ?.filter { it.isDigit() || it in "+*#,;" }
-                            ?.takeIf { it.isNotEmpty() }
-                            ?.let { viewModel.setNumber(it.toString()) }
-                    },
-                    onMessage = { ExternalActions.message(context, viewModel.typed) },
-                    onSpeedDial = onOpenSpeedDial,
-                    onSettings = onOpenSettings,
-                )
-            }
-
-            // Matching contacts fill the space at the top, nearest first, as in One UI.
-            LazyColumn(
+        val keySize = ((maxHeight - statusTop - FIXED_HEIGHT) / 4 - 10.dp).coerceIn(48.dp, KEY_SIZE)
+        Column(
+            Modifier.fillMaxSize().padding(bottom = TAB_BAR_ROOM).semantics {
+                isTraversalGroup = true
+                traversalIndex = 0f
+            },
+        ) {
+            // Matching contacts fill the space above the number. The best match sits at the bottom,
+            // right above the number you are typing, and the rest stack upward and scroll away.
+            val listState = rememberLazyListState()
+            MatchList(
+                matches = state.matches,
+                typed = state.number,
+                listState = listState,
+                onPick = { viewModel.setNumber(it.number) },
+                onOpen = { onOpenContact(it.contact.id) },
+                onCall = { call(it.number) },
+                topInset = statusTop + PILL_ROOM,
+                statusInset = statusTop,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
-            ) {
-                itemsIndexed(
-                    state.matches,
-                    key = { _, match -> "${match.contact.id}|${match.number}" },
-                    contentType = { index, _ -> if (index == state.matches.size - 1) CARD_END else "match" },
-                ) { index, match ->
-                    MatchRow(
-                        match = match,
-                        typed = state.number,
-                        onPick = { viewModel.setNumber(match.number) },
-                        onOpen = { onOpenContact(match.contact.id) },
-                        onCall = { call(match.number) },
-                        modifier = Modifier.groupedItem(index, state.matches.size).animateItem(),
-                        showDivider = index < state.matches.size - 1,
-                    )
+            )
+
+            // The hint shows only when some matches are out of sight. canScroll alone isn't enough:
+            // the room kept free under the pill makes even a short list technically scrollable.
+            val listOverflows by remember(listState) {
+                derivedStateOf {
+                    val info = listState.layoutInfo
+                    val shown = info.visibleItemsInfo
+                    shown.size < info.totalItemsCount ||
+                        shown.sumOf { it.size } + info.mainAxisItemSpacing * (shown.size - 1).coerceAtLeast(0) >
+                        info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
                 }
             }
-
             NumberDisplay(
                 number = state.number,
                 name = state.exactContact?.name,
+                matchCount = state.matches.size,
+                scrollable = listOverflows,
                 onName = { state.exactContact?.contactId?.let(onOpenContact) },
                 onAddContact = { onAddContact(viewModel.typed) },
             )
@@ -281,6 +303,44 @@ fun DialerScreen(
                 onClear = viewModel::clear,
             )
         }
+
+        // Search and more hover over the matches, which scroll underneath.
+        Row(
+            Modifier
+                .align(Alignment.TopEnd)
+                // Read first by TalkBack, before the matches under it.
+                .semantics {
+                    isTraversalGroup = true
+                    traversalIndex = -1f
+                }
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(top = statusTop + 6.dp, end = 12.dp)
+                // The whole pill grows into the search field, so no empty pill stays behind.
+                .sharedContainerAcrossScreens(SharedKeys.SEARCH, CircleShape)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape),
+        ) {
+            ParloIconButton(
+                ParloIcons.MagnifyingGlass,
+                stringResource(R.string.feature_dialer_search),
+                onClick = onOpenSearch,
+            )
+            KeypadMenu(
+                hasNumber = state.number.isNotEmpty(),
+                onPause = { viewModel.type(',') },
+                onWait = { viewModel.type(';') },
+                onPaste = {
+                    context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text
+                        ?.filter { it.isDigit() || it in "+*#,;" }
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { viewModel.setNumber(it.toString()) }
+                },
+                onMessage = { ExternalActions.message(context, viewModel.typed) },
+                onSpeedDial = onOpenSpeedDial,
+                onSettings = onOpenSettings,
+            )
+        }
     }
 
     val askedKey = rememberLastNonNull(askSpeedDial)
@@ -298,7 +358,14 @@ private data class NumberLine(val name: String?, val canAdd: Boolean)
 
 /** The typed number, large and formatted, with who it belongs to (or an offer to save it) under it. */
 @Composable
-private fun NumberDisplay(number: String, name: String?, onName: () -> Unit, onAddContact: () -> Unit) {
+private fun NumberDisplay(
+    number: String,
+    name: String?,
+    matchCount: Int,
+    scrollable: Boolean,
+    onName: () -> Unit,
+    onAddContact: () -> Unit,
+) {
     val context = LocalContext.current
     val country = remember { phoneCountry(context) }
     val formatted = remember(number, country) { formatForDisplay(number, country) }
@@ -313,11 +380,28 @@ private fun NumberDisplay(number: String, name: String?, onName: () -> Unit, onA
         animationSpec = ParloMotion.standard(),
         label = "number size",
     )
+    // The count stays readable while the hint folds away.
+    val shownCount = rememberLastNonNull(matchCount.takeIf { it > 0 }) ?: 0
+    val matchesText = pluralStringResource(R.plurals.feature_dialer_matches, shownCount, shownCount)
     Column(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(horizontal = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        // On its own line above the number, so a long number never runs into it. Only shown
+        // when some matches are out of sight.
+        AnimatedVisibility(
+            visible = scrollable && matchCount > 0,
+            enter = expandVertically(ParloMotion.gentle()) + fadeIn(ParloMotion.standard()),
+            exit = shrinkVertically(ParloMotion.gentle()) + fadeOut(ParloMotion.standard()),
+        ) {
+            Text(
+                matchesText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+        }
         // A new digit rises and fades in where it lands, instead of just appearing.
         // Decided while composing, so the new digit's very first frame is already hidden.
         val lastLength = remember { intArrayOf(formatted.length) }
@@ -391,7 +475,7 @@ private fun NumberDisplay(number: String, name: String?, onName: () -> Unit, onA
                     )
             },
             contentAlignment = Alignment.Center,
-            modifier = Modifier.height(48.dp),
+            modifier = Modifier.animateContentSize(ParloMotion.gentle()).heightIn(min = 8.dp),
             label = "number line",
         ) { current ->
             when {
@@ -408,11 +492,133 @@ private fun NumberDisplay(number: String, name: String?, onName: () -> Unit, onA
                     onClick = onAddContact,
                 )
 
-                else -> Spacer(Modifier.height(48.dp))
+                else -> Spacer(Modifier.height(8.dp).fillMaxWidth())
             }
         }
     }
 }
+
+/**
+ * The matching contacts as one card. Rows slide under soft fades at the top and bottom, and the
+ * clip rounds like the card itself, so nothing is ever cut flat.
+ */
+@Composable
+private fun MatchList(
+    matches: List<KeypadMatch>,
+    typed: String,
+    listState: LazyListState,
+    onPick: (KeypadMatch) -> Unit,
+    onOpen: (KeypadMatch) -> Unit,
+    onCall: (KeypadMatch) -> Unit,
+    topInset: Dp,
+    statusInset: Dp,
+    modifier: Modifier = Modifier,
+) {
+    // A new number brings the best match back into view, unless the change came from picking a
+    // match: then the list stays where the finger left it.
+    var picked by remember { mutableStateOf(false) }
+    LaunchedEffect(typed) {
+        if (picked) {
+            picked = false
+        } else if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
+    val fadeTop by animateFloatAsState(
+        if (listState.canScrollForward) 1f else 0f,
+        ParloMotion.standard(),
+        label = "fade top",
+    )
+    val fadeBottom by animateFloatAsState(
+        if (listState.canScrollBackward) 1f else 0f,
+        ParloMotion.standard(),
+        label = "fade bottom",
+    )
+    val density = LocalDensity.current
+    // Clipped to the cards' own bounds, so the cut rounds like a card where rows slide under it.
+    val clipShape = remember(density) {
+        MatchesClip(with(density) { ParloSpacing.cardMargin.toPx() }, with(density) { CARD_RADIUS.toPx() })
+    }
+    LazyColumn(
+        state = listState,
+        // Reversed: item 0 (the best match) sits at the bottom, nearest the number.
+        reverseLayout = true,
+        contentPadding = PaddingValues(top = topInset, bottom = 12.dp),
+        modifier = modifier
+            .semantics { isTraversalGroup = true }
+            .graphicsLayer {
+                // Only offscreen while a fade is erasing, so a short list costs nothing extra.
+                compositingStrategy =
+                    if (fadeTop > 0f || fadeBottom > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                clip = true
+                shape = clipShape
+            }
+            .drawWithContent {
+                drawContent()
+                val fade = FADE.toPx()
+                // Under the status bar the rows are gone entirely, then ease in, so the clock
+                // and icons stay readable.
+                val clear = statusInset.toPx() * fadeTop
+                val topFade = clear + fade
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 1f - fadeTop),
+                        clear / topFade to Color.Black.copy(alpha = 1f - fadeTop),
+                        1f to Color.Black,
+                        endY = topFade,
+                    ),
+                    size = Size(size.width, topFade),
+                    blendMode = BlendMode.DstIn,
+                )
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Black,
+                        1f to Color.Black.copy(alpha = 1f - fadeBottom),
+                        startY = size.height - fade,
+                        endY = size.height,
+                    ),
+                    topLeft = Offset(0f, size.height - fade),
+                    size = Size(size.width, fade),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
+    ) {
+        itemsIndexed(matches, key = { _, match -> "${match.contact.id}|${match.number}" }) { index, match ->
+            MatchRow(
+                match = match,
+                typed = typed,
+                onPick = {
+                    picked = true
+                    onPick(match)
+                },
+                onOpen = { onOpen(match) },
+                onCall = { onCall(match) },
+                modifier = Modifier
+                    // Read best match first, though it sits at the bottom of the screen.
+                    .semantics { traversalIndex = index.toFloat() }
+                    .animateItem()
+                    .fillMaxWidth()
+                    .groupedItem(roundTop = index == matches.lastIndex, roundBottom = index == 0),
+                showDivider = index > 0,
+            )
+        }
+    }
+}
+
+/** The matches' clip: the cards' width, square on top (it runs under the status bar), rounded below. */
+private class MatchesClip(private val margin: Float, private val radius: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rounded(
+            RoundRect(
+                Rect(margin, 0f, size.width - margin, size.height),
+                bottomLeft = CornerRadius(radius),
+                bottomRight = CornerRadius(radius),
+            ),
+        )
+}
+
+/** How tall the soft fade is where the list scrolls under its edges. */
+private val FADE = 28.dp
 
 /** A contact matching the typed digits: tap to use the number, long-press to open the contact. */
 @Composable
@@ -480,8 +686,11 @@ private fun MatchRow(
     }
 }
 
-/** Space the keypad needs besides its keys: menu, number display, call row and padding. */
-private val FIXED_HEIGHT = 48.dp + 96.dp + 96.dp + 120.dp
+/** Space the keypad needs besides its keys: number display, call row and padding. */
+private val FIXED_HEIGHT = 100.dp + 96.dp + 120.dp
+
+/** The floating search pill: its height and the gap above it, kept clear above the first row. */
+private val PILL_ROOM = 6.dp + 48.dp + 8.dp
 
 /** Room for the floating tab bar below the call button. */
 private val TAB_BAR_ROOM = 76.dp
