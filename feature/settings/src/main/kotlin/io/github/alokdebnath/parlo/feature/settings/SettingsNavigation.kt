@@ -33,6 +33,9 @@ interface SettingsNavigator {
     fun open(page: SettingsPage)
     fun openRecordingSettings()
 
+    /** Opens the call screen of each design, on a made-up call, to compare them. */
+    fun previewCallDesign()
+
     /** Opens Parlo's own voicemail; only in builds where [recordingAvailable]. */
     fun openVoicemail()
     fun back()

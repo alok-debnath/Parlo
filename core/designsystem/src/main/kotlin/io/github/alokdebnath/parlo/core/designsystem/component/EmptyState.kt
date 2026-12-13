@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 
 /** A centred icon, title and message, for screens with nothing to show yet. */
 @Composable
@@ -38,7 +40,7 @@ fun EmptyState(
             Modifier
                 .padding(bottom = 4.dp)
                 .size(80.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

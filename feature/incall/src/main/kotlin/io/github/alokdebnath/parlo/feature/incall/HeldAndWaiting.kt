@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloRed
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 
@@ -49,7 +50,7 @@ internal fun HeldBanner(held: OngoingCall, state: InCallUiState, onSwap: () -> U
 }
 
 @Composable
-internal fun CallWaitingCard(waiting: OngoingCall, state: InCallUiState, viewModel: InCallViewModel) {
+internal fun CallWaitingCard(waiting: OngoingCall, state: InCallUiState, viewModel: CallActions) {
     val caller = state.caller(waiting)
     val shape = MaterialTheme.shapes.extraLarge
     Surface(
@@ -78,6 +79,8 @@ internal fun CallWaitingCard(waiting: OngoingCall, state: InCallUiState, viewMod
                 onClick = { viewModel.endAndAnswer(waiting) },
                 modifier = Modifier.fillMaxWidth(),
                 style = ButtonStyle.Tonal,
+                // The overlay fill is opaque on the call screen, so it reads on this glass card.
+                backdrop = Backdrop.Overlay,
             )
             ParloButton(
                 text = stringResource(R.string.feature_incall_decline),

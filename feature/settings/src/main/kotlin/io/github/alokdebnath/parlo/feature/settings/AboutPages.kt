@@ -17,6 +17,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
@@ -32,7 +34,9 @@ internal fun AboutPage(navigator: SettingsNavigator) {
     val version = remember(context) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
     }
-    Page(R.string.feature_settings_about, navigator) {
+    val updates: UpdatesViewModel = hiltViewModel()
+    val updatesState by updates.state.collectAsStateWithLifecycle()
+    Page(R.string.feature_settings_about, navigator, loaded = !updates.supported || updatesState.loaded) {
         cardGroup(
             "about",
             rows = listOf(
@@ -56,6 +60,7 @@ internal fun AboutPage(navigator: SettingsNavigator) {
                 },
             ),
         )
+        if (updates.supported) updatesCard(updatesState, updates)
     }
 }
 

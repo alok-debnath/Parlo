@@ -1,5 +1,7 @@
 package io.github.alokdebnath.parlo.feature.recents
 
+import io.github.alokdebnath.parlo.core.data.updates.AppUpdate
+import io.github.alokdebnath.parlo.core.data.updates.UpdateStatus
 import io.github.alokdebnath.parlo.core.recording.ResumeAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,5 +114,34 @@ class RecentsNoticeTest {
         assertFalse(shouldResumeByItself(true, ResumeAction.StartsItself, resuming = true, triedThisPause = false))
         assertFalse(shouldResumeByItself(true, ResumeAction.TurnOn, resuming = false, triedThisPause = false))
         assertFalse(shouldResumeByItself(false, ResumeAction.StartsItself, resuming = false, triedThisPause = false))
+    }
+
+    @Test
+    fun `an update shows last, until its version is dismissed`() {
+        val available = UpdateStatus.Available(AppUpdate("0.2.0", "https://github.com/alok-debnath/Parlo/releases"))
+        val shown = recentsNotices(RecentsNoticeInput(recorderStopped = true, update = available))
+        assertEquals(listOf(RecentsNotice.RecordingPaused.KEY, RecentsNotice.AppUpdate.KEY), shown.map { it.key })
+        assertTrue(recentsNotices(RecentsNoticeInput(update = available, dismissedUpdate = "0.2.0")).isEmpty())
+        // A newer version than the one dismissed shows again.
+        assertEquals(1, recentsNotices(RecentsNoticeInput(update = available, dismissedUpdate = "0.1.5")).size)
+    }
+
+    @Test
+    fun `an update under way shows even if its card was dismissed`() {
+        val downloading = UpdateStatus.Downloading(AppUpdate("0.2.0", "https://x"), progress = 0.5f)
+        val shown = recentsNotices(RecentsNoticeInput(update = downloading, dismissedUpdate = "0.2.0"))
+        assertEquals(listOf(RecentsNotice.AppUpdate(downloading)), shown)
+    }
+
+    @Test
+    fun `no update card without an update`() {
+        for (status in listOf(
+            UpdateStatus.Unknown,
+            UpdateStatus.Checking,
+            UpdateStatus.UpToDate,
+            UpdateStatus.CheckFailed(true),
+        )) {
+            assertTrue(recentsNotices(RecentsNoticeInput(update = status)).isEmpty())
+        }
     }
 }

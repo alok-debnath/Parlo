@@ -54,6 +54,9 @@ import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
+import io.github.alokdebnath.parlo.core.designsystem.theme.ActionBlue
+import io.github.alokdebnath.parlo.core.designsystem.theme.ActionWhatsApp
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
@@ -153,12 +156,14 @@ fun CallDetailsScreen(
                     stringResource(R.string.feature_recents_call),
                     viewModel::call,
                     size = 56.dp,
+                    contentColor = ParloGreen,
                 )
                 RoundAction(
                     ParloIcons.ChatCircleDotsFill,
                     stringResource(R.string.feature_recents_message),
                     { ExternalActions.message(context, number) },
                     size = 56.dp,
+                    contentColor = ActionBlue,
                 )
                 AnimatedVisibility(
                     visible = whatsApp.isNotEmpty(),
@@ -170,6 +175,7 @@ fun CallDetailsScreen(
                         stringResource(R.string.feature_recents_whatsapp),
                         { WhatsApp.open(context, number, whatsApp.firstOrNull() ?: return@RoundAction) },
                         size = 56.dp,
+                        contentColor = ActionWhatsApp,
                     )
                 }
                 if (caller.contactId != null) {

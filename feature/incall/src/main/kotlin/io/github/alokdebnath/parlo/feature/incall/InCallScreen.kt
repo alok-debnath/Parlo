@@ -61,6 +61,8 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloMenu
 import io.github.alokdebnath.parlo.core.designsystem.component.animateFrost
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallStyle
 import io.github.alokdebnath.parlo.core.model.OngoingCall
@@ -77,7 +79,12 @@ private const val RECORDING_NOTICE_MILLIS = 4_000L
 @Composable
 internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    CallScreenHost(state, viewModel, onFinished)
+}
 
+/** The call screens for [state], drawn the same whether the calls are real or a preview's. */
+@Composable
+internal fun CallScreenHost(state: InCallUiState, viewModel: CallActions, onFinished: () -> Unit) {
     val baseScheme = MaterialTheme.colorScheme
     val scheme = remember(baseScheme) { callColorScheme(baseScheme) }
     MaterialTheme(colorScheme = scheme) {
@@ -115,7 +122,7 @@ internal fun InCallScreen(onFinished: () -> Unit, viewModel: InCallViewModel = h
 }
 
 @Composable
-private fun CallSurface(scheme: ColorScheme, state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
+private fun CallSurface(scheme: ColorScheme, state: InCallUiState, viewModel: CallActions, onFinished: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color.Transparent,
@@ -128,13 +135,16 @@ private fun CallSurface(scheme: ColorScheme, state: InCallUiState, viewModel: In
 /**
  * The colours every call screen is drawn with, whatever the app theme: always dark, because the
  * buttons are frosted white over the Aurora [callBackdrop]. [base] keeps the accents (primary,
- * error and so on); the surfaces and text are replaced.
+ * error and so on); the surfaces and text are replaced, keeping the roles of Parlo's [Backdrop]
+ * table: the page is the see-through backdrop, overlays are opaque.
  */
 internal fun callColorScheme(base: ColorScheme): ColorScheme = base.copy(
     background = Color.Transparent,
     surface = Color(0xFF101318),
-    // Opaque, for menus over the frosted buttons.
-    surfaceContainerHighest = Color(0xFF23272F),
+    // Opaque, for sheets, menus and notices over the frosted buttons.
+    surfaceBright = Color(0xFF23272F),
+    // Buttons and fields on those.
+    surfaceContainerHighest = Color(0xFF30353F),
     // A dark veil under the buttons keeps their labels readable.
     surfaceContainer = Color.Black.copy(alpha = 0.28f),
     surfaceContainerHigh = Color.White.copy(alpha = 0.16f),
@@ -168,7 +178,7 @@ private fun InCallUiState.screen(): CallScreen {
 }
 
 @Composable
-private fun CallContent(state: InCallUiState, viewModel: InCallViewModel, onFinished: () -> Unit) {
+private fun CallContent(state: InCallUiState, viewModel: CallActions, onFinished: () -> Unit) {
     // The ended screen stays up while a finger is on the screen, and a while after each action.
     var touching by remember { mutableStateOf(false) }
     var acted by remember { mutableIntStateOf(0) }
@@ -255,7 +265,7 @@ private fun ActiveCall(
     call: OngoingCall,
     waiting: OngoingCall?,
     state: InCallUiState,
-    viewModel: InCallViewModel,
+    viewModel: CallActions,
     poster: Boolean,
 ) {
     var showKeypad by rememberSaveable { mutableStateOf(false) }
@@ -337,10 +347,10 @@ private fun ActiveCall(
                         onDismiss = { showMenu = false },
                         entries = menuEntries,
                         // Frosted, blurring the call screen behind it (InCallActivity marks the
-                        // screen as what pop-ups blur), with the theme's highest surface as its
-                        // tint: a stronger card than elsewhere, as the call screen's own surfaces
-                        // are see-through.
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        // screen as what pop-ups blur), tinted with the call scheme's opaque
+                        // overlay colour: a stronger card than elsewhere, as the call screen's own
+                        // surfaces are see-through.
+                        containerColor = MaterialTheme.colorScheme.colorOf(Backdrop.Overlay),
                     )
                 }
             }
@@ -441,7 +451,7 @@ private fun ActiveCall(
 
 /** Why recording failed, shown for a few seconds above the buttons. */
 @Composable
-private fun ColumnScope.RecordingNotice(viewModel: InCallViewModel) {
+private fun ColumnScope.RecordingNotice(viewModel: CallActions) {
     var notice by remember { mutableStateOf<String?>(null) }
     val haptics = rememberHaptics()
     LaunchedEffect(viewModel) {
@@ -470,7 +480,7 @@ private fun ColumnScope.RecordingNotice(viewModel: InCallViewModel) {
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .background(MaterialTheme.colorScheme.colorOf(Backdrop.Overlay))
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         )

@@ -86,7 +86,9 @@ import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.model.StructuredName
 import kotlinx.coroutines.launch
 
@@ -174,7 +176,7 @@ fun ContactEditScreen(
                             modifier = Modifier
                                 .size(112.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page))
                                 .pressable(onClick = {
                                     photoPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
                                 }, pressedScale = PressScale.Button),

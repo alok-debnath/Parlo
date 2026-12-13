@@ -1,6 +1,7 @@
 package io.github.alokdebnath.parlo.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateDpAsState
@@ -28,6 +29,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,8 +42,11 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.rememberNavigationEventState
+import androidx.navigation3.scene.rememberSceneState
 import androidx.navigation3.ui.NavDisplay
 import io.github.alokdebnath.parlo.core.designsystem.component.FloatingTabBar
 import io.github.alokdebnath.parlo.core.designsystem.component.HazeStateHost
@@ -74,6 +80,8 @@ import io.github.alokdebnath.parlo.feature.dialer.DialerKey
 import io.github.alokdebnath.parlo.feature.dialer.DialerScreen
 import io.github.alokdebnath.parlo.feature.dialer.SpeedDialKey
 import io.github.alokdebnath.parlo.feature.dialer.SpeedDialScreen
+import io.github.alokdebnath.parlo.feature.incall.CallDesignPreviewKey
+import io.github.alokdebnath.parlo.feature.incall.CallDesignPreviewScreen
 import io.github.alokdebnath.parlo.feature.onboarding.OnboardingKey
 import io.github.alokdebnath.parlo.feature.onboarding.OnboardingScreen
 import io.github.alokdebnath.parlo.feature.recents.CallDetailsKey
@@ -92,6 +100,7 @@ import io.github.alokdebnath.parlo.feature.settings.SettingsPageScreen
 import io.github.alokdebnath.parlo.feature.settings.SettingsScreen
 import io.github.alokdebnath.parlo.flavor.FlavorFeatures
 import io.github.alokdebnath.parlo.flavor.FlavorFeatures.flavorEntries
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Where an intent asked the app to open. */
 sealed interface StartDestination {
@@ -178,6 +187,10 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                 FlavorFeatures.recorderSettingsKey?.let(backStack::add)
             }
 
+            override fun previewCallDesign() {
+                backStack.add(CallDesignPreviewKey)
+            }
+
             override fun openVoicemail() {
                 FlavorFeatures.voicemailKey?.let(backStack::add)
             }
@@ -224,26 +237,23 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
     // A Surface, not a plain background, so text that sets no colour follows the theme
     // (onBackground) instead of defaulting to black.
     val tabBar = remember { TabBarState() }
+    val gestureScope = rememberCoroutineScope()
+    val back = remember(gestureScope) { CrossActivityBack(gestureScope) }
     val messages = remember { MessageHostState() }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalTabBarState provides tabBar, LocalMessenger provides messages) {
             HazeStateHost(Modifier.fillMaxSize()) {
                 SharedTransitionLayout {
                     CompositionLocalProvider(LocalSharedScreens provides this) {
-                        NavDisplay(
+                        // The back stack's screens, each decorated, and the scene showing them. The
+                        // back gesture is tracked here rather than by NavDisplay (see CrossActivityBack).
+                        val entries = rememberDecoratedNavEntries(
                             backStack = backStack,
-                            onBack = goBack,
-                            // Only the screens are blurred behind the tab bar and the menus, never
-                            // the bars themselves.
-                            modifier = Modifier.fillMaxSize().frostSource(),
                             entryDecorators = listOf(
                                 rememberSaveableStateHolderNavEntryDecorator(),
                                 rememberViewModelStoreNavEntryDecorator(),
-                                rememberScreenCardDecorator(),
+                                rememberScreenCardDecorator(back),
                             ),
-                            transitionSpec = { ScreenTransitions.push },
-                            popTransitionSpec = { ScreenTransitions.pop },
-                            predictivePopTransitionSpec = { edge -> ScreenTransitions.predictivePop(edge) },
                             entryProvider = entryProvider {
                                 entry<DialerKey>(metadata = ScreenTransitions.tab) { key ->
                                     DialerScreen(
@@ -324,6 +334,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                                         },
                                     )
                                 }
+                                entry<CallDesignPreviewKey> { CallDesignPreviewScreen(onBack = goBack) }
                                 entry<SettingsKey> { SettingsScreen(navigator = settingsNavigator) }
                                 entry<SettingsPageKey> { key ->
                                     SettingsPageScreen(page = key.page, navigator = settingsNavigator)
@@ -331,6 +342,42 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                                 flavorEntries(onBack = goBack, onOpenRecordings = {
                                     backStack.add(RecordingsKey)
                                 }, navigate = { backStack.add(it) })
+                            },
+                        )
+                        val sceneStrategies = remember(back) { listOf(ScreenStackSceneStrategy<NavKey>(back)) }
+                        val sceneState = rememberSceneState(entries, sceneStrategies, onBack = goBack)
+                        val scene by rememberUpdatedState(sceneState.currentScene)
+                        PredictiveBackHandler(
+                            enabled = sceneState.currentScene.previousEntries.isNotEmpty(),
+                        ) { events ->
+                            val closing = scene.key
+                            val entering = scene.previousEntries.lastOrNull()?.contentKey
+                            back.prepare()
+                            try {
+                                events.collect { event -> back.move(event, closing, entering) }
+                            } catch (cancelled: CancellationException) {
+                                back.cancel()
+                                throw cancelled
+                            }
+                            back.complete(pop = goBack)
+                        }
+                        NavDisplay(
+                            sceneState = sceneState,
+                            // Never handed a gesture, so NavDisplay only ever plays whole transitions.
+                            navigationEventState = rememberNavigationEventState(sceneState),
+                            // Only the screens are blurred behind the tab bar and the menus, never
+                            // the bars themselves.
+                            modifier = Modifier.fillMaxSize().frostSource(),
+                            transitionSpec = { ScreenTransitions.push },
+                            popTransitionSpec = {
+                                if (back.isLeaving(
+                                        initialState.key,
+                                    )
+                                ) {
+                                    ScreenTransitions.afterGesture
+                                } else {
+                                    ScreenTransitions.pop
+                                }
                             },
                         )
                     }

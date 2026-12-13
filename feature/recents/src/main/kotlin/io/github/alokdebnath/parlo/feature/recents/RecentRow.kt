@@ -77,10 +77,11 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionBlue
-import io.github.alokdebnath.parlo.core.designsystem.theme.ActionGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionWhatsApp
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
@@ -109,6 +110,8 @@ internal val RECENT_TEXT_START = RECENT_ROW_START + RECENT_LEADING_SIZE + RECENT
 internal fun RecentRow(
     group: CallLogGroup,
     name: String?,
+    /** The contact's current photo; the call log's cached one is the fallback. */
+    photoUri: String?,
     recordings: List<Recording>,
     voiceMessages: List<VoiceMessage>,
     typedDigits: SavedTypedDigits?,
@@ -202,6 +205,7 @@ internal fun RecentRow(
                                 call = call,
                                 title = titleText,
                                 shownName = shownName,
+                                photoUri = photoUri,
                                 match = match,
                                 recordings = recordings,
                                 typedDigits = typedDigits,
@@ -271,7 +275,7 @@ internal fun RecentRow(
                                 ParloIcons.PhoneFill,
                                 stringResource(R.string.feature_recents_call),
                                 onCall,
-                                ActionGreen,
+                                ParloGreen,
                             )
                             ExpandedAction(
                                 ParloIcons.ChatCircleDotsFill,
@@ -322,6 +326,7 @@ private fun ExpandedHeader(
     /** The title with the search match highlighted, so it stays highlighted as the row expands. */
     title: AnnotatedString,
     shownName: String?,
+    photoUri: String?,
     match: CallMatch?,
     recordings: List<Recording>,
     typedDigits: SavedTypedDigits?,
@@ -372,7 +377,7 @@ private fun ExpandedHeader(
             }
             Avatar(
                 name = shownName,
-                photoUri = call.cachedPhotoUri,
+                photoUri = photoUri ?: call.cachedPhotoUri,
                 size = 60.dp,
                 // Flies into the call details' large picture when Details opens.
                 modifier = Modifier.sharedTextAcrossScreens(SharedKeys.avatar(call.number)),
@@ -487,7 +492,7 @@ private fun PlayPill(text: String, description: String, onClick: () -> Unit) {
             Modifier
                 .height(32.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Card))
                 .padding(start = 10.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -514,7 +519,7 @@ private fun ExpandedAction(icon: ImageVector, label: String, onClick: () -> Unit
         modifier = Modifier
             .size(56.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Card))
             .pressable(onClick = onClick, pressedScale = PressScale.Tile)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

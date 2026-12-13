@@ -50,6 +50,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -149,6 +150,7 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltView
             ParloButton(
                 text = stringResource(R.string.feature_dialer_choose_contact),
                 style = ButtonStyle.Tonal,
+                backdrop = Backdrop.Overlay,
                 icon = ParloIcons.AddressBook,
                 onClick = {
                     contactPicker.launch(
@@ -162,7 +164,7 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltView
                 onValueChange = { number = it },
                 hint = stringResource(R.string.feature_dialer_number),
                 clearDescription = stringResource(R.string.feature_dialer_clear),
-                container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                backdrop = Backdrop.Overlay,
                 autoFocus = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                 onKeyboardAction = { saveNumber() },

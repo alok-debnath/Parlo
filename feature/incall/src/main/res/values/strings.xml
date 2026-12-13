@@ -103,4 +103,16 @@
     <string name="feature_incall_assistant_hint">The caller can\'t hear you. Take the call to talk.</string>
     <string name="feature_incall_take_call">Take call</string>
     <string name="feature_incall_end">End</string>
+    <string name="feature_incall_preview_label">Preview</string>
+    <string name="feature_incall_preview_sample_name">Ada Lovelace</string>
+    <string name="feature_incall_preview_stage_ringing">Ringing</string>
+    <string name="feature_incall_preview_stage_active">On a call</string>
+    <string name="feature_incall_preview_stage_ended">Ended</string>
+    <string name="feature_incall_preview_design_poster">Poster</string>
+    <string name="feature_incall_preview_design_oneui">Aurora</string>
+    <string name="feature_incall_preview_design_classic">Classic</string>
+    <string name="feature_incall_preview_use">Use this design</string>
+    <string name="feature_incall_preview_in_use">Current design</string>
+    <string name="feature_incall_preview_previous">Previous design</string>
+    <string name="feature_incall_preview_next">Next design</string>
 </resources>

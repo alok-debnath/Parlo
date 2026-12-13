@@ -92,7 +92,8 @@ class InCallViewModel @Inject constructor(
     private val callPlacer: CallPlacer,
     private val savedDigits: TypedDigitsRepository,
     @ApplicationScope private val appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(),
+    CallActions {
     private val callers = MutableStateFlow<Map<String, CallerInfo>>(emptyMap())
     private val lastCall = MutableStateFlow<OngoingCall?>(null)
     private val accounts = MutableStateFlow<List<PhoneAccount>>(emptyList())
@@ -206,17 +207,17 @@ class InCallViewModel @Inject constructor(
         }
     }
 
-    fun answer(call: OngoingCall) = controller.answer(call.id)
+    override fun answer(call: OngoingCall) = controller.answer(call.id)
 
-    fun decline(call: OngoingCall, message: String? = null) = controller.reject(call.id, message)
+    override fun decline(call: OngoingCall, message: String?) = controller.reject(call.id, message)
 
-    fun endAndAnswer(call: OngoingCall) = controller.endAndAnswer(call.id)
+    override fun endAndAnswer(call: OngoingCall) = controller.endAndAnswer(call.id)
 
     /** Dials the number of a call that just ended. */
-    fun callBack(call: OngoingCall) = dial(call.number, call.account?.id)
+    override fun callBack(call: OngoingCall) = dial(call.number, call.account?.id)
 
     /** Dials what was typed during [call], on the same SIM. */
-    fun callTyped(call: OngoingCall) {
+    override fun callTyped(call: OngoingCall) {
         typedDigits.value[call.id]?.takeIf { it.isNotEmpty() }?.let { dial(it, call.account?.id) }
     }
 
@@ -231,9 +232,9 @@ class InCallViewModel @Inject constructor(
         }
     }
 
-    fun hangUp(call: OngoingCall) = controller.hangUp(call.id)
+    override fun hangUp(call: OngoingCall) = controller.hangUp(call.id)
 
-    fun toggleHold(call: OngoingCall) {
+    override fun toggleHold(call: OngoingCall) {
         if (call.state == CallState.Holding) {
             controller.unhold(call.id)
         } else {
@@ -241,11 +242,11 @@ class InCallViewModel @Inject constructor(
         }
     }
 
-    fun toggleMute(muted: Boolean) = controller.setMuted(!muted)
+    override fun toggleMute(muted: Boolean) = controller.setMuted(!muted)
 
-    fun toggleSpeaker() = controller.toggleSpeaker()
+    override fun toggleSpeaker() = controller.toggleSpeaker()
 
-    fun setRoute(route: AudioRoute) = controller.setRoute(route)
+    override fun setRoute(route: AudioRoute) = controller.setRoute(route)
 
     /** The call whose tone is playing while a key is held, so the tone is stopped on that call. */
     private var toneCallId: String? = null
@@ -255,7 +256,7 @@ class InCallViewModel @Inject constructor(
      * active call can carry tones: on hold, still dialling or already gone, nothing is sent and
      * nothing is kept.
      */
-    fun playDtmf(call: OngoingCall, digit: Char) {
+    override fun playDtmf(call: OngoingCall, digit: Char) {
         val current = controller.state.value.call(call.id) ?: return
         if (current.state != CallState.Active) return
         stopTone()
@@ -266,7 +267,7 @@ class InCallViewModel @Inject constructor(
     }
 
     /** Stops the tone of the key last pressed, if one is still playing. */
-    fun stopTone() {
+    override fun stopTone() {
         toneCallId?.let(controller::stopDtmf)
         toneCallId = null
     }
@@ -275,44 +276,44 @@ class InCallViewModel @Inject constructor(
      * Holding 0 types + instead. The 0's tone stops at once, so the other end hears only a short
      * 0, and the 0 typed becomes +.
      */
-    fun typePlus(call: OngoingCall) {
+    override fun typePlus(call: OngoingCall) {
         stopTone()
         typedDigits.update { TypedDigits.plus(it, call.id) }
         keepWhileTyping(call.id)
     }
 
     /** Forgets everything typed, once the ended screen that offers it has gone. */
-    fun clearTyped() {
+    override fun clearTyped() {
         typedDigits.value = emptyMap()
     }
 
-    fun continuePostDial(call: OngoingCall, proceed: Boolean) = controller.continuePostDial(call.id, proceed)
+    override fun continuePostDial(call: OngoingCall, proceed: Boolean) = controller.continuePostDial(call.id, proceed)
 
-    fun merge() = controller.merge()
+    override fun merge() = controller.merge()
 
-    fun swap() = controller.swap()
+    override fun swap() = controller.swap()
 
-    fun separate(child: OngoingCall) = controller.separate(child.id)
+    override fun separate(child: OngoingCall) = controller.separate(child.id)
 
     /** Opens the keypad in the main app to dial a second call; the current one goes on hold. */
-    fun requestAddCall() {
+    override fun requestAddCall() {
         addCallRequests.tryEmit(Unit)
     }
 
     /** Fires when the user taps Add call; the activity opens the keypad. */
     val addCallRequests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    fun selectAccount(call: OngoingCall, account: PhoneAccount, remember: Boolean) =
+    override fun selectAccount(call: OngoingCall, account: PhoneAccount, remember: Boolean) =
         controller.selectAccount(call.id, account.id, remember)
 
-    fun toggleRecording(call: OngoingCall) = callRecorder.toggle(call.id)
+    override fun toggleRecording(call: OngoingCall) = callRecorder.toggle(call.id)
 
     /** Each new reason a recording failed to start or save. */
-    val recordingErrors: Flow<String> = callRecorder.lastError.drop(1).filterNotNull()
+    override val recordingErrors: Flow<String> = callRecorder.lastError.drop(1).filterNotNull()
 
     /** Sends the ringing call to the call assistant, which answers and takes a message. */
-    fun sendToAssistant(call: OngoingCall) = callAssistance.sendToAssistant(call.id)
+    override fun sendToAssistant(call: OngoingCall) = callAssistance.sendToAssistant(call.id)
 
     /** Takes the call back from the assistant. */
-    fun takeOver(call: OngoingCall) = callAssistance.takeOver(call.id)
+    override fun takeOver(call: OngoingCall) = callAssistance.takeOver(call.id)
 }

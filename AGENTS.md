@@ -20,7 +20,7 @@ Parlo is a GPL-3.0 Android phone app: dialer, contacts and two-way call recordin
 Before calling work done, run the same checks CI runs:
 
 ```bash
-./gradlew spotlessCheck testDebugUnitTest :app:lintFullDebug :app:lintPlayDebug
+./gradlew spotlessCheck testDebugUnitTest :app:lintFullDebug :app:lintPlayDebug :core:updater:lintDebug
 ./gradlew :app:assembleFullRelease :app:assemblePlayRelease
 ```
 
@@ -34,6 +34,8 @@ The release build runs R8, so it catches missing keep rules that the debug build
 - The recorder pairs with wireless debugging and runs code as the shell user, which Play's policies don't allow. So `core:adb`, `core:recorder`, `recorder:daemon` and `feature:recorder` are `fullImplementation` dependencies of `app` only.
 - Everything else reaches recording through `core:recording`'s `CallRecording` interface. `full` binds `core:recorder`'s `CallRecorder`; `play` binds `NoCallRecording` in `app/src/play`. Flavor-specific navigation lives in `app/src/<flavor>/.../flavor/FlavorFeatures.kt`.
 - Never make a shared module depend on a full-only module. CI fails if the play APK contains recorder classes.
+- The in-app updater, `core:updater`, is only in GitHub builds: `-Pparlo.distribution=github` (the release workflow's APK). F-Droid forbids apps that update themselves, so without the property `app` doesn't depend on it at all, and play never does. Its manifest brings `REQUEST_INSTALL_PACKAGES`, so no other build has that permission. Screens reach it through `core:data`'s `AppUpdates`; builds without it bind `NoAppUpdates` from `app/src/noUpdater` (`isSupported` false, the UI hides updates).
+- Versions come from the release tag: `vX.Y.Z` builds with `-Pparlo.version=X.Y.Z`, which sets `versionName` and `versionCode = X*10000 + Y*100 + Z` (each part 0-99; the build fails otherwise). Never hardcode them in `app/build.gradle.kts`; local builds fall back to 0.1.0 (100). The updater only installs a higher versionCode whose versionName is the release's tag.
 
 ## Review before calling work done
 
@@ -62,6 +64,7 @@ Fix what it finds, or note why not, before the commit.
 - **Motion is a rule, not polish: nothing may appear, disappear, resize or move instantly.** Every change of state animates from where it was to where it goes: lists use `Modifier.animateItem()`, things that show or hide use `AnimatedVisibility` (expand/shrink plus fade), swapped content uses `AnimatedContent`, colours use `animateColorAsState`, sizes use `animateContentSize()`, screens use `ScreenTransitions`. Use the springs in `ParloMotion` (core/designsystem `motion/Motion.kt`), not fixed tweens, except for very short fades.
 - Cards keep their size steady: content swapped inside a card (`AnimatedContent`, `Crossfade`, a state-dependent `Column`) fills the card's width with `Modifier.fillMaxWidth()`, so a card never shrinks to fit its text. A card shows one main action, full width or clearly first; rarer actions are quieter text buttons grouped together, centred under a full-width main action (or lined up with the card's text when there is none).
 - Every interaction gives feedback: `Modifier.pressable` (press-in plus haptic) or `rememberHaptics()` for custom controls.
+- Layered surfaces come from the `Backdrop` table (core/designsystem `theme/Layers.kt`): a raised button, pill or field takes `colorScheme.raisedOn(backdrop)`, and dialogs, sheets and menus take `colorOf(Backdrop.Overlay)`; never hard-code `surfaceContainerHigh`/`Highest` for one. `SurfaceContrastTest` checks every layer, text and icon colour in both palettes (WCAG 4.5:1 text, 3:1 icons, ΔL* ≥ 4 between layers), so a palette change that makes things blend fails the build.
 - A setting with a few visual options (call display, call background, call screen style) is an illustrated picker: mini drawn previews side by side, label and radio under each (`IllustratedChoice` in core/designsystem), not a plain radio list.
 - All user-facing text goes in `res/values/strings.xml` of the module that shows it, prefixed with the module name (`feature_dialer_…`).
 - Check `Build.VERSION.SDK_INT` before any API above `minSdk` 29. Lint fails the build on `NewApi`.

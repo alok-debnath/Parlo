@@ -51,6 +51,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import io.github.alokdebnath.parlo.core.designsystem.R
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 
 /**
  * One UI's confirmation dialog: a rounded card floating near the bottom of the screen, within
@@ -139,7 +141,7 @@ fun ParloDialog(
                             .fillMaxWidth()
                             .softShadow(shape, Lift.Low)
                             .clip(shape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .background(MaterialTheme.colorScheme.colorOf(Backdrop.Overlay))
                             .shineEdge(shape)
                             // Taps on the card itself must not reach the scrim and close it.
                             .pointerInput(Unit) { detectTapGestures { } }

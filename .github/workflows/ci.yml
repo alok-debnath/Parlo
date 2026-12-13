@@ -32,13 +32,20 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
+      # core:updater is only in GitHub builds (-Pparlo.distribution=github), so the app's lint
+      # doesn't reach it here; it is linted on its own.
       - name: Lint
-        run: ./gradlew :app:lintFullDebug :app:lintPlayDebug
+        run: ./gradlew :app:lintFullDebug :app:lintPlayDebug :core:updater:lintDebug
 
       # Both builds: full (GitHub, F-Droid) and play (Google Play, without the call recorder).
       # The release builds run R8, which catches missing keep rules.
       - name: Build
         run: ./gradlew :app:assembleFullDebug :app:assembleFullRelease :app:assemblePlayRelease
+
+      # The GitHub build adds the updater to the app; build it too, so a mistake there shows up
+      # before a release does.
+      - name: Build the GitHub variant
+        run: ./gradlew :app:assembleFullDebug -Pparlo.distribution=github
 
       # The play build must not contain the recorder's code. R8 renames classes, so the dex alone
       # can't prove it; its mapping file lists every class kept under its original name. The full

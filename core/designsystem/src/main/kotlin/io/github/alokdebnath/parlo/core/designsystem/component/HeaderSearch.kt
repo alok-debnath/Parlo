@@ -40,6 +40,8 @@ import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 
 /**
  * A screen's header actions that turn into a search field in place, as on One UI: the field grows
@@ -99,7 +101,7 @@ private fun SearchPill(
             .padding(start = 12.dp)
             .keyboardDismissTarget()
             .height(44.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page), CircleShape)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

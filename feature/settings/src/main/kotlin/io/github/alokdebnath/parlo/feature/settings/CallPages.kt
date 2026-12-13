@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,7 +30,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
+import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.IllustratedChoice
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
@@ -43,6 +46,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.CallDisplay
 import io.github.alokdebnath.parlo.core.model.CallStyle
@@ -63,13 +67,23 @@ internal fun CallDisplayPage(navigator: SettingsNavigator, viewModel: SettingsVi
             ) { option -> CallDisplayPreview(option) }
         }
         cardItem("style") {
-            IllustratedChoice(
-                options = CallStyle.entries,
-                selected = state.call.callStyle,
-                onSelect = { style -> viewModel.updateCall { it.copy(callStyle = style) } },
-                label = { style -> stringResource(style.label()) },
-                description = stringResource(R.string.feature_settings_style_title),
-            ) { style -> CallStylePreview(style) }
+            Column {
+                IllustratedChoice(
+                    options = CallStyle.entries,
+                    selected = state.call.callStyle,
+                    onSelect = { style -> viewModel.updateCall { it.copy(callStyle = style) } },
+                    label = { style -> stringResource(style.label()) },
+                    description = stringResource(R.string.feature_settings_style_title),
+                ) { style -> CallStylePreview(style) }
+                ParloButton(
+                    text = stringResource(R.string.feature_settings_style_preview),
+                    onClick = navigator::previewCallDesign,
+                    style = ButtonStyle.Tonal,
+                    backdrop = Backdrop.Page,
+                    icon = ParloIcons.PhoneFill,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = ParloSpacing.cardMargin, vertical = 12.dp),
+                )
+            }
         }
     }
 }
@@ -307,7 +321,7 @@ internal fun QuickDeclinePage(navigator: SettingsNavigator, viewModel: SettingsV
             hint = stringResource(R.string.feature_settings_message_hint),
             clearDescription = stringResource(R.string.feature_settings_clear),
             modifier = Modifier.padding(horizontal = 24.dp),
-            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+            backdrop = Backdrop.Overlay,
             autoFocus = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             onKeyboardAction = { save() },

@@ -77,6 +77,9 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
+import io.github.alokdebnath.parlo.core.designsystem.theme.ActionBlue
+import io.github.alokdebnath.parlo.core.designsystem.theme.ActionWhatsApp
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.ContactDetails
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
@@ -229,6 +232,7 @@ private fun QuickActions(contact: ContactDetails, viewModel: ContactDetailsViewM
             { phone?.let { viewModel.call(it.value) } },
             enabled = phone != null,
             size = 56.dp,
+            contentColor = ParloGreen,
         )
         RoundAction(
             ParloIcons.ChatCircleDotsFill,
@@ -236,6 +240,7 @@ private fun QuickActions(contact: ContactDetails, viewModel: ContactDetailsViewM
             { phone?.let { ExternalActions.message(context, it.value) } },
             enabled = phone != null,
             size = 56.dp,
+            contentColor = ActionBlue,
         )
         AnimatedVisibility(
             visible = whatsApp.isNotEmpty(),
@@ -254,6 +259,7 @@ private fun QuickActions(contact: ContactDetails, viewModel: ContactDetailsViewM
                 ),
                 { phone?.let { WhatsApp.open(context, it.value, whatsApp.firstOrNull() ?: return@RoundAction) } },
                 size = 56.dp,
+                contentColor = ActionWhatsApp,
             )
         }
         RoundAction(

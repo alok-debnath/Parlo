@@ -26,6 +26,17 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # The tag is the version: v0.2.0 builds versionName 0.2.0 with versionCode 200 (see
+      # parlo.version in app/build.gradle.kts). The in-app updater offers a release by its tag.
+      - name: Take the version from the tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH" >&2
+            exit 1
+          fi
+          echo "PARLO_VERSION=$version" >> "$GITHUB_ENV"
+
       # The release key lives only in the repository's secrets; it is written to the runner's
       # temporary folder for this job and never committed or logged.
       - name: Restore the release key
@@ -35,11 +46,17 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/parlo-release.jks"
           echo "PARLO_KEYSTORE_FILE=$RUNNER_TEMP/parlo-release.jks" >> "$GITHUB_ENV"
 
+      # The APK on GitHub is built with -Pparlo.distribution=github, which adds the in-app updater
+      # (core:updater). The play bundle is built without it, in its own Gradle run.
       - name: Check
-        run: ./gradlew spotlessCheck testDebugUnitTest :app:lintFullRelease :app:lintPlayRelease
+        run: |
+          ./gradlew spotlessCheck testDebugUnitTest :app:lintFullRelease -Pparlo.distribution=github -Pparlo.version="$PARLO_VERSION"
+          ./gradlew :app:lintPlayRelease -Pparlo.version="$PARLO_VERSION"
 
       - name: Build signed releases
-        run: ./gradlew :app:assembleFullRelease :app:bundlePlayRelease
+        run: |
+          ./gradlew :app:assembleFullRelease -Pparlo.distribution=github -Pparlo.version="$PARLO_VERSION"
+          ./gradlew :app:bundlePlayRelease -Pparlo.version="$PARLO_VERSION"
 
       # Same check as CI: R8 renames classes, so the mapping file is what proves the play build
       # has no recorder.
@@ -55,9 +72,20 @@ jobs:
             exit 1
           fi
 
+      # The GitHub APK must have the updater (or people would never hear of new releases), and the
+      # play bundle must not.
+      - name: Check only the GitHub build has the updater
+        run: |
+          updater='^io\.github\.alokdebnath\.parlo\.core\.updater\.'
+          grep -q -E "$updater" app/build/outputs/mapping/fullRelease/mapping.txt || { echo "The GitHub build has no updater" >&2; exit 1; }
+          if grep -q -E "$updater" app/build/outputs/mapping/playRelease/mapping.txt; then
+            echo "The play build contains the updater" >&2
+            exit 1
+          fi
+
       - name: Name the files
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="$PARLO_VERSION"
           mkdir dist
           cp app/build/outputs/apk/full/release/app-full-release.apk "dist/parlo-$version.apk"
           cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/parlo-play-$version.aab"

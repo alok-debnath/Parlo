@@ -54,7 +54,7 @@ internal fun callMenuEntries(
     held: OngoingCall?,
     state: InCallUiState,
     onShowConference: () -> Unit,
-    viewModel: InCallViewModel,
+    viewModel: CallActions,
 ): List<MenuEntry> {
     val context = LocalContext.current
     val canHold = CallCapability.Hold in call.capabilities || call.state == CallState.Holding
@@ -185,7 +185,7 @@ internal fun CallControlGrid(
     state: InCallUiState,
     onShowKeypad: () -> Unit,
     onShowAudio: () -> Unit,
-    viewModel: InCallViewModel,
+    viewModel: CallActions,
     poster: Boolean,
     modifier: Modifier = Modifier,
     keypad: () -> Float = { 0f },
@@ -356,7 +356,7 @@ internal fun EndCallRow(
  * keeps an invisible copy so nothing moves when the call ends.
  */
 @Composable
-internal fun CallPanel(call: OngoingCall, state: InCallUiState, viewModel: InCallViewModel, poster: Boolean) {
+internal fun CallPanel(call: OngoingCall, state: InCallUiState, viewModel: CallActions, poster: Boolean) {
     Column {
         CallControlGrid(call, state, onShowKeypad = {}, onShowAudio = {}, viewModel = viewModel, poster = poster)
         EndCallRow(onEnd = {}, keypadShown = false, onHideKeypad = {}, poster = poster)

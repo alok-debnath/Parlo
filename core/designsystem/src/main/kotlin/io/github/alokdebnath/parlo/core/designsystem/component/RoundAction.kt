@@ -28,10 +28,13 @@ import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 
 /**
  * A round button with a label under it, as on the call screen. [checked] inverts the colours,
- * for toggles such as mute and speaker. [shape] makes it a squircle.
+ * for toggles such as mute and speaker. [shape] makes it a squircle. Its fill is the raised
+ * colour for [backdrop], unless [containerColor] says otherwise.
  */
 @Composable
 fun RoundAction(
@@ -42,6 +45,7 @@ fun RoundAction(
     checked: Boolean = false,
     enabled: Boolean = true,
     size: Dp = 68.dp,
+    backdrop: Backdrop = Backdrop.Page,
     containerColor: Color? = null,
     contentColor: Color? = null,
     showLabel: Boolean = true,
@@ -54,7 +58,7 @@ fun RoundAction(
 ) {
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
-        containerColor ?: if (checked) colors.onSurface else colors.surfaceContainerHigh,
+        containerColor ?: if (checked) colors.onSurface else colors.raisedOn(backdrop),
         ParloMotion.standard(),
         label = "container",
     )

@@ -60,6 +60,8 @@ import io.github.alokdebnath.parlo.core.designsystem.R
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 
 /** One action of a [BottomActionBar]: an icon over a short label, as on One UI. */
 @Immutable
@@ -182,9 +184,9 @@ fun BoxScope.BottomActionBar(visible: Boolean, actions: List<BottomAction>, abov
                     .width(IntrinsicSize.Max)
                     .softShadow(shape)
                     .clip(shape)
-                    // A step lighter than the cards, so it reads as floating over them. Solid, not
+                    // The overlay colour, lifted off the cards by its shadow like a menu. Solid, not
                     // frosted: it lives inside the screen that frosted surfaces blur.
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .background(MaterialTheme.colorScheme.colorOf(Backdrop.Overlay))
                     .shineEdge(shape)
                     .height(BAR_HEIGHT)
                     .padding(BAR_PADDING),

@@ -58,6 +58,9 @@ import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 
 /**
  * One UI's text field: a 52dp pill on a soft grey fill. The hint fades out as you type and a
@@ -65,9 +68,10 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
  *
  * [label] shows a small caption above the field (for forms where the hint is not enough).
  * With [singleLine] off the field grows from [minLines] and takes 20dp corners instead of a
- * pill, with no clear button. [container] is the fill: pass a lighter or darker surface where
- * the field sits on one of the same colour (inside a dialog). [autoFocus] focuses the field
- * and shows the keyboard when it enters the composition.
+ * pill, with no clear button. The fill is the raised colour for [backdrop] (pass
+ * [Backdrop.Overlay] inside a dialog or sheet); [container] overrides it, for example
+ * [Color.Transparent] for a field drawn as a card row. [autoFocus] focuses the field and shows
+ * the keyboard when it enters the composition.
  */
 @Composable
 fun ParloTextField(
@@ -79,13 +83,16 @@ fun ParloTextField(
     singleLine: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = Int.MAX_VALUE,
+    backdrop: Backdrop = Backdrop.Card,
     container: Color = Color.Unspecified,
     autoFocus: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val fill = container.takeOrElse { colors.surfaceContainerHigh }
+    val fill = container.takeOrElse { colors.raisedOn(backdrop) }
+    // The clear button's cross is cut out of its disc in whatever lies under the field.
+    val cutOut = if (fill.alpha < 1f) colors.colorOf(backdrop) else fill
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     if (autoFocus) {
@@ -196,7 +203,7 @@ fun ParloTextField(
                                         ParloIcons.X,
                                         contentDescription = clearDescription,
                                         modifier = Modifier.size(12.dp),
-                                        tint = colors.surfaceContainerHigh,
+                                        tint = cutOut,
                                     )
                                 }
                             }
@@ -223,6 +230,7 @@ fun ParloTextField(
     singleLine: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = Int.MAX_VALUE,
+    backdrop: Backdrop = Backdrop.Card,
     container: Color = Color.Unspecified,
     autoFocus: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -247,6 +255,7 @@ fun ParloTextField(
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
+        backdrop = backdrop,
         container = container,
         autoFocus = autoFocus,
         keyboardOptions = keyboardOptions,

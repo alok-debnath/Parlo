@@ -78,7 +78,10 @@ import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.model.Recording
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -355,7 +358,7 @@ private fun RecordingRow(
                     pauseLabel = stringResource(R.string.feature_recordings_pause),
                     unavailableLabel = stringResource(R.string.feature_recordings_unavailable),
                     idleTint = MaterialTheme.colorScheme.onSurface,
-                    container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    container = MaterialTheme.colorScheme.raisedOn(Backdrop.Card),
                 )
             }
         }
@@ -383,21 +386,22 @@ private fun RecordingRow(
                             ParloIcons.PhoneFill,
                             contentDescription = stringResource(R.string.feature_recordings_call),
                             onClick = onCall,
-                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tint = ParloGreen,
+                            container = MaterialTheme.colorScheme.raisedOn(Backdrop.Card),
                         )
                     }
                     ParloIconButton(
                         ParloIcons.ShareNetwork,
                         contentDescription = stringResource(R.string.feature_recordings_share),
                         onClick = onShare,
-                        container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        container = MaterialTheme.colorScheme.raisedOn(Backdrop.Card),
                     )
                     ParloIconButton(
                         ParloIcons.Trash,
                         contentDescription = stringResource(R.string.feature_recordings_delete),
                         onClick = onDelete,
                         tint = MaterialTheme.colorScheme.error,
-                        container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        container = MaterialTheme.colorScheme.raisedOn(Backdrop.Card),
                     )
                 }
             }

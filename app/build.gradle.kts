@@ -28,6 +28,31 @@ val releaseSigning: Map<String, String>? = run {
     }
 }
 
+// Where a full build is published. "github" (-Pparlo.distribution=github, used by the release
+// workflow for the APK on GitHub) adds the in-app updater, core:updater, which downloads and
+// installs new GitHub releases and brings the REQUEST_INSTALL_PACKAGES permission with it. F-Droid
+// doesn't allow apps that update themselves, so every other full build (F-Droid's, local ones)
+// leaves that module out entirely, as does every play build, whatever the property says.
+val distribution: String? = providers.gradleProperty("parlo.distribution").orNull
+require(distribution == null || distribution == "github") {
+    "Unknown parlo.distribution \"$distribution\": use github, or leave it out"
+}
+val githubBuild = distribution == "github"
+
+// The version, MAJOR.MINOR.PATCH: -Pparlo.version=X.Y.Z, which the release workflow takes from the
+// tag (vX.Y.Z), or the fallback for local builds. versionCode follows from it, so every release
+// gets a higher one, as Android, Google Play and the in-app updater require.
+val parloVersion: String = providers.gradleProperty("parlo.version").orNull ?: "0.1.0"
+val parloVersionCode: Int = run {
+    val parts = Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(parloVersion)
+        ?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: Int.MAX_VALUE }
+    require(parts != null && parts.all { it <= 99 }) {
+        "parlo.version must be MAJOR.MINOR.PATCH with each part from 0 to 99, not \"$parloVersion\""
+    }
+    val (major, minor, patch) = parts
+    major * 10_000 + minor * 100 + patch
+}
+
 android {
     namespace = "io.github.alokdebnath.parlo"
 
@@ -44,8 +69,8 @@ android {
 
     defaultConfig {
         applicationId = "io.github.alokdebnath.parlo"
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = parloVersionCode
+        versionName = parloVersion
     }
 
     // Where the build goes. "full" (GitHub releases, F-Droid) has everything; "play" (Google Play)
@@ -61,6 +86,12 @@ android {
         create("play") {
             dimension = "distribution"
         }
+    }
+
+    sourceSets {
+        // Builds without the updater bind a stand-in that never offers an update.
+        named("play") { kotlin.srcDir("src/noUpdater/kotlin") }
+        if (!githubBuild) named("full") { kotlin.srcDir("src/noUpdater/kotlin") }
     }
 
     buildTypes {
@@ -105,6 +136,7 @@ dependencies {
     "fullImplementation"(projects.core.recorder)
     "fullImplementation"(projects.feature.recorder)
     "fullImplementation"(projects.recorder.daemon)
+    if (githubBuild) "fullImplementation"(projects.core.updater)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)

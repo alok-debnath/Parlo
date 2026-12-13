@@ -15,8 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 import kotlinx.coroutines.launch
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -24,15 +25,14 @@ private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 /**
  * A One UI bottom sheet: 28dp top corners on an opaque surface and a drag handle. [content]
  * gets a `close` that slides the sheet away first, then runs [onHidden] and the chosen action, so
- * picking an option never snaps the sheet off. Pass [containerColor] where the surroundings are
- * see-through (the call screen).
+ * picking an option never snaps the sheet off. It takes the overlay colour ([Backdrop.Overlay]),
+ * which the call screen's colours make opaque.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ParloSheet(
     onDismiss: () -> Unit,
     onHidden: () -> Unit = onDismiss,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     content: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -57,7 +57,7 @@ fun ParloSheet(
         onDismissRequest = { if (!closing) onDismiss() },
         sheetState = sheet,
         shape = SheetShape,
-        containerColor = containerColor,
+        containerColor = MaterialTheme.colorScheme.colorOf(Backdrop.Overlay),
     ) {
         // A sheet is its own window, so it watches for taps outside its text fields itself.
         KeyboardDismissOnTapOutside(Modifier.fillMaxWidth()) { Column { content(close) } }

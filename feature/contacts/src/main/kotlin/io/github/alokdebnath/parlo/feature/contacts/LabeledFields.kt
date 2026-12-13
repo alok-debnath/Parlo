@@ -48,6 +48,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.model.LabeledValue
 import kotlinx.coroutines.flow.first
 
@@ -260,7 +261,7 @@ private fun LabelPicker(kind: FieldKind, value: LabeledValue, onPick: (Int, Stri
             hint = stringResource(R.string.feature_contacts_custom_label),
             clearDescription = stringResource(R.string.feature_contacts_clear),
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
-            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+            backdrop = Backdrop.Overlay,
             autoFocus = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             onKeyboardAction = {

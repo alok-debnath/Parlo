@@ -47,6 +47,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.DuplicateReason
@@ -448,7 +449,7 @@ private fun TextPrompt(
             hint = stringResource(R.string.feature_contacts_group_name),
             clearDescription = stringResource(R.string.feature_contacts_clear),
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
-            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+            backdrop = Backdrop.Overlay,
             autoFocus = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             onKeyboardAction = { submit() },

@@ -34,6 +34,8 @@ import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 
 /**
  * A 48dp round icon button that presses in with a haptic tick instead of a ripple, so nothing
@@ -100,7 +102,8 @@ enum class ButtonStyle { Filled, Tonal, Text }
 
 /**
  * One UI's pill button: filled (accent), tonal (grey) or plain text, pressing in with a haptic
- * tick. Use it in place of Material's Button, FilledTonalButton and TextButton.
+ * tick. Use it in place of Material's Button, FilledTonalButton and TextButton. A tonal button
+ * takes the raised colour for [backdrop], the surface it sits on.
  */
 @Composable
 fun ParloButton(
@@ -112,11 +115,12 @@ fun ParloButton(
     icon: ImageVector? = null,
     contentColor: Color = Color.Unspecified,
     contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+    backdrop: Backdrop = Backdrop.Card,
 ) {
     val colors = MaterialTheme.colorScheme
     val (background, foreground) = when (style) {
         ButtonStyle.Filled -> colors.primary to colors.onPrimary
-        ButtonStyle.Tonal -> colors.surfaceContainerHighest to colors.onSurface
+        ButtonStyle.Tonal -> colors.raisedOn(backdrop) to colors.onSurface
         ButtonStyle.Text -> Color.Transparent to colors.primary
     }
     val fg by animateColorAsState(

@@ -76,7 +76,9 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloBackButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
 
 /**
@@ -389,7 +391,7 @@ private fun FadingText(text: String, modifier: Modifier = Modifier, content: @Co
 @Composable
 private fun Illustration(icon: ImageVector, done: Boolean) {
     val background by animateColorAsState(
-        if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.raisedOn(Backdrop.Page),
         ParloMotion.standard(),
         label = "illustration background",
     )

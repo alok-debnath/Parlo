@@ -15,7 +15,7 @@ The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 | Keypad with T9 contact search, speed dial, `tel:` links | Works |
 | In-call keypad that keeps what you typed, with Copy and Call after the call | Works |
 | Incoming and outgoing calls, hold, mute, speaker, Bluetooth, conference | Works |
-| Call screen designs: One UI, Classic or Poster (the caller's photo full screen), with frosted glass controls | Works |
+| Call screen designs: Poster (the caller's photo full screen), Aurora or Classic, with frosted glass controls and a live preview | Works |
 | Ringtone and vibration | Works. Android plays them, so silent mode, Do Not Disturb and contact ringtones apply |
 | Recents: grouped history, filters, search, expandable rows, undoable deletes | Works |
 | Contacts: favourites, frequently contacted, groups, editor, trash, duplicates, import and export | Works |
@@ -70,7 +70,19 @@ You need JDK 17 and the Android SDK with platform 37.2.
 
 Two flavors: `full` (GitHub and F-Droid) has everything; `play` (Google Play) leaves the call recorder out.
 
+The APK published on GitHub is built with `-Pparlo.distribution=github`, which adds the in-app updater (`core:updater`) and its install permission:
+
+```bash
+./gradlew :app:assembleFullRelease -Pparlo.distribution=github
+```
+
+Without the property, as F-Droid builds it (F-Droid doesn't allow apps that update themselves), the full build has no updater code and no install permission. Play builds never have it.
+
 The debug build installs as `io.github.alokdebnath.parlo.debug`, so it can sit next to a release build.
+
+## Releasing
+
+Push a tag `vMAJOR.MINOR.PATCH`, such as `v0.2.0`. The release workflow builds the signed GitHub APK and the Play bundle with `-Pparlo.version=0.2.0` and publishes them as a GitHub release. The version sets `versionName`, and `versionCode` follows from it as `major × 10000 + minor × 100 + patch` (0.2.0 is 200), so each part must stay at 99 or below and every release must have a higher version than the last. Builds without `-Pparlo.version` are 0.1.0 (versionCode 100).
 
 ## Project layout
 
@@ -83,6 +95,7 @@ The debug build installs as `io.github.alokdebnath.parlo.debug`, so it can sit n
 | `core:data` | Repositories |
 | `core:telecom` | Call registry, default-dialer role, placing calls |
 | `core:recording` | The recording interface every flavor uses |
+| `core:updater` | Checks GitHub for new releases, downloads, verifies and installs them (GitHub builds only) |
 | `core:adb`, `core:recorder` | Wireless debugging pairing, and starting and talking to the recorder (full flavor only) |
 | `feature:dialer`, `recents`, `contacts`, `search`, `recordings`, `settings`, `incall` | One module per screen |
 | `feature:recorder` | Record calls and voicemail settings (full flavor only) |
@@ -95,6 +108,7 @@ Built with Kotlin, Jetpack Compose with Material 3, Navigation 3, Hilt, Room, an
 
 - Recordings and call data stay on the phone. Android backup and device-to-device transfer are turned off for them.
 - Parlo has no analytics, no ads and no tracking.
+- The APK from GitHub asks GitHub for the newest release once a day, which you can turn off in Settings, About Parlo. The request carries nothing about you, your calls or your contacts; like any website, GitHub sees the address it comes from. Builds from F-Droid and Google Play never do this.
 
 ## Contributing
 

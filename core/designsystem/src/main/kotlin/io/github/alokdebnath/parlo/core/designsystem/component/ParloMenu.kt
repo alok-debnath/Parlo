@@ -85,6 +85,8 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -108,8 +110,8 @@ data class MenuEntry(
  * [HazeSourceHost] and the phone can blur (Android 12+); otherwise the card is opaque.
  *
  * Place it in the same box as its button; it positions itself over that box. [containerColor]
- * tints the glass, or fills the card when blur is unavailable; it defaults to the theme's raised
- * surface.
+ * tints the glass, or fills the card when blur is unavailable; it defaults to the overlay colour
+ * ([Backdrop.Overlay]).
  */
 @Composable
 fun ParloMenu(
@@ -126,7 +128,7 @@ fun ParloMenu(
             onDismiss,
             entries,
             containerColor.takeOrElse {
-                MaterialTheme.colorScheme.surfaceContainerHigh
+                MaterialTheme.colorScheme.colorOf(Backdrop.Overlay)
             },
         )
     }

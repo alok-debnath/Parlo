@@ -1,16 +1,15 @@
 package io.github.alokdebnath.parlo.navigation
 
-import androidx.activity.BackEventCompat
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -21,12 +20,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntryDecorator
@@ -37,7 +39,8 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.LocalScreenVisibilit
 /**
  * How screens move: Android's own page transition. Opening a screen slides it in a short way
  * from the right as it fades in, while the old one slides a short way left and fades out; going
- * back (including the predictive back gesture) reverses it. Every screen draws its own opaque
+ * back with a button reverses it. The back gesture moves the screens itself, as Android does
+ * between activities (see [CrossActivityBack]). Every screen draws its own opaque
  * background, so the two never show through each other. Switching tabs is a quick cross-fade,
  * because tabs are siblings, not a stack.
  */
@@ -56,26 +59,14 @@ internal object ScreenTransitions {
             (slideOutHorizontally(slide) { it / 10 } + fadeOut())
 
     /**
-     * The predictive back gesture, as Android draws it between screens: while the finger moves,
-     * the screen being left shrinks towards 90 % and drifts away from the edge it was swiped from,
-     * a rounded card over the screen it returns to, which grows back into place. Letting go
-     * finishes the motion and the card fades away; cancelling springs it back.
+     * Going back with the back gesture: by the time the back stack pops, the gesture has already
+     * moved both screens (see [CrossActivityBack]), so the screen returned to just appears where
+     * it already is, and the one left stays until it has faded out under the gesture's own motion.
      */
-    fun predictivePop(swipeEdge: Int): ContentTransform {
-        // Swiping from the left edge pushes the card right, and from the right edge, left.
-        val direction = if (swipeEdge == BackEventCompat.EDGE_RIGHT) -1 else 1
-        val linear = tween<Float>(DURATION, easing = LinearEasing)
-        val shift = tween<IntOffset>(DURATION, easing = LinearEasing)
-        return ContentTransform(
-            targetContentEnter = scaleIn(linear, initialScale = 0.95f) +
-                fadeIn(tween(DURATION, easing = LinearEasing), initialAlpha = 0.6f),
-            initialContentExit = scaleOut(linear, targetScale = 0.88f) +
-                slideOutHorizontally(shift) { direction * it / 8 } +
-                // Fades only in the last stretch, after the finger lets go.
-                fadeOut(tween(DURATION / 4, delayMillis = DURATION * 3 / 4, easing = LinearEasing)),
-            targetContentZIndex = -1f,
-        )
-    }
+    val afterGesture: ContentTransform = ContentTransform(
+        targetContentEnter = EnterTransition.None,
+        initialContentExit = fadeOut(snap(delayMillis = GESTURE_EXIT_DELAY)),
+    )
 
     private val fade: ContentTransform =
         fadeIn(tween(200, easing = LinearEasing)) togetherWith fadeOut(tween(120, easing = LinearEasing))
@@ -90,13 +81,22 @@ internal object ScreenTransitions {
 private const val DURATION = 400
 
 /**
+ * How long the screen a gesture leaves stays drawn after the pop: past the point where the
+ * gesture has faded it out (about 135 of its 450 ms, see CrossActivityBackMotion), with a few
+ * frames to spare.
+ */
+private const val GESTURE_EXIT_DELAY = 200
+
+/**
  * Draws every screen on an opaque background, with corners that round while the screen moves,
- * so a screen shrinking under the back gesture reads as a card lifted off the one beneath.
+ * so a screen sliding in or out reads as a card over the one beneath. During a back gesture it
+ * also moves the two screens [back] is moving, and dims the one returned to.
  */
 @Composable
-internal fun <T : Any> rememberScreenCardDecorator(): NavEntryDecorator<T> = remember {
+internal fun <T : Any> rememberScreenCardDecorator(back: CrossActivityBack): NavEntryDecorator<T> = remember(back) {
     NavEntryDecorator(
         decorate = { entry ->
+            val key = entry.contentKey
             val screenScope = LocalNavAnimatedContentScope.current
             val transition = screenScope.transition
             val corner = transition.animateDp(
@@ -104,22 +104,64 @@ internal fun <T : Any> rememberScreenCardDecorator(): NavEntryDecorator<T> = rem
                 label = "screen corner",
             ) { state -> if (state == EnterExitState.Visible) 0.dp else CARD_CORNER }
             val background = MaterialTheme.colorScheme.background
+            // The system dims the screen returned to more in the dark, where a light dim wouldn't show.
+            val scrim = if (background.luminance() < 0.5f) DARK_SCRIM else LIGHT_SCRIM
+            val view = LocalView.current
             Box(
                 Modifier
                     .fillMaxSize()
-                    // The corner is read while drawing, so a moving screen doesn't recompose
-                    // every frame.
-                    .graphicsLayer {
-                        val radius = corner.value
-                        clip = radius > 0.dp
-                        shape = if (radius > 0.dp) RoundedCornerShape(radius) else RectangleShape
-                    }
-                    .background(background),
+                    // The dimming covers the whole screen, around the shrunken card too, and is
+                    // drawn over the screen returned to, so the screen being left stays bright.
+                    .drawWithContent {
+                        drawContent()
+                        if (key == back.enteringKey) {
+                            val frame = back.frame(size, this)
+                            if (frame != null) drawRect(Color.Black, alpha = scrim * frame.scrim)
+                        }
+                    },
             ) {
-                CompositionLocalProvider(LocalScreenVisibility provides screenScope) { entry.Content() }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        // Read while drawing, so a moving screen doesn't recompose every frame.
+                        .graphicsLayer {
+                            val frame = if (key == back.closingKey || key == back.enteringKey) {
+                                back.frame(size, this)
+                            } else {
+                                null
+                            }
+                            val closing = key == back.closingKey
+                            val rect = if (closing) frame?.closing else frame?.entering
+                            if (frame != null && rect != null && size.width > 0f) {
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = rect.width / size.width
+                                scaleY = scaleX
+                                translationX = rect.left
+                                translationY = rect.top
+                                alpha = if (closing) frame.closingAlpha else 1f
+                                clip = true
+                                shape = RoundedCornerShape(view.windowCornerRadius(this))
+                            } else {
+                                val radius = corner.value
+                                clip = radius > 0.dp
+                                shape = if (radius > 0.dp) RoundedCornerShape(radius) else RectangleShape
+                            }
+                        }
+                        .background(background),
+                ) {
+                    // Shared elements stay put while a gesture moves the screens: Android's own back
+                    // gesture slides whole screens, and a piece flying between them would leave
+                    // the card it is drawn on.
+                    CompositionLocalProvider(
+                        LocalScreenVisibility provides screenScope.takeUnless { back.moves(key) },
+                    ) { entry.Content() }
+                }
             }
         },
     )
 }
+
+private const val LIGHT_SCRIM = 0.2f
+private const val DARK_SCRIM = 0.8f
 
 private val CARD_CORNER = 28.dp

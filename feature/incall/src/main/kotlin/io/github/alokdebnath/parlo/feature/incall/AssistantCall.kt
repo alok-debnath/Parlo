@@ -60,7 +60,7 @@ internal fun AssistantCall(
     call: OngoingCall,
     assistance: ActiveAssistance,
     state: InCallUiState,
-    viewModel: InCallViewModel,
+    viewModel: CallActions,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(vertical = 24.dp),

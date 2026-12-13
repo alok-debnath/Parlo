@@ -80,7 +80,7 @@ import kotlinx.coroutines.delay
 internal fun EndedCall(
     call: OngoingCall,
     state: InCallUiState,
-    viewModel: InCallViewModel,
+    viewModel: CallActions,
     poster: Boolean,
     /** Called on each action taken here, so the screen stays up a while longer. */
     onActed: () -> Unit,

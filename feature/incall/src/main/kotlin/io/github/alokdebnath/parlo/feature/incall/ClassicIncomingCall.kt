@@ -79,7 +79,7 @@ import kotlinx.coroutines.launch
  * chevrons that show the way. Message and voicemail sit small in the bottom corners.
  */
 @Composable
-internal fun ClassicIncomingCall(call: OngoingCall, state: InCallUiState, viewModel: InCallViewModel) {
+internal fun ClassicIncomingCall(call: OngoingCall, state: InCallUiState, viewModel: CallActions) {
     var showMessages by rememberSaveable(call.id) { mutableStateOf(false) }
     val caller = state.caller(call)
     val canMessage = CallCapability.RespondViaText in call.capabilities

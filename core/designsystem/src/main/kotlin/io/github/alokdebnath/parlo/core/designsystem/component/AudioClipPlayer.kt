@@ -66,7 +66,9 @@ import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -142,7 +144,7 @@ fun AudioClipPlayer(
             .height(48.dp)
             // A pill, like the Play button it grows from.
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Card))
             .padding(start = 2.dp, end = if (onClose != null) 2.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

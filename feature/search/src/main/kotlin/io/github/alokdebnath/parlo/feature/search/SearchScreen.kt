@@ -77,8 +77,11 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedContainerAcrossScreens
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.MatchKind
 import io.github.alokdebnath.parlo.core.model.NumberPresentation
@@ -249,7 +252,7 @@ private fun SearchField(field: TextFieldState, modifier: Modifier = Modifier) {
                         .sharedContainerAcrossScreens(SharedKeys.SEARCH, CircleShape)
                         .height(FIELD_HEIGHT)
                         .clip(RoundedCornerShape(FIELD_HEIGHT / 2))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page))
                         .padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -374,7 +377,7 @@ private fun CallButton(label: String, number: String, onCall: (String) -> Unit) 
         Modifier
             .size(TOUCH_TARGET)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Card))
             .pressable(onClick = { onCall(number) }, pressedScale = PressScale.Icon),
         contentAlignment = Alignment.Center,
     ) {
@@ -382,7 +385,7 @@ private fun CallButton(label: String, number: String, onCall: (String) -> Unit) 
             ParloIcons.PhoneFill,
             contentDescription = stringResource(R.string.feature_search_call, label),
             modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = ParloGreen,
         )
     }
 }

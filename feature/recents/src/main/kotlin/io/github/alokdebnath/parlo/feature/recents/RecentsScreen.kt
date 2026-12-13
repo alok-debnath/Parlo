@@ -77,6 +77,7 @@ import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
 import kotlinx.coroutines.launch
@@ -226,6 +227,7 @@ private fun RecentsList(
     val typedForgottenText = stringResource(R.string.feature_recents_typed_forgotten)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val updateAction = rememberUpdateAction(onUpdate = viewModel::updateApp)
     val resultsText = pluralStringResource(R.plurals.feature_recents_results, state.results.size, state.results.size)
     val noResultsText = stringResource(R.string.feature_recents_no_results, state.query.trim())
     LargeHeaderList(
@@ -280,6 +282,8 @@ private fun RecentsList(
                                     viewModel.showVoicemail()
                                     scope.launch { listState.animateScrollToItem(0) }
                                 }
+
+                                is RecentsNotice.AppUpdate -> updateAction(notice)
                             }
                         },
                         onDismiss = { viewModel.dismiss(notice) },
@@ -342,6 +346,7 @@ private fun RecentsList(
                                 text = stringResource(R.string.feature_recents_open_keypad),
                                 onClick = onOpenKeypad,
                                 style = ButtonStyle.Tonal,
+                                backdrop = Backdrop.Page,
                             )
                         }
                     } else {
@@ -373,6 +378,7 @@ private fun RecentsList(
                         RecentRow(
                             group = group,
                             name = item.name,
+                            photoUri = state.photos[item.group.latest.number],
                             match = item.match,
                             recordings = item.recordings,
                             voiceMessages = item.voiceMessages,

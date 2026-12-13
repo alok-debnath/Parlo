@@ -296,7 +296,7 @@ internal fun PosterHeader(
  * buttons, so TalkBack needs nothing extra.
  */
 @Composable
-internal fun PosterIncomingCall(call: OngoingCall, state: InCallUiState, viewModel: InCallViewModel) {
+internal fun PosterIncomingCall(call: OngoingCall, state: InCallUiState, viewModel: CallActions) {
     var showMessages by rememberSaveable { mutableStateOf(false) }
     // One decision per call; if Telecom doesn't act on it, the buttons come back after a moment.
     var decided by remember { mutableStateOf(false) }

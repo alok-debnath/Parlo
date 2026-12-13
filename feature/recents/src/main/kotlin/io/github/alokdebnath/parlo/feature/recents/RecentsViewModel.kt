@@ -18,6 +18,7 @@ import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.repository.VoiceMessagesRepository
 import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
+import io.github.alokdebnath.parlo.core.data.updates.AppUpdates
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
@@ -98,6 +99,11 @@ data class RecentsUiState(
     val selected: Set<Long> = emptySet(),
     /** Current contact names by number, fresher than the call log's cached names. */
     val names: Map<String, String?> = emptyMap(),
+    /**
+     * Current contact photos by number: the call log only caches the photo a contact had at the
+     * time of the call, so one added since would otherwise never show.
+     */
+    val photos: Map<String, String?> = emptyMap(),
     /** Call recordings by the call log entry they belong to. */
     val recordings: Map<Long, List<Recording>> = emptyMap(),
     /** Messages callers left with the call assistant, by the call they were left in. */
@@ -133,6 +139,7 @@ class RecentsViewModel @Inject constructor(
     callAssistance: CallAssistance,
     private val callRecording: CallRecording,
     private val dismissals: RecentsDismissals,
+    private val appUpdates: AppUpdates,
     /** Commits deletes even after the screen's view model is gone. */
     @ApplicationScope private val committer: CoroutineScope,
 ) : ViewModel() {
@@ -145,6 +152,7 @@ class RecentsViewModel @Inject constructor(
     private val expanded = MutableStateFlow<Long?>(null)
     private val selected = MutableStateFlow<Set<Long>>(emptySet())
     private val names = MutableStateFlow<Map<String, String?>>(emptyMap())
+    private val photos = MutableStateFlow<Map<String, String?>>(emptyMap())
 
     /**
      * Calls hidden from the list because they were deleted: the undoable batch and any batch
@@ -171,9 +179,9 @@ class RecentsViewModel @Inject constructor(
         combine(callRecording.paused.onEach(dismissals::recorderPausedChanged), callRecording.resumeAction, ::Pair),
         combine(callAssistance.enabled, callAssistance.carrierBackupOff, ::Pair),
         voiceMessagesRepository.observeMessages().map { messages -> messages.filter { it.isNew }.map { it.id } },
-        resuming,
-        dismissals.state,
-    ) { (paused, action), (assistant, carrierOff), newIds, starting, dismissed ->
+        combine(resuming, dismissals.state, ::Pair),
+        combine(appUpdates.status, appUpdates.dismissedVersion, ::Pair),
+    ) { (paused, action), (assistant, carrierOff), newIds, (starting, dismissed), (update, dismissedUpdate) ->
         recentsNotices(
             RecentsNoticeInput(
                 recorderStopped = paused,
@@ -183,6 +191,8 @@ class RecentsViewModel @Inject constructor(
                 carrierBackupOff = carrierOff,
                 newVoiceMessageIds = if (voicemailSupported) newIds else emptyList(),
                 dismissals = dismissed,
+                update = update,
+                dismissedUpdate = dismissedUpdate,
             ),
         )
     }.onEach { lastNotices = it }
@@ -275,7 +285,8 @@ class RecentsViewModel @Inject constructor(
         view,
         names,
         permission,
-    ) { listed, options, names, granted ->
+        photos,
+    ) { listed, options, names, granted, photos ->
         val attached = listed.attached
         RecentsUiState(
             loading = false,
@@ -295,6 +306,7 @@ class RecentsViewModel @Inject constructor(
             expandedKey = options.expanded,
             selected = options.selected,
             names = names,
+            photos = photos,
             recordings = attached.recordings,
             voiceMessages = attached.voiceMessages,
             unmatchedVoiceMessages = if (options.query.isBlank() &&
@@ -387,7 +399,13 @@ class RecentsViewModel @Inject constructor(
     }
 
     /** Hides [notice] until it is needed again. */
-    fun dismiss(notice: RecentsNotice) = dismissals.dismiss(notice)
+    fun dismiss(notice: RecentsNotice) = when (notice) {
+        is RecentsNotice.AppUpdate -> appUpdates.dismiss(notice.version)
+        else -> dismissals.dismiss(notice)
+    }
+
+    /** The update card's "Update", "Install" or "Try again". */
+    fun updateApp() = appUpdates.update()
 
     /** Shows the voicemail tab, for the voice messages card's "Listen". */
     fun showVoicemail() = setFilter(RecentsFilter.Voicemail)
@@ -506,9 +524,10 @@ class RecentsViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             missing.chunked(LOOKUP_BATCH).forEach { batch ->
                 val found = coroutineScope {
-                    batch.map { number -> async { number to callerInfo.lookup(number).name } }.awaitAll()
+                    batch.map { number -> async { number to callerInfo.lookup(number) } }.awaitAll()
                 }
-                names.update { it + found }
+                names.update { it + found.map { (number, info) -> number to info.name } }
+                photos.update { it + found.map { (number, info) -> number to info.photoUri } }
             }
         }
     }

@@ -18,18 +18,20 @@ val ParloRed = Color(0xFFE5534B)
 /** Answering a call and outgoing calls. A white icon on it reads at about 3.6:1, fine for icons. */
 val ParloGreen = Color(0xFF2E9A5A)
 
-/** Icon colours for the call and message actions, as One UI paints them. */
-val ActionGreen = Color(0xFF1FA350)
-val ActionBlue = Color(0xFF2B8DF2)
+/**
+ * The message action's icon colour, as One UI paints it (calls use [ParloGreen]). Deep enough to
+ * read at 3:1 on a grey button in light mode and bright enough on dark ones.
+ */
+val ActionBlue = Color(0xFF1F80E0)
 
-/** WhatsApp green, muted a little so it sits with the other action colours. */
-val ActionWhatsApp = Color(0xFF25B35A)
+/** WhatsApp green, deepened like [ActionBlue] so the icon reads on light grey buttons. */
+val ActionWhatsApp = Color(0xFF1B984E)
 
 /** The recording mark and other reds on the dark call screen. */
 val ParloRedOnDark = Color(0xFFFF7A70)
 
 /** Text-safe reds: [ParloRed] is for fills, these for text on light and dark surfaces. */
-internal val RedText = Color(0xFFC2433C)
+internal val RedText = Color(0xFFB83E37)
 internal val RedTextDark = Color(0xFFEB8A84)
 
 private val Blue = Color(0xFF4A5E96)
@@ -57,12 +59,15 @@ val ParloLight: ColorScheme = lightColorScheme(
     surface = Color(0xFFF4F4F6),
     onSurface = Color(0xFF1C1C1F),
     surfaceVariant = Color(0xFFE6E6EB),
-    onSurfaceVariant = Color(0xFF6B6B75),
+    onSurfaceVariant = Color(0xFF65656E),
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = Color(0xFFFAFAFB),
     surfaceContainer = Color(0xFFFFFFFF),
     surfaceContainerHigh = Color(0xFFEDEDF1),
     surfaceContainerHighest = Color(0xFFE4E4E9),
+    // Raised on the page, and the colour of dialogs, sheets and menus: see Backdrop.
+    surfaceBright = Color.White,
+    surfaceDim = Color(0xFFDCDCE1),
     outline = Color(0xFF8E8E99),
     outlineVariant = Color(0xFFD9D9E0),
     inverseSurface = Color(0xFF2C2C30),
@@ -99,6 +104,8 @@ val ParloDark: ColorScheme = darkColorScheme(
     surfaceContainer = Color(0xFF18181B),
     surfaceContainerHigh = Color(0xFF242428),
     surfaceContainerHighest = Color(0xFF303035),
+    surfaceBright = Color(0xFF242428),
+    surfaceDim = Color(0xFF050506),
     outline = Color(0xFF6E6E78),
     outlineVariant = Color(0xFF38383C),
     inverseSurface = Color(0xFFF2F2F7),

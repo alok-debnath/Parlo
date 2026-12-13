@@ -44,6 +44,7 @@ include(":core:telecom")
 include(":core:adb")
 include(":core:recorder")
 include(":core:recording")
+include(":core:updater")
 
 include(":feature:dialer")
 include(":feature:recents")

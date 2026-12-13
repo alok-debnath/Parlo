@@ -1,7 +1,6 @@
 package io.github.alokdebnath.parlo.feature.incall
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +38,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.SectionHeader
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallAudio
 import io.github.alokdebnath.parlo.core.model.CallCapability
@@ -46,24 +46,9 @@ import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
 
-/** The call screen's sheet: the shared [ParloSheet] on an opaque container (the screen's own are see-through). */
-@Composable
-private fun CallSheet(
-    onDismiss: () -> Unit,
-    onHidden: () -> Unit = onDismiss,
-    content: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
-) {
-    ParloSheet(
-        onDismiss = onDismiss,
-        onHidden = onHidden,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        content = content,
-    )
-}
-
 @Composable
 internal fun AudioRouteSheet(audio: CallAudio, onSelect: (AudioRoute) -> Unit, onDismiss: () -> Unit) {
-    CallSheet(onDismiss) { close ->
+    ParloSheet(onDismiss) { close ->
         SectionHeader(stringResource(R.string.feature_incall_audio_title))
         audio.available.forEach { route ->
             val (icon, label) = route.iconAndLabel()
@@ -103,7 +88,7 @@ private fun AudioRoute.iconAndLabel(): Pair<ImageVector, String> = when (this) {
 @Composable
 internal fun QuickDeclineSheet(messages: List<String>, onSend: (String) -> Unit, onDismiss: () -> Unit) {
     val custom = rememberTextFieldState()
-    CallSheet(onDismiss) { close ->
+    ParloSheet(onDismiss) { close ->
         SectionHeader(stringResource(R.string.feature_incall_decline_with_message))
         messages.forEach { message ->
             ParloRow(title = message, onClick = { close { onSend(message) } })
@@ -120,6 +105,7 @@ internal fun QuickDeclineSheet(messages: List<String>, onSend: (String) -> Unit,
                 state = custom,
                 hint = stringResource(R.string.feature_incall_write_message),
                 clearDescription = stringResource(R.string.feature_incall_clear),
+                backdrop = Backdrop.Overlay,
                 modifier = Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 onKeyboardAction = {
@@ -146,7 +132,7 @@ internal fun AccountSheet(
 ) {
     var remember by remember { mutableStateOf(false) }
     // Dismissing without choosing hangs up; choosing a SIM must not, so it only hides the sheet.
-    CallSheet(onDismiss, onHidden = {}) { close ->
+    ParloSheet(onDismiss, onHidden = {}) { close ->
         SectionHeader(stringResource(R.string.feature_incall_choose_sim))
         accounts.forEach { account ->
             ParloRow(
@@ -184,7 +170,7 @@ internal fun ConferenceSheet(
     onRemove: (OngoingCall) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    CallSheet(onDismiss) { close ->
+    ParloSheet(onDismiss) { close ->
         LaunchedEffect(conferenceActive) { if (!conferenceActive) close {} }
         SectionHeader(stringResource(R.string.feature_incall_conference_title))
         children.forEach { child ->
@@ -200,6 +186,7 @@ internal fun ConferenceSheet(
                                 text = stringResource(R.string.feature_incall_private),
                                 onClick = { onSeparate(child) },
                                 style = ButtonStyle.Tonal,
+                                backdrop = Backdrop.Overlay,
                                 contentPadding = ChipPadding,
                             )
                         }
@@ -208,6 +195,7 @@ internal fun ConferenceSheet(
                                 text = stringResource(R.string.feature_incall_remove),
                                 onClick = { onRemove(child) },
                                 style = ButtonStyle.Tonal,
+                                backdrop = Backdrop.Overlay,
                                 contentPadding = ChipPadding,
                             )
                         }

@@ -50,7 +50,7 @@ fun RowDivider(modifier: Modifier = Modifier, start: Dp = ParloSpacing.rowInset,
     )
 }
 
-private const val DIVIDER_ALPHA = 0.5f
+internal const val DIVIDER_ALPHA = 0.5f
 
 /** The corner radius of One UI cards across the app. */
 val CARD_RADIUS = 26.dp

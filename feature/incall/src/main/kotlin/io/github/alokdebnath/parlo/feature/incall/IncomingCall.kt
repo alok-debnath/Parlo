@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 
 /** The ringing screen: who is calling, a pulsing avatar, and the answer slider. */
 @Composable
-internal fun IncomingCall(call: OngoingCall, state: InCallUiState, viewModel: InCallViewModel) {
+internal fun IncomingCall(call: OngoingCall, state: InCallUiState, viewModel: CallActions) {
     var showMessages by rememberSaveable { mutableStateOf(false) }
     val caller = state.caller(call)
     val entrance = remember { Animatable(0f) }

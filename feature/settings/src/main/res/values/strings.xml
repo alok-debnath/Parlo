@@ -56,9 +56,10 @@
     <string name="feature_settings_display_full">Full screen</string>
     <string name="feature_settings_display_popup">Pop-up</string>
     <string name="feature_settings_style_title">Call screen design</string>
-    <string name="feature_settings_style_oneui">One UI</string>
+    <string name="feature_settings_style_oneui">Aurora</string>
     <string name="feature_settings_style_classic">Classic</string>
     <string name="feature_settings_style_poster">Poster</string>
+    <string name="feature_settings_style_preview">Preview call screen</string>
     <string name="feature_settings_display_summary">When the phone is locked, incoming calls always fill the screen.</string>
 
     <!-- Call alerts -->
@@ -127,6 +128,27 @@
     <string name="feature_settings_source">Source code</string>
     <string name="feature_settings_notices">Open-source notices</string>
     <string name="feature_settings_notices_summary">Fonts and libraries Parlo is built with</string>
+
+    <!-- About: updates (GitHub builds only) -->
+    <string name="feature_settings_update">Software update</string>
+    <string name="feature_settings_update_unknown">Tap to look for a newer Parlo</string>
+    <string name="feature_settings_update_checking">Checking…</string>
+    <string name="feature_settings_update_up_to_date">Parlo is up to date</string>
+    <string name="feature_settings_update_offline">Couldn\'t check. Connect to the internet, then tap to try again.</string>
+    <string name="feature_settings_update_no_info">No update information right now. Try again later.</string>
+    <string name="feature_settings_update_available">Version %1$s is available. Tap to download and install it.</string>
+    <string name="feature_settings_update_downloading">Downloading version %1$s… %2$d%%</string>
+    <string name="feature_settings_update_verifying">Checking the download…</string>
+    <string name="feature_settings_update_permission">Android asks first: tap, turn on “Allow from this source”, then come back here.</string>
+    <string name="feature_settings_update_installing">Tap Update on Android\'s screen to finish. Tap here if it didn\'t open.</string>
+    <string name="feature_settings_update_failed_download">The download didn\'t finish. Tap to try again.</string>
+    <string name="feature_settings_update_failed_genuine">This download isn\'t from Parlo\'s developer, so it wasn\'t installed.</string>
+    <string name="feature_settings_update_failed_newer">This download isn\'t newer than your Parlo, so it wasn\'t installed.</string>
+    <string name="feature_settings_update_failed_install">Android couldn\'t install the update. Tap to try again.</string>
+    <string name="feature_settings_update_auto">Check for updates automatically</string>
+    <string name="feature_settings_update_auto_summary">Once a day. Asks GitHub for the newest version number; nothing about your calls, contacts or settings goes with it.</string>
+    <string name="feature_settings_update_notes">What\'s new</string>
+    <string name="feature_settings_update_notes_summary">Release notes on GitHub</string>
     <string name="feature_settings_contacts_to_display">Contacts to display</string>
     <plurals name="feature_settings_contact_count">
         <item quantity="one">%d contact</item>
