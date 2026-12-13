@@ -111,7 +111,7 @@ Parlo stands on the work of many open-source projects. Thank you to all of them.
 - [ShizuCallRecorder](https://github.com/kitsumed/ShizuCallRecorder): showed that two-way call recording works without root through a shell-level helper.
 - [JemRec](https://github.com/jemcik/JemRec): showed how to start that helper over the phone's own wireless debugging, without a computer.
 - [scrcpy](https://github.com/Genymobile/scrcpy): its audio workarounds showed how the shell user can capture call audio; Parlo's recorder follows the same approach.
-- [Shizuku](https://github.com/RikkaApps/Shizuku): the shell-access service Parlo can use to start its recorder.
+- [Shizuku](https://github.com/RikkaApps/Shizuku) and [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next): the shell-access service Parlo can use to start its recorder.
 
 **Code and assets**
 

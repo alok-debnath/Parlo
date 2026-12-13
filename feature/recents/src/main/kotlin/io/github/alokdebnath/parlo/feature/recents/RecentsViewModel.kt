@@ -28,6 +28,7 @@ import io.github.alokdebnath.parlo.core.model.assignVoiceMessages
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import io.github.alokdebnath.parlo.core.recording.CallRecording
+import io.github.alokdebnath.parlo.core.recording.ResumeAction
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import java.time.LocalDate
 import javax.inject.Inject
@@ -161,16 +162,17 @@ class RecentsViewModel @Inject constructor(
 
     /** The cards worth a look above the list; empty when nothing needs the user. */
     val notices: StateFlow<List<RecentsNotice>> = combine(
-        callRecording.paused.onEach(dismissals::recorderPausedChanged),
+        combine(callRecording.paused.onEach(dismissals::recorderPausedChanged), callRecording.resumeAction, ::Pair),
         combine(callAssistance.enabled, callAssistance.carrierBackupOff, ::Pair),
         voiceMessagesRepository.observeMessages().map { messages -> messages.filter { it.isNew }.map { it.id } },
         resuming,
         dismissals.state,
-    ) { paused, (assistant, carrierOff), newIds, starting, dismissed ->
+    ) { (paused, action), (assistant, carrierOff), newIds, starting, dismissed ->
         recentsNotices(
             RecentsNoticeInput(
                 recorderStopped = paused,
                 resuming = starting,
+                resumeAction = action,
                 assistantEnabled = assistant,
                 carrierBackupOff = carrierOff,
                 newVoiceMessageIds = if (voicemailSupported) newIds else emptyList(),
@@ -323,11 +325,38 @@ class RecentsViewModel @Inject constructor(
         viewModelScope.launch { callRecording.refreshStatus() }
     }
 
+    /** Set once a start by itself was tried during the current pause, so a failure is not retried in a loop. */
+    private var resumedThisPause = false
+
+    init {
+        // Root (and Shizuku while it runs) bring the recorder back with no tap: the card only shows
+        // it starting, and offers the tap if that fails.
+        viewModelScope.launch {
+            combine(callRecording.paused, callRecording.resumeAction, ::Pair).collect { (paused, action) ->
+                if (!paused) resumedThisPause = false
+                if (shouldResumeByItself(paused, action, resuming.value, resumedThisPause)) {
+                    resumedThisPause = true
+                    startRecorder(openSetupOnFailure = false)
+                }
+            }
+        }
+    }
+
     /**
-     * "Turn on": starts the recorder on the app scope, so leaving Recents does not cancel it.
-     * [needsUser] fires when that needs the user, such as wireless debugging.
+     * The paused card's action: starts the recorder on the app scope, so leaving Recents does not
+     * cancel it, or opens the setup page when the way it was set up needs the user there (a
+     * computer, Shizuku stopped). [needsUser] fires when starting needs the user after all, such
+     * as wireless debugging being off.
      */
-    fun resumeRecording() {
+    fun resumeRecording(action: ResumeAction = ResumeAction.TurnOn) {
+        if (action == ResumeAction.OpenSetup) {
+            _needsUser.tryEmit(Unit)
+            return
+        }
+        startRecorder(openSetupOnFailure = true)
+    }
+
+    private fun startRecorder(openSetupOnFailure: Boolean) {
         if (!resuming.compareAndSet(expect = false, update = true)) return
         committer.launch {
             val started = try {
@@ -335,7 +364,7 @@ class RecentsViewModel @Inject constructor(
             } finally {
                 resuming.value = false
             }
-            if (!started) _needsUser.tryEmit(Unit)
+            if (!started && openSetupOnFailure) _needsUser.tryEmit(Unit)
         }
     }
 

@@ -91,7 +91,7 @@ class CallAssistantSettingsViewModel @Inject constructor(
     ) { current, recorderState, clipStates, preview, (voiceLanguages, notice) ->
         CallAssistantUiState(
             settings = current,
-            recorderSetUp = recorderState.availability != RecorderAvailability.NotPaired,
+            recorderSetUp = recorderState.availability != RecorderAvailability.NotSetUp,
             clips = clipStates,
             previewing = preview,
             voices = voiceLanguages,

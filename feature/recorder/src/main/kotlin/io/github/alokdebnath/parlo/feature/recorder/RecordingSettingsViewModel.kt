@@ -1,36 +1,66 @@
 package io.github.alokdebnath.parlo.feature.recorder
 
-import android.content.Context
-import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.RecordingSettings
+import io.github.alokdebnath.parlo.core.recorder.RecorderAvailability
 import io.github.alokdebnath.parlo.core.recorder.RecorderManager
+import io.github.alokdebnath.parlo.core.recorder.RecorderRoute
 import io.github.alokdebnath.parlo.core.recorder.RecorderState
 import io.github.alokdebnath.parlo.core.recorder.RestoreRecordings
 import io.github.alokdebnath.parlo.core.recorder.RestoreResult
+import io.github.alokdebnath.parlo.core.recorder.RouteOption
+import io.github.alokdebnath.parlo.core.recorder.SetupFacts
+import io.github.alokdebnath.parlo.core.recorder.SetupPhase
+import io.github.alokdebnath.parlo.core.recorder.SetupStep
+import io.github.alokdebnath.parlo.core.recorder.routeOptions
+import io.github.alokdebnath.parlo.core.recorder.setupPhase
+import io.github.alokdebnath.parlo.core.recorder.shouldAutoStart
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class RecordingSettingsUiState(
     val recorder: RecorderState = RecorderState(),
     val settings: RecordingSettings = RecordingSettings(),
-    val developerOptionsOn: Boolean = false,
+    /** What the setup guide last read from the phone; null until the first read is in. */
+    val facts: SetupFacts? = null,
+    /** A step's own action is under way (waiting for the root app or Shizuku's prompt). */
+    val busyStep: SetupStep? = null,
+    val stoppedByUser: Boolean = false,
     val assistantEnabled: Boolean = false,
     val assistantRingSeconds: Int = 0,
     val restore: RestoreStatus = RestoreStatus.Idle,
-)
+) {
+    /** True while the recorder runs, started by the way chosen. */
+    val running: Boolean
+        get() = facts?.running == true && recorder.availability == RecorderAvailability.Running && recorder.setUp
+
+    /** What the top of the page shows; null until the phone has been read, so nothing jumps. */
+    val phase: SetupPhase?
+        get() = facts?.let { setupPhase(recorder.route, it.copy(running = running)) }
+
+    val routes: List<RouteOption> get() = facts?.let(::routeOptions).orEmpty()
+
+    val starting: Boolean get() = recorder.availability == RecorderAvailability.Starting
+}
 
 sealed interface RestoreStatus {
     data object Idle : RestoreStatus
@@ -45,56 +75,132 @@ sealed interface RestoreStatus {
     data class Done(val result: RestoreResult) : RestoreStatus
 }
 
+/** What the guide reads from the phone, plus the step actions in progress. */
+private data class GuideState(
+    val facts: SetupFacts? = null,
+    val busyStep: SetupStep? = null,
+    val stoppedByUser: Boolean = false,
+)
+
 @HiltViewModel
 class RecordingSettingsViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val recorder: RecorderManager,
     private val settings: SettingsRepository,
     private val restoreRecordings: RestoreRecordings,
 ) : ViewModel() {
-    private val developerOptions = MutableStateFlow(developerOptionsOn())
+    private val guide = MutableStateFlow(GuideState())
     private val restore = MutableStateFlow<RestoreStatus>(RestoreStatus.Idle)
+    private var watching: Job? = null
 
     val uiState: StateFlow<RecordingSettingsUiState> =
         combine(
             recorder.state,
             settings.recordingSettings,
-            developerOptions,
+            guide,
             settings.callAssistantSettings,
             restore,
-        ) { recorderState, recording, developer, assistant, restoreStatus ->
+        ) { recorderState, recording, guideState, assistant, restoreStatus ->
             RecordingSettingsUiState(
-                recorderState,
-                recording,
-                developer,
-                assistant.enabled,
-                assistant.ringSeconds,
-                restoreStatus,
+                recorder = recorderState,
+                settings = recording,
+                facts = guideState.facts,
+                busyStep = guideState.busyStep,
+                stoppedByUser = guideState.stoppedByUser,
+                assistantEnabled = assistant.enabled,
+                assistantRingSeconds = assistant.ringSeconds,
+                restore = restoreStatus,
             )
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordingSettingsUiState())
 
-    /** Re-reads what may have changed while the user was in system Settings. */
-    fun refresh() {
-        developerOptions.value = developerOptionsOn()
-        viewModelScope.launch { recorder.refresh() }
-    }
-
-    /** Whether the recorder answers and accepts the app right now; also updates the status card. */
-    suspend fun check(): Boolean = recorder.verify()
-
-    fun startRecorder() {
+    init {
+        // A problem belongs to the step it happened on: once that step is behind the user, it goes.
         viewModelScope.launch {
-            recorder.ensureRunning(settings.recordingSettings.first().mode == RecorderMode.KeepRunning)
+            uiState.map { (it.phase as? SetupPhase.Steps)?.current }.distinctUntilChanged().collect {
+                recorder.clearProblem()
+            }
+        }
+        // The last step needs no tap: start the recorder as soon as everything before it is done.
+        viewModelScope.launch {
+            uiState.collect { state ->
+                val phase = state.phase ?: return@collect
+                // Only while the page is on screen, from facts read just now.
+                if (watching?.isActive != true) return@collect
+                val failed = state.recorder.problem != null
+                if (state.busyStep == null && shouldAutoStart(phase, state.stoppedByUser, state.starting, failed)) {
+                    startForSetup()
+                }
+            }
         }
     }
 
-    fun stopRecorder() {
-        viewModelScope.launch { recorder.shutDown() }
+    /**
+     * Reads the phone every few seconds while the page is on screen, so each step ticks itself off
+     * as soon as the user has done it in system Settings or another app. [stop] ends it.
+     */
+    fun watch() {
+        if (watching?.isActive == true) return
+        watching = viewModelScope.launch {
+            while (isActive) {
+                readFacts()
+                delay(WATCH_MILLIS)
+            }
+        }
     }
 
-    fun unpair() {
-        viewModelScope.launch { recorder.unpair() }
+    fun stop() {
+        watching?.cancel()
+        watching = null
+    }
+
+    private suspend fun readFacts() {
+        val facts = recorder.setupFacts()
+        val stopped = withContext(Dispatchers.IO) { recorder.isStoppedByUser() }
+        guide.update { it.copy(facts = facts, stoppedByUser = stopped) }
+    }
+
+    fun chooseRoute(route: RecorderRoute?) {
+        viewModelScope.launch {
+            recorder.chooseRoute(route)
+            readFacts()
+        }
+    }
+
+    /** The current step's main action, for the steps Parlo does itself (the rest open other screens). */
+    fun runStep(step: SetupStep) {
+        if (guide.value.busyStep != null) return
+        guide.update { it.copy(busyStep = step) }
+        viewModelScope.launch {
+            try {
+                when (step) {
+                    SetupStep.AllowRoot -> recorder.requestRootAccess()
+                    SetupStep.AllowShizuku -> recorder.requestShizukuPermission()
+                    SetupStep.StartRecorder -> startForSetup()
+                    else -> Unit
+                }
+                readFacts()
+            } finally {
+                guide.update { it.copy(busyStep = null) }
+            }
+        }
+    }
+
+    /** "Try again" after a failed start: forgets the failure so the start runs. */
+    fun retry() {
+        recorder.clearProblem()
+        runStep(SetupStep.StartRecorder)
+    }
+
+    private suspend fun startForSetup() {
+        recorder.startForSetup(settings.recordingSettings.first().mode == RecorderMode.KeepRunning)
+        readFacts()
+    }
+
+    fun stopRecorder() {
+        viewModelScope.launch {
+            recorder.shutDown()
+            readFacts()
+        }
     }
 
     /** The audio permission was refused; [permanent] when the system will not ask again. */
@@ -126,6 +232,8 @@ class RecordingSettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.updateRecordingSettings(transform) }
     }
 
-    private fun developerOptionsOn() =
-        Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+    private companion object {
+        /** Gentle enough to cost nothing, quick enough that a step seems to tick itself. */
+        const val WATCH_MILLIS = 1_500L
+    }
 }

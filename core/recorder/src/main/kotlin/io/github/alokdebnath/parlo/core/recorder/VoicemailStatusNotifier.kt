@@ -125,6 +125,18 @@ class VoicemailStatusNotifier @Inject constructor(
         NotificationManagerCompat.from(context).cancel(TAG, NOTIFICATION_ID)
     }
 
+    /** Shown while the recorder starts by itself, on Android 11 and older where the work needs one. */
+    internal fun autoStartNotification(): Notification {
+        ensureChannel()
+        return NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_recorder_notification)
+            .setContentTitle(context.getString(R.string.core_recorder_auto_starting))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .build()
+    }
+
     /** The "Starting…" notice, shown by the work that starts the recorder while it runs. */
     internal fun startingNotification(): Notification =
         buildNotice(context.getString(R.string.core_recorder_paused_starting), actions = false)

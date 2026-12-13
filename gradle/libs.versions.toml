@@ -34,6 +34,7 @@ navigation3 = "1.2.2"
 paging = "3.5.3"
 room = "2.8.5"
 serialization = "1.13.0"
+shizuku = "13.1.5"
 work = "2.12.0"
 
 # Tests
@@ -95,6 +96,9 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 ez-vcard = { module = "com.googlecode.ez-vcard:ez-vcard", version.ref = "ezVcard" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 libphonenumber = { module = "com.googlecode.libphonenumber:libphonenumber", version.ref = "libphonenumber" }
+# Shizuku: starts the recorder through the Shizuku app (full build only).
+shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
+shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 
 # Tests
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }

@@ -21,7 +21,7 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <!-- After a restart the recorder is gone; tell the user if voicemail depends on it. -->
+    <!-- After a restart the recorder is gone: start it again (root), or tell the user if voicemail depends on it. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <queries>
@@ -29,6 +29,14 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Recorder setup: Shizuku, and root apps (whose su KernelSU and APatch hide until allowed). -->
+        <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.topjohnwu.magisk" />
+        <package android:name="io.github.vvb2060.magisk" />
+        <package android:name="io.github.huskydg.magisk" />
+        <package android:name="me.weishu.kernelsu" />
+        <package android:name="com.rifsxd.ksunext" />
+        <package android:name="me.bmax.apatch" />
     </queries>
 
     <application>
@@ -43,6 +51,18 @@
             android:grantUriPermissions="false"
             android:readPermission="android.permission.DUMP"
             android:writePermission="android.permission.DUMP" />
+
+        <!--
+            Shizuku hands Parlo its binder through this provider. Only the system (which Shizuku's
+            service acts through) holds the permission it requires.
+        -->
+        <provider
+            android:name=".RecorderShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

@@ -38,6 +38,7 @@ import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
+import io.github.alokdebnath.parlo.core.recording.ResumeAction
 
 /**
  * One notice card: a tinted icon, what needs a look in a line or two, a text action and a cross.
@@ -72,6 +73,9 @@ internal fun NoticeCard(
                     if (both) R.string.feature_recents_notice_paused_both else R.string.feature_recents_notice_paused,
                 ),
                 when {
+                    notice.starting && notice.action == ResumeAction.StartsItself ->
+                        stringResource(R.string.feature_recents_notice_starting_itself)
+
                     notice.starting -> stringResource(R.string.feature_recents_notice_starting)
 
                     both && notice.noCarrierBackup ->
@@ -81,7 +85,13 @@ internal fun NoticeCard(
 
                     else -> stringResource(R.string.feature_recents_notice_paused_summary)
                 },
-                stringResource(R.string.feature_recents_notice_turn_on),
+                stringResource(
+                    when (notice.action) {
+                        ResumeAction.OpenSetup -> R.string.feature_recents_notice_set_up
+                        ResumeAction.StartsItself -> R.string.feature_recents_notice_try_again
+                        ResumeAction.TurnOn -> R.string.feature_recents_notice_turn_on
+                    },
+                ),
             )
         }
 

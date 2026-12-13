@@ -2,7 +2,10 @@ package io.github.alokdebnath.parlo.core.recorder
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.adb.AdbConnection
@@ -36,10 +39,10 @@ import kotlinx.coroutines.withContext
 
 /** Whether calls can be recorded right now. */
 enum class RecorderAvailability {
-    /** Parlo has never been paired with wireless debugging. */
-    NotPaired,
+    /** No way to start the recorder has been set up yet (or the chosen one is still being set up). */
+    NotSetUp,
 
-    /** Paired, but the recorder process isn't running (after a reboot, or not started yet). */
+    /** Set up, but the recorder process isn't running (after a reboot, or not started yet). */
     Stopped,
 
     Starting,
@@ -47,14 +50,18 @@ enum class RecorderAvailability {
     Running,
 }
 
-/** Paired and wanted, but down: stopping it on purpose is not a pause. */
+/** Set up and wanted, but down: stopping it on purpose is not a pause. */
 internal fun isPaused(availability: RecorderAvailability, stoppedByUser: Boolean) =
     availability == RecorderAvailability.Stopped && !stoppedByUser
 
 data class RecorderState(
-    val availability: RecorderAvailability = RecorderAvailability.NotPaired,
+    val availability: RecorderAvailability = RecorderAvailability.NotSetUp,
     /** The last problem, for Settings to show. */
     val problem: RecorderProblem? = null,
+    /** How the recorder is started; null until the user picks a way. */
+    val route: RecorderRoute? = null,
+    /** True once [route] has started the recorder, so the recorder being down is a pause. */
+    val setUp: Boolean = false,
 )
 
 /** Why setting up or starting the recorder failed, each with its own explanation in the UI. */
@@ -65,11 +72,27 @@ enum class RecorderProblem {
     NotAuthorised,
     DaemonDidNotStart,
     UsbDebuggingOff,
+
+    /** The root app refused Parlo, or `su` is gone. */
+    RootDenied,
+
+    /** The root app's prompt got no answer in time. */
+    RootTimedOut,
+
+    ShizukuNotRunning,
+    ShizukuNoPermission,
+
+    /** "Deny and don't ask again" in Shizuku's prompt: only Shizuku's app can allow Parlo now. */
+    ShizukuDeniedForGood,
+
+    /** This way is started from a computer; the phone can't start it alone. */
+    NeedsComputer,
 }
 
 /**
- * Sets up and runs the recorder daemon: pairs with wireless debugging, starts the daemon as the
- * shell user from Parlo's own APK, and gives the rest of the app [DaemonClient] access to it.
+ * Sets up and runs the recorder daemon: starts it from Parlo's own APK with the rights it needs,
+ * through the [RecorderRoute] the user chose (root, Shizuku, wireless debugging or a computer), and
+ * gives the rest of the app [DaemonClient] access to it.
  *
  * Everything here is suspend and safe to call from the main thread.
  */
@@ -86,8 +109,11 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
     // Set from binder threads; guarded by tokenLock.
     private var watchJob: Job? = null
 
-    private val _state = MutableStateFlow(RecorderState(availabilityAtRest()))
+    private val _state = MutableStateFlow(initialState())
     val state: StateFlow<RecorderState> = _state.asStateFlow()
+
+    /** Set when the root app said no this session; asking again clears it. */
+    @Volatile private var rootRefused = false
 
     private val key by lazy { AdbKey.loadOrCreate(directory) }
 
@@ -131,46 +157,171 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             return@io false
         }
         File(directory, PAIRED_MARKER).writeText(System.currentTimeMillis().toString())
-        _state.value = RecorderState(RecorderAvailability.Stopped)
+        _state.update { it.copy(problem = null) }
         true
     }
 
     /**
-     * Starts the daemon over wireless debugging if it isn't already running. With
-     * [keepRunning], it then switches wireless debugging off, which only happens while USB
-     * debugging keeps adbd (and so the daemon) alive.
+     * Starts the daemon through the chosen way if it isn't already running. Over wireless
+     * debugging with [keepRunning], it then switches wireless debugging off, which only happens
+     * while USB debugging keeps adbd (and so the daemon) alive.
      */
     suspend fun ensureRunning(keepRunning: Boolean): Boolean = launchLock.withLock {
         if (refresh()) return@withLock true
-        if (!isPaired()) {
-            fail(RecorderProblem.NotAuthorised, RecorderAvailability.NotPaired)
-            return@withLock false
+        start(keepRunning)
+    }
+
+    /**
+     * For the setup guide: starts the daemon through the chosen way even if one started another way
+     * is running, so the way is proven to work (and replaces that daemon).
+     */
+    suspend fun startForSetup(keepRunning: Boolean): Boolean = launchLock.withLock {
+        if (refresh() && _state.value.setUp) return@withLock true
+        start(keepRunning)
+    }
+
+    private suspend fun start(keepRunning: Boolean): Boolean {
+        val route = _state.value.route ?: RecorderRoute.WirelessDebugging
+        if (route == RecorderRoute.Computer) {
+            fail(RecorderProblem.NeedsComputer)
+            return false
         }
-        _state.value = RecorderState(RecorderAvailability.Starting)
-        try {
-            io { launch(keepRunning) }
+        if (route == RecorderRoute.WirelessDebugging && !isPaired()) {
+            fail(RecorderProblem.NotAuthorised)
+            return false
+        }
+        _state.update { it.copy(availability = RecorderAvailability.Starting, problem = null) }
+        return try {
+            io {
+                when (route) {
+                    RecorderRoute.Root -> launchAsRoot()
+                    RecorderRoute.Shizuku -> launchThroughShizuku()
+                    else -> launchOverWirelessDebugging(keepRunning)
+                } && route == _state.value.route
+            }
         } finally {
             // A cancelled start must not leave the state at Starting.
             _state.update {
-                if (it.availability == RecorderAvailability.Starting) RecorderState(availabilityAtRest()) else it
+                if (it.availability ==
+                    RecorderAvailability.Starting
+                ) {
+                    it.copy(availability = availabilityAtRest())
+                } else {
+                    it
+                }
             }
         }
     }
 
-    /** Stops the daemon, for "Turn off call recording". */
+    /** Stops the daemon, for "Stop recorder". */
     suspend fun shutDown() = io {
         runCatching { directory.mkdirs() }
         File(directory, STOPPED_MARKER).writeText(System.currentTimeMillis().toString())
         client.quit()
-        _state.value = RecorderState(availabilityAtRest())
+        _state.update { it.copy(availability = availabilityAtRest(), problem = null) }
     }
 
-    /** Forgets the pairing. adbd still lists the old key until removed in Wireless debugging. */
-    suspend fun unpair() = io {
-        client.quit()
-        directory.deleteRecursively()
-        _state.value = RecorderState(RecorderAvailability.NotPaired)
+    /**
+     * Picks how the recorder is started; null goes back to choosing. A running recorder keeps
+     * running until the new way has started its own, so recording never stops halfway through setup.
+     */
+    suspend fun chooseRoute(route: RecorderRoute?) = io {
+        if (route == _state.value.route) return@io
+        saveRoute(route)
+        File(directory, SET_UP_MARKER).delete()
+        _state.update { it.copy(route = route, setUp = false, problem = null) }
+        refresh()
     }
+
+    /**
+     * Asks the root app for root (its prompt appears the first time). True when allowed; the
+     * answer is remembered, and [state]'s problem says why not.
+     */
+    suspend fun requestRootAccess(): Boolean = io {
+        when (RootShell.requestAccess()) {
+            is RootResult.Done -> {
+                rootRefused = false
+                directory.mkdirs()
+                File(directory, ROOT_MARKER).writeText(System.currentTimeMillis().toString())
+                _state.update { it.copy(problem = null) }
+                true
+            }
+
+            RootResult.Refused -> {
+                rootRefused = true
+                File(directory, ROOT_MARKER).delete()
+                fail(RecorderProblem.RootDenied)
+                false
+            }
+
+            RootResult.TimedOut -> {
+                fail(RecorderProblem.RootTimedOut)
+                false
+            }
+        }
+    }
+
+    /** Shows Shizuku's permission prompt; [state]'s problem says why when it isn't granted. */
+    suspend fun requestShizukuPermission(): Boolean {
+        val result = ShizukuShell.requestPermission()
+        when (result) {
+            ShizukuPermissionResult.Granted -> _state.update { it.copy(problem = null) }
+            ShizukuPermissionResult.Denied -> fail(RecorderProblem.ShizukuNoPermission)
+            ShizukuPermissionResult.DeniedForGood -> fail(RecorderProblem.ShizukuDeniedForGood)
+            ShizukuPermissionResult.NotRunning -> fail(RecorderProblem.ShizukuNotRunning)
+        }
+        return result == ShizukuPermissionResult.Granted
+    }
+
+    /** Clears the last problem, when the user starts over on a step. */
+    fun clearProblem() {
+        _state.update { it.copy(problem = null) }
+    }
+
+    /**
+     * Whether the chosen way should start the recorder without the user: it starts by itself
+     * (root, Shizuku), has worked before, and the user didn't stop it.
+     */
+    fun wantsAutoStart(): Boolean {
+        val state = _state.value
+        return state.route?.startsByItself() == true && state.setUp && !isStoppedByUser()
+    }
+
+    /** What the setup guide decides from; reads system settings and pings the daemon, so not on the main thread. */
+    suspend fun setupFacts(): SetupFacts = io {
+        // Verified, not just pinged: a daemon whose token is out of step can't record.
+        val running = verify() && _state.value.setUp
+        SetupFacts(
+            developerOptionsOn = globalSetting(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED),
+            usbDebuggingOn = globalSetting(Settings.Global.ADB_ENABLED),
+            wirelessDebuggingOn = globalSetting(ADB_WIFI_ENABLED),
+            wifiConnected = wifiConnected(),
+            wirelessDebuggingSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+            paired = isPaired(),
+            root = rootState(),
+            shizuku = ShizukuShell.state(context),
+            running = running,
+        )
+    }
+
+    /** Whether Shizuku's service is up, for the paused notice's next step. */
+    val shizukuRunning: StateFlow<Boolean> get() = ShizukuShell.running
+
+    private fun rootState(): RootState = when {
+        File(directory, ROOT_MARKER).isFile -> RootState.Granted
+        rootRefused -> RootState.Denied
+        RootShell.looksRooted(context) -> RootState.Present
+        else -> RootState.Absent
+    }
+
+    private fun globalSetting(name: String): Boolean =
+        runCatching { Settings.Global.getInt(context.contentResolver, name, 0) == 1 }.getOrDefault(false)
+
+    private fun wifiConnected(): Boolean = runCatching {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    }.getOrDefault(false)
 
     internal suspend fun startRecording(id: String): String? = io {
         runCatching { client.start(id) }.getOrElse { it.message ?: "The recorder is not running" }
@@ -299,6 +450,13 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
             delay(WATCH_FIRST_POLL_MILLIS)
             repeat(START_POLLS) {
                 if (client.ping() == buildId()) {
+                    // A computer's start is how the Computer way is set up; with no way chosen
+                    // yet, it is the way in use.
+                    val route = _state.value.route
+                    if (route == null || route == RecorderRoute.Computer) {
+                        if (route == null) saveRoute(RecorderRoute.Computer)
+                        markSetUp()
+                    }
                     // refresh leaves a launch that is in progress alone.
                     refresh()
                     return@launch
@@ -310,38 +468,143 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
 
     private fun launchCommand(token: String) = DaemonLaunch.command(context.applicationInfo.sourceDir, token, buildId())
 
-    private suspend fun launch(keepRunning: Boolean): Boolean {
+    private suspend fun launchOverWirelessDebugging(keepRunning: Boolean): Boolean {
         val port = discovery.findConnectPort()
         if (port == null) {
-            fail(RecorderProblem.WirelessDebuggingOff, RecorderAvailability.Stopped)
+            fail(RecorderProblem.WirelessDebuggingOff, availabilityAtRest())
             return false
         }
         val token = Protocol.newToken()
         val launched = runCatching {
             AdbConnection.open(LOOPBACK, port, key).use { adb ->
+                replaceOtherDaemon()
                 synchronized(tokenLock) { saveToken(token) }
                 adb.exec(launchCommand(token))
             }
         }
         if (launched.isFailure) {
             Log.w(TAG, "Could not launch the recorder", launched.exceptionOrNull())
-            fail(RecorderProblem.NotAuthorised, RecorderAvailability.Stopped)
+            fail(RecorderProblem.NotAuthorised, availabilityAtRest())
             return false
         }
+        if (!awaitDaemon()) return false
+        if (keepRunning && !client.wirelessDebuggingOff()) {
+            _state.update { it.copy(problem = RecorderProblem.UsbDebuggingOff) }
+        }
+        return true
+    }
+
+    /** Runs the start script through `su`; the daemon then runs as root, which may record calls too. */
+    private suspend fun launchAsRoot(): Boolean {
+        val token = Protocol.newToken()
+        synchronized(tokenLock) { saveToken(token) }
+        return when (RootShell.run(launchCommand(token), ROOT_START_TIMEOUT_MILLIS)) {
+            is RootResult.Done -> {
+                rootRefused = false
+                awaitDaemon()
+            }
+
+            RootResult.Refused -> {
+                rootRefused = true
+                File(directory, ROOT_MARKER).delete()
+                fail(RecorderProblem.RootDenied, availabilityAtRest())
+                false
+            }
+
+            RootResult.TimedOut -> {
+                fail(RecorderProblem.RootTimedOut, availabilityAtRest())
+                false
+            }
+        }
+    }
+
+    /** Runs the start script in a shell Shizuku starts, as the shell user or root. */
+    private suspend fun launchThroughShizuku(): Boolean {
+        when (ShizukuShell.state(context)) {
+            ShizukuState.Ready -> Unit
+
+            ShizukuState.NoPermission -> {
+                fail(RecorderProblem.ShizukuNoPermission, availabilityAtRest())
+                return false
+            }
+
+            else -> {
+                fail(RecorderProblem.ShizukuNotRunning, availabilityAtRest())
+                return false
+            }
+        }
+        replaceOtherDaemon()
+        val token = Protocol.newToken()
+        synchronized(tokenLock) { saveToken(token) }
+        if (!ShizukuShell.run(launchCommand(token), SHIZUKU_START_TIMEOUT_MILLIS)) {
+            fail(RecorderProblem.ShizukuNotRunning, availabilityAtRest())
+            return false
+        }
+        return awaitDaemon()
+    }
+
+    /**
+     * Asks a daemon started another way (or by an older build) to go, once the new way is known to
+     * be able to start one: a shell-user start can't stop a daemon root started, and its port
+     * would stay taken. Root's own script stops any daemon, so it needs none of this.
+     */
+    private fun replaceOtherDaemon() {
+        if (client.ping() != null) client.quit()
+    }
+
+    /**
+     * Waits for a just-launched daemon to answer, then records that the chosen way works, unless
+     * the user picked another way meanwhile.
+     */
+    private suspend fun awaitDaemon(): Boolean {
+        val route = _state.value.route
         repeat(START_POLLS) {
             delay(START_POLL_MILLIS)
             if (client.ping() == buildId()) {
                 clearStoppedByUser()
-                _state.value = RecorderState(RecorderAvailability.Running)
-                if (keepRunning && !client.wirelessDebuggingOff()) {
-                    _state.update { it.copy(problem = RecorderProblem.UsbDebuggingOff) }
-                }
+                if (_state.value.route == route) markSetUp()
+                _state.update { it.copy(availability = RecorderAvailability.Running, problem = null) }
                 return true
             }
         }
-        Log.w(TAG, "The recorder did not answer after launch: ${launched.getOrNull()}")
-        fail(RecorderProblem.DaemonDidNotStart, RecorderAvailability.Stopped)
+        Log.w(TAG, "The recorder did not answer after launch")
+        fail(RecorderProblem.DaemonDidNotStart, availabilityAtRest())
         return false
+    }
+
+    private fun markSetUp() {
+        val marker = File(directory, SET_UP_MARKER)
+        if (!marker.isFile) {
+            directory.mkdirs()
+            marker.writeText(System.currentTimeMillis().toString())
+        }
+        _state.update { if (it.setUp) it else it.copy(setUp = true) }
+    }
+
+    /** Saves the way; "none" is saved too (as an empty file), so it is never taken for a phone from before ways. */
+    private fun saveRoute(route: RecorderRoute?) {
+        directory.mkdirs()
+        File(directory, ROUTE_FILE).writeText(route?.name.orEmpty())
+        _state.update { it.copy(route = route) }
+    }
+
+    /**
+     * Reads the saved way. Before ways could be chosen, pairing with wireless debugging was the
+     * only one, so a phone paired then is set up for it.
+     */
+    private fun initialState(): RecorderState {
+        val saved = runCatching { File(directory, ROUTE_FILE).readText().trim() }.getOrNull()
+        var route = RecorderRoute.entries.firstOrNull { it.name == saved }
+        if (saved == null && isPaired()) {
+            route = RecorderRoute.WirelessDebugging
+            runCatching {
+                File(directory, ROUTE_FILE).writeText(route.name)
+                File(directory, SET_UP_MARKER).writeText(System.currentTimeMillis().toString())
+            }
+        }
+        val setUp = route != null && File(directory, SET_UP_MARKER).isFile
+        val availability = if (setUp) RecorderAvailability.Stopped else RecorderAvailability.NotSetUp
+        return RecorderState(availability = availability, route = route, setUp = setUp)
     }
 
     /** Changes whenever Parlo is updated, so an update replaces the running daemon. */
@@ -357,10 +620,11 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
 
     private fun token(): ByteArray? = runCatching { Protocol.tokenBytes(tokenFile.readText().trim()) }.getOrNull()
 
-    private fun availabilityAtRest() = if (isPaired()) RecorderAvailability.Stopped else RecorderAvailability.NotPaired
+    private fun availabilityAtRest() =
+        if (_state.value.setUp) RecorderAvailability.Stopped else RecorderAvailability.NotSetUp
 
     private fun fail(problem: RecorderProblem, availability: RecorderAvailability = _state.value.availability) {
-        _state.value = RecorderState(availability, problem)
+        _state.update { it.copy(availability = availability, problem = problem) }
     }
 
     private fun deviceName() = "Parlo (${Build.MODEL})"
@@ -372,6 +636,12 @@ class RecorderManager @Inject constructor(@ApplicationContext private val contex
         const val LOOPBACK = "127.0.0.1"
         const val PAIRED_MARKER = "paired"
         const val STOPPED_MARKER = "stopped"
+        const val ROUTE_FILE = "route"
+        const val SET_UP_MARKER = "set_up"
+        const val ROOT_MARKER = "root_allowed"
+        const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
+        const val ROOT_START_TIMEOUT_MILLIS = 30_000L
+        const val SHIZUKU_START_TIMEOUT_MILLIS = 15_000L
         const val CARRIER_OFF_MARKER = "carrier_off"
         const val START_POLLS = 20
         const val START_POLL_MILLIS = 250L

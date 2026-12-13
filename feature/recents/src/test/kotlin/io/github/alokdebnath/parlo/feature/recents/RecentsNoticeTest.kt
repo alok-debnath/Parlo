@@ -1,6 +1,8 @@
 package io.github.alokdebnath.parlo.feature.recents
 
+import io.github.alokdebnath.parlo.core.recording.ResumeAction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,5 +97,20 @@ class RecentsNoticeTest {
             Dismissals(recordingPaused = true, voiceMessageId = 9),
             paused.dismiss(RecentsNotice.NewVoiceMessages(count = 1, latestId = 9)),
         )
+    }
+
+    @Test
+    fun `paused card carries the way back for its route`() {
+        val shown = recentsNotices(RecentsNoticeInput(recorderStopped = true, resumeAction = ResumeAction.OpenSetup))
+        assertEquals(ResumeAction.OpenSetup, (shown.single() as RecentsNotice.RecordingPaused).action)
+    }
+
+    @Test
+    fun `starts by itself only once per pause and only for routes that can`() {
+        assertTrue(shouldResumeByItself(true, ResumeAction.StartsItself, resuming = false, triedThisPause = false))
+        assertFalse(shouldResumeByItself(true, ResumeAction.StartsItself, resuming = false, triedThisPause = true))
+        assertFalse(shouldResumeByItself(true, ResumeAction.StartsItself, resuming = true, triedThisPause = false))
+        assertFalse(shouldResumeByItself(true, ResumeAction.TurnOn, resuming = false, triedThisPause = false))
+        assertFalse(shouldResumeByItself(false, ResumeAction.StartsItself, resuming = false, triedThisPause = false))
     }
 }

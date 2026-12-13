@@ -14,4 +14,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
+    // Only this full-build module may use Shizuku, so the Play build never contains it.
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 }

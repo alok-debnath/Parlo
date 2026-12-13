@@ -1,34 +1,31 @@
 package io.github.alokdebnath.parlo.feature.recorder
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -44,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -79,11 +75,9 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.AutoRecord
 import io.github.alokdebnath.parlo.core.model.RecorderMode
-import io.github.alokdebnath.parlo.core.recorder.PairingService
 import io.github.alokdebnath.parlo.core.recorder.RecorderAvailability
-import io.github.alokdebnath.parlo.core.recorder.RecorderProblem
+import io.github.alokdebnath.parlo.core.recorder.RecorderRoute
 import io.github.alokdebnath.parlo.core.recorder.RestoreRecordings
-import io.github.alokdebnath.parlo.core.recorder.message
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -118,13 +112,10 @@ fun RecorderSettingsScreen(
             viewModel.clearRestore()
         }
     }
+    // Reads the phone every few seconds while visible, so each setup step ticks itself off.
     LifecycleResumeEffect(Unit) {
-        viewModel.refresh()
-        onPauseOrDispose {}
-    }
-    var showComputer by remember { mutableStateOf(false) }
-    if (showComputer) {
-        StartFromComputerSheet(viewModel = viewModel, onDismiss = { showComputer = false })
+        viewModel.watch()
+        onPauseOrDispose { viewModel.stop() }
     }
     LargeHeaderList(
         title = stringResource(R.string.feature_recorder_record_calls),
@@ -132,56 +123,13 @@ fun RecorderSettingsScreen(
             ParloBackButton(onBack)
         },
     ) {
-        singleCard("status") { RecorderStatusCard(state, viewModel, context) }
-        cardGroup(
-            "auto",
-            header = resources.getString(R.string.feature_recorder_record_auto),
-            rows = AutoRecord.entries.map { rule ->
-                {
-                    RadioRow(
-                        title = stringResource(rule.label()),
-                        selected = state.settings.autoRecord == rule,
-                        onSelect = { viewModel.update { it.copy(autoRecord = rule) } },
-                    )
-                }
-            },
-        )
-        if (state.settings.autoRecord == AutoRecord.SelectedNumbers) {
-            singleCard("numbers") { SelectedNumbers(state.settings.selectedNumbers, viewModel) }
+        recorderSetup(state, viewModel)
+        // The rules only mean something once there is a recorder to follow them.
+        if (state.recorder.setUp ||
+            state.recorder.availability == RecorderAvailability.Running
+        ) {
+            recordingRules(state, viewModel, resources, onOpenCallAssistant)
         }
-        cardGroup(
-            "mode",
-            header = resources.getString(R.string.feature_recorder_record_mode),
-            rows = RecorderMode.entries.map { mode ->
-                {
-                    RadioRow(
-                        title = stringResource(mode.label()),
-                        subtitle = stringResource(mode.summary()),
-                        selected = state.settings.mode == mode,
-                        onSelect = { viewModel.update { it.copy(mode = mode) } },
-                    )
-                }
-            },
-        )
-        cardGroup(
-            "assistant",
-            rows = listOf {
-                ParloRow(
-                    title = stringResource(R.string.feature_recorder_assistant),
-                    subtitle = stringResource(R.string.feature_recorder_assistant_row_summary),
-                    value = if (state.assistantEnabled) {
-                        pluralStringResource(
-                            R.plurals.feature_recorder_assistant_on_ring,
-                            state.assistantRingSeconds,
-                            state.assistantRingSeconds,
-                        )
-                    } else {
-                        stringResource(R.string.feature_recorder_assistant_off)
-                    },
-                    onClick = onOpenCallAssistant,
-                )
-            },
-        )
         cardGroup(
             "library",
             rows = listOf(
@@ -200,144 +148,83 @@ fun RecorderSettingsScreen(
                         },
                     )
                 },
-                {
-                    ParloRow(
-                        title = stringResource(R.string.feature_recorder_record_developer_options),
-                        onClick = { context.openDeveloperOptions() },
-                    )
-                },
             ),
-        )
-        cardGroup(
-            "computer",
-            rows = listOf {
-                ParloRow(
-                    title = stringResource(R.string.feature_recorder_computer),
-                    subtitle = stringResource(R.string.feature_recorder_computer_summary),
-                    onClick = { showComputer = true },
-                )
-            },
         )
         item(key = "consent") {
             Text(
                 text = stringResource(R.string.feature_recorder_record_consent),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = ParloSpacing.textStart, vertical = 8.dp),
+                modifier = Modifier.animateItem().padding(horizontal = ParloSpacing.textStart, vertical = 8.dp),
             )
         }
         item(key = "bottom") { Spacer(Modifier.height(32.dp)) }
     }
 }
 
-/** What the status card says; the whole card body swaps when any of it changes. */
-private data class StatusContent(
-    val availability: RecorderAvailability,
-    val problem: RecorderProblem?,
-    val developerOptionsOn: Boolean,
-)
+/** Which calls are recorded, how the recorder stays ready, and the voicemail assistant. */
+private fun LazyListScope.recordingRules(
+    state: RecordingSettingsUiState,
+    viewModel: RecordingSettingsViewModel,
+    resources: Resources,
+    onOpenCallAssistant: () -> Unit,
+) {
+    cardGroup(
+        "auto",
+        header = resources.getString(R.string.feature_recorder_record_auto),
+        rows = AutoRecord.entries.map { rule ->
+            {
+                RadioRow(
+                    title = stringResource(rule.label()),
+                    selected = state.settings.autoRecord == rule,
+                    onSelect = { viewModel.update { it.copy(autoRecord = rule) } },
+                )
+            }
+        },
+    )
+    if (state.settings.autoRecord == AutoRecord.SelectedNumbers) {
+        singleCard("numbers") { SelectedNumbers(state.settings.selectedNumbers, viewModel) }
+    }
+    // Only wireless debugging can keep the recorder or start it per call; the other ways keep it.
+    if (state.recorder.route == RecorderRoute.WirelessDebugging) {
+        cardGroup(
+            "mode",
+            header = resources.getString(R.string.feature_recorder_record_mode),
+            rows = RecorderMode.entries.map { mode ->
+                {
+                    RadioRow(
+                        title = stringResource(mode.label()),
+                        subtitle = stringResource(mode.summary()),
+                        selected = state.settings.mode == mode,
+                        onSelect = { viewModel.update { it.copy(mode = mode) } },
+                    )
+                }
+            },
+        )
+    }
+    cardGroup(
+        "assistant",
+        rows = listOf {
+            ParloRow(
+                title = stringResource(R.string.feature_recorder_assistant),
+                subtitle = stringResource(R.string.feature_recorder_assistant_row_summary),
+                value = if (state.assistantEnabled) {
+                    pluralStringResource(
+                        R.plurals.feature_recorder_assistant_on_ring,
+                        state.assistantRingSeconds,
+                        state.assistantRingSeconds,
+                    )
+                } else {
+                    stringResource(R.string.feature_recorder_assistant_off)
+                },
+                onClick = onOpenCallAssistant,
+            )
+        },
+    )
+}
 
 /** Padding of the quiet text buttons grouped under a card's main action. */
 internal val QuietButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-
-@Composable
-private fun ColumnScope.RecorderStatusCard(
-    state: RecordingSettingsUiState,
-    viewModel: RecordingSettingsViewModel,
-    context: Context,
-) {
-    val recorder = state.recorder
-    AnimatedContent(
-        targetState = StatusContent(recorder.availability, recorder.problem, state.developerOptionsOn),
-        transitionSpec = {
-            (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.standard(), initialScale = 0.96f))
-                .togetherWith(fadeOut(ParloMotion.standard()))
-                .using(SizeTransform(clip = false))
-        },
-        label = "recorder status",
-        // The card always spans the width; only what is inside it changes.
-        modifier = Modifier.fillMaxWidth(),
-    ) { content ->
-        val availability = content.availability
-        val startingDescription = stringResource(R.string.feature_recorder_record_state_starting)
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(availability.title()), style = MaterialTheme.typography.titleLarge)
-            val explanation = content.problem?.let { stringResource(it.message()) }
-                ?: stringResource(availability.summary(content.developerOptionsOn))
-            Text(
-                explanation,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            // One clear main action across the card, as One UI lays them out.
-            val primary = Modifier.fillMaxWidth().padding(top = 8.dp)
-            when (availability) {
-                RecorderAvailability.NotPaired -> ParloButton(
-                    text = stringResource(R.string.feature_recorder_record_set_up),
-                    onClick = {
-                        PairingService.start(context)
-                        context.openDeveloperOptions()
-                    },
-                    modifier = primary,
-                )
-
-                RecorderAvailability.Stopped -> ParloButton(
-                    text = stringResource(R.string.feature_recorder_record_start),
-                    onClick = viewModel::startRecorder,
-                    modifier = primary,
-                )
-
-                // The title already says Starting; a bar shows it is under way.
-                RecorderAvailability.Starting -> LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = startingDescription
-                        }
-                        .padding(top = 20.dp, bottom = 14.dp)
-                        .height(4.dp)
-                        .clip(CircleShape),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                )
-
-                RecorderAvailability.Running -> ParloButton(
-                    text = stringResource(R.string.feature_recorder_record_stop),
-                    onClick = viewModel::stopRecorder,
-                    style = ButtonStyle.Tonal,
-                    modifier = primary,
-                )
-            }
-            // Rarer actions, quieter, together and centred under the full-width main action.
-            // Unpair stays reachable while starting, so a start that hangs never traps the user.
-            if (availability != RecorderAvailability.NotPaired) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                ) {
-                    if (availability == RecorderAvailability.Stopped) {
-                        ParloButton(
-                            text = stringResource(R.string.feature_recorder_record_pair_again),
-                            onClick = {
-                                PairingService.start(context)
-                                context.openDeveloperOptions()
-                            },
-                            style = ButtonStyle.Text,
-                            contentPadding = QuietButtonPadding,
-                        )
-                    }
-                    ParloButton(
-                        text = stringResource(R.string.feature_recorder_record_unpair),
-                        onClick = viewModel::unpair,
-                        style = ButtonStyle.Text,
-                        contentPadding = QuietButtonPadding,
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun SelectedNumbers(numbers: Set<String>, viewModel: RecordingSettingsViewModel) {
@@ -483,36 +370,6 @@ internal fun Context.appDetailsIntent(): Intent =
 
 private const val RESTORE_STATUS_MILLIS = 6_000L
 private const val FADE_MILLIS = 150
-
-private fun Context.openDeveloperOptions() {
-    try {
-        startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) {
-        // Developer options are off: About phone is where they are turned on.
-        startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-}
-
-private fun RecorderAvailability.title() = when (this) {
-    RecorderAvailability.NotPaired -> R.string.feature_recorder_record_state_not_set_up
-    RecorderAvailability.Stopped -> R.string.feature_recorder_record_state_stopped
-    RecorderAvailability.Starting -> R.string.feature_recorder_record_state_starting
-    RecorderAvailability.Running -> R.string.feature_recorder_record_state_running
-}
-
-private fun RecorderAvailability.summary(developerOptionsOn: Boolean) = when (this) {
-    RecorderAvailability.NotPaired -> if (developerOptionsOn) {
-        R.string.feature_recorder_record_setup_steps
-    } else {
-        R.string.feature_recorder_record_setup_developer
-    }
-
-    RecorderAvailability.Stopped -> R.string.feature_recorder_record_stopped_summary
-
-    RecorderAvailability.Starting -> R.string.feature_recorder_record_starting_summary
-
-    RecorderAvailability.Running -> R.string.feature_recorder_record_running_summary
-}
 
 private fun AutoRecord.label() = when (this) {
     AutoRecord.Off -> R.string.feature_recorder_record_auto_off

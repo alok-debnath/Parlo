@@ -6,7 +6,7 @@ import org.junit.Test
 
 class RecorderPausedTest {
     @Test
-    fun `paired but down is paused`() {
+    fun `set up but down is paused`() {
         assertTrue(isPaused(RecorderAvailability.Stopped, stoppedByUser = false))
     }
 
@@ -17,7 +17,7 @@ class RecorderPausedTest {
 
     @Test
     fun `other states are not paused`() {
-        for (a in listOf(RecorderAvailability.NotPaired, RecorderAvailability.Starting, RecorderAvailability.Running)) {
+        for (a in listOf(RecorderAvailability.NotSetUp, RecorderAvailability.Starting, RecorderAvailability.Running)) {
             assertFalse(isPaused(a, stoppedByUser = false))
         }
     }

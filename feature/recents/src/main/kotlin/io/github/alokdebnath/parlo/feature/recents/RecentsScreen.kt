@@ -271,7 +271,7 @@ private fun RecentsList(
                         notice = notice,
                         onAction = {
                             when (notice) {
-                                is RecentsNotice.RecordingPaused -> viewModel.resumeRecording()
+                                is RecentsNotice.RecordingPaused -> viewModel.resumeRecording(notice.action)
 
                                 is RecentsNotice.NewVoiceMessages -> {
                                     viewModel.showVoicemail()

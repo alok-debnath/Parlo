@@ -18,6 +18,12 @@
     <string name="core_recorder_problem_auth">Wireless debugging didn\'t accept Parlo. Pair again.</string>
     <string name="core_recorder_problem_daemon">The recorder didn\'t start. Try again, or restart the phone.</string>
     <string name="core_recorder_problem_usb">Turn on USB debugging so the recorder keeps running.</string>
+    <string name="core_recorder_problem_root_denied">Your root app said no. Open it (Magisk, KernelSU or APatch), allow Parlo under Superuser, then try again.</string>
+    <string name="core_recorder_problem_root_timeout">No answer from your root app. Try again, and tap Allow (or Grant) when it asks.</string>
+    <string name="core_recorder_problem_shizuku_stopped">Shizuku isn\'t running. Open Shizuku and tap Start, then come back.</string>
+    <string name="core_recorder_problem_shizuku_permission">Parlo needs Shizuku\'s permission. Tap Allow and choose Allow all the time.</string>
+    <string name="core_recorder_problem_shizuku_denied">Shizuku won\'t ask again. Open Shizuku, go to Authorized apps and turn on Parlo.</string>
+    <string name="core_recorder_problem_computer">This way is started from a computer. Connect the cable and run the command again.</string>
     <string name="core_recorder_default_greeting">I can\'t take your call right now. Please leave a message after the tone.</string>
     <string name="core_recorder_voice_messages_channel">Voice messages</string>
     <string name="core_recorder_unknown_caller">Unknown caller</string>
@@ -33,6 +39,7 @@
     <string name="core_recorder_paused_text">Calls go to your carrier\'s voicemail until Parlo\'s recorder is running again.</string>
     <string name="core_recorder_paused_text_no_backup">Callers can\'t leave a message until Parlo\'s recorder is turned on.</string>
     <string name="core_recorder_paused_starting">Turning the recorder on…</string>
-    <string name="core_recorder_paused_failed">The recorder didn\'t start. Tap to open its settings. Wireless debugging must be on.</string>
+    <string name="core_recorder_paused_failed">The recorder didn\'t start. Tap to see what it needs.</string>
+    <string name="core_recorder_auto_starting">Starting the call recorder</string>
     <string name="core_recorder_paused_turn_on">Turn on</string>
 </resources>

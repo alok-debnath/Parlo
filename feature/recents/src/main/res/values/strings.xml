@@ -81,6 +81,9 @@
     <string name="feature_recents_notice_paused_no_backup_summary">Calls are not recorded, and callers can\'t leave a message</string>
     <string name="feature_recents_notice_starting">Starting…</string>
     <string name="feature_recents_notice_turn_on">Turn on</string>
+    <string name="feature_recents_notice_set_up">How to start it</string>
+    <string name="feature_recents_notice_try_again">Try again</string>
+    <string name="feature_recents_notice_starting_itself">Starting by itself…</string>
     <plurals name="feature_recents_notice_voice_messages">
         <item quantity="one">%1$d new voice message</item>
         <item quantity="other">%1$d new voice messages</item>

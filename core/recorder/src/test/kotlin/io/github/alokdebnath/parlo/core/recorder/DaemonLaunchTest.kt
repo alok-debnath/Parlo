@@ -34,7 +34,12 @@ class DaemonLaunchTest {
 
     @Test
     fun emptiesTheOldLogBeforeStarting() {
-        assertTrue(command.indexOf(": >${Protocol.WORK_DIR}/daemon.log;") < command.indexOf("app_process"))
+        assertTrue(command.indexOf("rm -f ${Protocol.WORK_DIR}/daemon.log;") < command.indexOf("app_process"))
+    }
+
+    @Test
+    fun rootHandsTheFolderToTheShellUser() {
+        assertTrue(command.contains("[ \"\$(id -u)\" = 0 ] && chown 2000:2000 ${Protocol.WORK_DIR};"))
     }
 
     @Test

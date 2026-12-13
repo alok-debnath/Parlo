@@ -13,7 +13,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Buttons on the "Voicemail is paused" notice, and the phone finishing a restart, after which the
- * recorder is certainly not running.
+ * recorder is certainly not running: the ways that start by themselves start it again, the others
+ * tell the user if voicemail depends on it.
  */
 @AndroidEntryPoint
 class VoicemailStatusReceiver : BroadcastReceiver() {
@@ -22,8 +23,11 @@ class VoicemailStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_DISMISSED -> notifier.onDismissed()
+
             ACTION_TURN_ON -> StartRecorderWorker.enqueue(context)
-            Intent.ACTION_BOOT_COMPLETED -> run { notifier.checkNow() }
+
+            // The work starts the ways that start by themselves, then updates the notice.
+            Intent.ACTION_BOOT_COMPLETED -> StartRecorderWorker.enqueue(context, quiet = true)
         }
     }
 

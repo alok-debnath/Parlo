@@ -20,6 +20,7 @@ import io.github.alokdebnath.parlo.core.model.isLive
 import io.github.alokdebnath.parlo.core.model.samePhoneNumber
 import io.github.alokdebnath.parlo.core.recording.ActiveRecording
 import io.github.alokdebnath.parlo.core.recording.CallRecording
+import io.github.alokdebnath.parlo.core.recording.ResumeAction
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import java.io.File
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -72,6 +74,10 @@ class CallRecorder @Inject constructor(
 
     override val paused: Flow<Boolean> =
         recorder.state.map { isPaused(it.availability, recorder.isStoppedByUser()) }.distinctUntilChanged()
+
+    override val resumeAction: Flow<ResumeAction> =
+        combine(recorder.state, recorder.shizukuRunning) { state, shizuku -> resumeAction(state.route, shizuku) }
+            .distinctUntilChanged()
 
     override suspend fun refreshStatus() {
         recorder.refresh()

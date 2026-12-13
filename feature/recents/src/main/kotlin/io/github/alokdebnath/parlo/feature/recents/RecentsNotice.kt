@@ -1,5 +1,7 @@
 package io.github.alokdebnath.parlo.feature.recents
 
+import io.github.alokdebnath.parlo.core.recording.ResumeAction
+
 /**
  * Something worth a look, shown as a card above Recents. Add a case here and to [recentsNotices] to
  * add a notice; the list shows them in the order [recentsNotices] returns.
@@ -11,12 +13,14 @@ sealed interface RecentsNotice {
     /**
      * Recording was set up but the recorder is stopped. [voicemailToo] when the call assistant is on,
      * which stops with it; [noCarrierBackup] when the carrier's own voicemail is off too, so callers
-     * can't leave a message anywhere. [starting] while "Turn on" is working.
+     * can't leave a message anywhere. [starting] while "Turn on" is working. [action] is what
+     * bringing it back takes for the way the recorder was set up.
      */
     data class RecordingPaused(
         val voicemailToo: Boolean,
         val starting: Boolean,
         val noCarrierBackup: Boolean = false,
+        val action: ResumeAction = ResumeAction.TurnOn,
     ) : RecentsNotice {
         override val key get() = KEY
 
@@ -55,6 +59,7 @@ data class Dismissals(
 data class RecentsNoticeInput(
     val recorderStopped: Boolean = false,
     val resuming: Boolean = false,
+    val resumeAction: ResumeAction = ResumeAction.TurnOn,
     val assistantEnabled: Boolean = false,
     /** The carrier's no-answer forwarding was switched off through Parlo. */
     val carrierBackupOff: Boolean = false,
@@ -62,6 +67,13 @@ data class RecentsNoticeInput(
     val newVoiceMessageIds: List<Long> = emptyList(),
     val dismissals: Dismissals = Dismissals(),
 )
+
+/**
+ * Whether Recents should start the recorder without a tap: it is paused, its way starts by itself,
+ * and no start is under way or already tried while this pause lasts.
+ */
+fun shouldResumeByItself(paused: Boolean, action: ResumeAction, resuming: Boolean, triedThisPause: Boolean): Boolean =
+    paused && action == ResumeAction.StartsItself && !resuming && !triedThisPause
 
 /** The notices to show now, in order; empty when nothing needs the user. */
 fun recentsNotices(input: RecentsNoticeInput): List<RecentsNotice> = buildList {
@@ -73,6 +85,7 @@ fun recentsNotices(input: RecentsNoticeInput): List<RecentsNotice> = buildList {
                 voicemailToo = input.assistantEnabled,
                 starting = input.resuming,
                 noCarrierBackup = input.assistantEnabled && input.carrierBackupOff,
+                action = input.resumeAction,
             ),
         )
     }

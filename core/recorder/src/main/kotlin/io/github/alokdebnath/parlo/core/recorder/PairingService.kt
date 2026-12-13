@@ -75,7 +75,7 @@ class PairingService : Service() {
             }
             show(progress(getString(R.string.core_recorder_starting)))
             val keepRunning = settings.recordingSettings.first().mode == RecorderMode.KeepRunning
-            val running = recorder.ensureRunning(keepRunning)
+            val running = recorder.startForSetup(keepRunning)
             working = false
             val problem = recorder.state.value.problem
             if (!running) {
@@ -184,4 +184,10 @@ fun RecorderProblem.message(): Int = when (this) {
     RecorderProblem.NotAuthorised -> R.string.core_recorder_problem_auth
     RecorderProblem.DaemonDidNotStart -> R.string.core_recorder_problem_daemon
     RecorderProblem.UsbDebuggingOff -> R.string.core_recorder_problem_usb
+    RecorderProblem.RootDenied -> R.string.core_recorder_problem_root_denied
+    RecorderProblem.RootTimedOut -> R.string.core_recorder_problem_root_timeout
+    RecorderProblem.ShizukuNotRunning -> R.string.core_recorder_problem_shizuku_stopped
+    RecorderProblem.ShizukuNoPermission -> R.string.core_recorder_problem_shizuku_permission
+    RecorderProblem.ShizukuDeniedForGood -> R.string.core_recorder_problem_shizuku_denied
+    RecorderProblem.NeedsComputer -> R.string.core_recorder_problem_computer
 }
