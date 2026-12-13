@@ -62,6 +62,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
 import io.github.alokdebnath.parlo.core.designsystem.component.callKind
 import io.github.alokdebnath.parlo.core.designsystem.component.displayName
+import io.github.alokdebnath.parlo.core.designsystem.component.highlightRanges
 import io.github.alokdebnath.parlo.core.designsystem.component.icon
 import io.github.alokdebnath.parlo.core.designsystem.component.label
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDuration
@@ -94,6 +95,9 @@ private val RECENT_ROW_START = 18.dp
 private val RECENT_LEADING_SIZE = 22.dp
 private val RECENT_ROW_GAP = 16.dp
 
+/** Between a row's SIM label and its number. */
+private const val DETAIL_GAP = "  "
+
 /** Where a row's text starts: the divider under a row begins here. */
 internal val RECENT_TEXT_START = RECENT_ROW_START + RECENT_LEADING_SIZE + RECENT_ROW_GAP
 
@@ -113,11 +117,37 @@ internal fun RecentRow(
     onMessage: () -> Unit,
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
+    /** While searching: how the call matched, to highlight the letters or digits that did. */
+    match: CallMatch? = null,
 ) {
     val call = group.latest
     val hasNumber = call.number.isNotEmpty()
-    val title = call.displayName(name)
+    val shownName = call.shownName(name)
+    // A blank cached name is no name: the number or the reason there is none shows instead.
+    val title = shownName ?: call.copy(cachedName = null).displayName()
     val missed = call.type.isMissedKind
+    val named = shownName != null
+    val highlight = MaterialTheme.colorScheme.primary
+    // The title is the name, or the number when there is no name: highlight whichever it is.
+    val titleText = remember(title, match, named, highlight) {
+        highlightRanges(title, (if (named) match?.nameRanges else match?.numberRanges).orEmpty(), highlight)
+    }
+    // A number that matched is shown under the name, so the match can be seen.
+    val showNumber = named && match?.numberRanges?.isNotEmpty() == true
+    val account = call.account?.label
+    val detailText = remember(call, named, showNumber, match, highlight) {
+        val second = when {
+            showNumber -> call.number
+            named -> call.cachedNumberLabel ?: call.number
+            else -> call.location
+        }
+        val shift = if (account != null && second != null) account.length + DETAIL_GAP.length else 0
+        highlightRanges(
+            listOfNotNull(account, second).joinToString(DETAIL_GAP),
+            if (showNumber) match?.numberRanges.orEmpty().map { it.first + shift..it.last + shift } else emptyList(),
+            highlight,
+        )
+    }
 
     SwipeActionsRow(
         startAction = SwipeAction(
@@ -194,7 +224,7 @@ internal fun RecentRow(
                                 // as one.
                                 Row(Modifier.semantics(mergeDescendants = true) {}) {
                                     Text(
-                                        text = title,
+                                        text = titleText,
                                         style = ParloThemeExtras.typography.listTitle,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -208,17 +238,9 @@ internal fun RecentRow(
                                         )
                                     }
                                 }
-                                val detail = listOfNotNull(
-                                    call.account?.label,
-                                    if (name != null || call.cachedName != null) {
-                                        call.cachedNumberLabel ?: call.number
-                                    } else {
-                                        call.location
-                                    },
-                                ).joinToString("  ")
-                                if (detail.isNotEmpty()) {
+                                if (detailText.isNotEmpty()) {
                                     Text(
-                                        text = detail,
+                                        text = detailText,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,

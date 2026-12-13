@@ -4,6 +4,11 @@
     <string name="feature_recents_empty_title">No recent calls</string>
     <string name="feature_recents_empty_message">Your call history will show up here.</string>
     <string name="feature_recents_no_matches">No calls match</string>
+    <string name="feature_recents_no_results">No calls match \"%1$s\"</string>
+    <plurals name="feature_recents_results">
+        <item quantity="one">%d result</item>
+        <item quantity="other">%d results</item>
+    </plurals>
     <string name="feature_recents_permission_title">Allow access to call history</string>
     <string name="feature_recents_permission_message">Parlo shows your recent calls once you allow it to read the call log.</string>
     <string name="feature_recents_permission_action">Allow</string>

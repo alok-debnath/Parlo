@@ -21,6 +21,7 @@ import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallLogGroup
 import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.Recording
+import io.github.alokdebnath.parlo.core.model.SearchQuery
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.model.assignRecordings
 import io.github.alokdebnath.parlo.core.model.assignVoiceMessages
@@ -68,6 +69,8 @@ data class RecentItem(
     val name: String?,
     val recordings: List<Recording>,
     val voiceMessages: List<VoiceMessage>,
+    /** Set while searching: how the call matched, for highlighting. */
+    val match: CallMatch? = null,
 ) {
     val key: Long get() = group.key
 }
@@ -77,7 +80,10 @@ data class RecentSection(val day: LocalDate, val items: List<RecentItem>)
 data class RecentsUiState(
     val loading: Boolean = true,
     val hasPermission: Boolean = true,
+    /** The calls by day; empty while searching. */
     val sections: List<RecentSection> = emptyList(),
+    /** While searching: the calls that match, best match first. */
+    val results: List<RecentItem> = emptyList(),
     val isEmpty: Boolean = false,
     val filter: RecentsFilter = RecentsFilter.All,
     val query: String = "",
@@ -103,6 +109,9 @@ data class RecentsUiState(
     val allGroups: List<CallLogGroup> = emptyList(),
 ) {
     val selecting: Boolean get() = selected.isNotEmpty()
+
+    /** True while a search is typed: the list shows ranked [results], not days. */
+    val hasQuery: Boolean get() = query.isNotBlank()
 }
 
 @HiltViewModel
@@ -201,36 +210,45 @@ class RecentsViewModel @Inject constructor(
     }
 
     private val list = combine(shownCalls, filter, query, names, attachments) { calls, filter, query, names, attached ->
-        val visible = calls.filter {
-            it.matches(filter, attached.voiceMessages) && it.matches(query, names)
+        val groups = groupCalls(calls.filter { it.matches(filter, attached.voiceMessages) })
+        val parsed = SearchQuery.parse(query)
+        val sections: List<RecentSection>
+        val results: List<RecentItem>
+        if (parsed == null) {
+            sections = groups.groupBy { it.latest.day() }
+                .map { (day, byDay) -> RecentSection(day, byDay.map { it.toItem(names, attached) }) }
+            results = emptyList()
+        } else {
+            sections = emptyList()
+            results = matchGroups(groups, names, parsed).map { (group, match) -> group.toItem(names, attached, match) }
         }
-        val sections = groupCalls(visible)
-            .groupBy { it.latest.day() }
-            .map { (day, groups) -> RecentSection(day, groups.map { it.toItem(names, attached) }) }
-        Listed(calls, sections, attached, newMissed = calls.count { it.isNew && it.type == CallType.Missed })
+        Listed(calls, sections, results, attached, newMissed = calls.count { it.isNew && it.type == CallType.Missed })
     }.flowOn(Dispatchers.Default)
 
     private data class Listed(
         val calls: List<CallLogEntry>,
         val sections: List<RecentSection>,
+        val results: List<RecentItem>,
         val attached: Attachments,
         val newMissed: Int,
     )
 
-    private fun CallLogGroup.toItem(names: Map<String, String?>, attached: Attachments) = RecentItem(
-        group = this,
-        name = names[latest.number],
-        recordings = if (attached.recordings.isEmpty()) {
-            emptyList()
-        } else {
-            entries.flatMap { attached.recordings[it.id].orEmpty() }
-        },
-        voiceMessages = if (attached.voiceMessages.isEmpty()) {
-            emptyList()
-        } else {
-            entries.flatMap { attached.voiceMessages[it.id].orEmpty() }
-        },
-    )
+    private fun CallLogGroup.toItem(names: Map<String, String?>, attached: Attachments, match: CallMatch? = null) =
+        RecentItem(
+            group = this,
+            name = names[latest.number],
+            recordings = if (attached.recordings.isEmpty()) {
+                emptyList()
+            } else {
+                entries.flatMap { attached.recordings[it.id].orEmpty() }
+            },
+            voiceMessages = if (attached.voiceMessages.isEmpty()) {
+                emptyList()
+            } else {
+                entries.flatMap { attached.voiceMessages[it.id].orEmpty() }
+            },
+            match = match,
+        )
 
     val uiState: StateFlow<RecentsUiState> = combine(
         list,
@@ -243,7 +261,12 @@ class RecentsViewModel @Inject constructor(
             loading = false,
             hasPermission = granted,
             sections = listed.sections,
-            allGroups = listed.sections.flatMap { section -> section.items.map { it.group } },
+            results = listed.results,
+            allGroups = if (options.query.isNotBlank()) {
+                listed.results.map { it.group }
+            } else {
+                listed.sections.flatMap { section -> section.items.map { it.group } }
+            },
             isEmpty = listed.calls.isEmpty(),
             newMissed = listed.newMissed,
             filter = options.filter,
@@ -254,8 +277,8 @@ class RecentsViewModel @Inject constructor(
             names = names,
             recordings = recordings,
             voiceMessages = voiceMessages,
-            unmatchedVoiceMessages = if (options.filter == RecentsFilter.All ||
-                options.filter == RecentsFilter.Voicemail
+            unmatchedVoiceMessages = if (options.query.isBlank() &&
+                (options.filter == RecentsFilter.All || options.filter == RecentsFilter.Voicemail)
             ) {
                 unmatched
             } else {
@@ -264,7 +287,7 @@ class RecentsViewModel @Inject constructor(
             voicemailSupported = voicemailSupported,
         )
     }.onEach { state ->
-        if (!state.loading) {
+        if (!state.loading && !state.hasQuery && state.filter == RecentsFilter.All) {
             lastShown = state.copy(
                 filter = RecentsFilter.All,
                 expandedKey = null,
@@ -452,14 +475,6 @@ private fun CallLogEntry.matches(filter: RecentsFilter, voiceMessages: Map<Long,
     RecentsFilter.Voicemail -> id in voiceMessages
     RecentsFilter.Incoming -> type == CallType.Incoming
     RecentsFilter.Outgoing -> type == CallType.Outgoing
-}
-
-private fun CallLogEntry.matches(query: String, names: Map<String, String?>): Boolean {
-    if (query.isBlank()) return true
-    val name = names[number] ?: cachedName
-    val digits = query.filter(Char::isDigit)
-    return name?.contains(query, ignoreCase = true) == true ||
-        (digits.isNotEmpty() && number.filter(Char::isDigit).contains(digits))
 }
 
 /** How long a delete can be undone: a little longer than its message can stay on screen. */

@@ -18,6 +18,7 @@ import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.model.ContactPhone
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.ContactSummary
+import io.github.alokdebnath.parlo.core.model.SearchQuery
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import java.text.Collator
 import java.text.Normalizer
@@ -51,6 +52,8 @@ data class ContactsUiState(
     /** One UI's "Frequently contacted": who you've called or been called by most lately. */
     val frequent: List<ContactSummary> = emptyList(),
     val sections: List<ContactSection> = emptyList(),
+    /** While searching: the contacts that match, best match first; [sections] is empty then. */
+    val results: List<ContactMatch> = emptyList(),
     val total: Int = 0,
     val query: String = "",
     val searching: Boolean = false,
@@ -60,6 +63,13 @@ data class ContactsUiState(
     val settings: ContactSettings = ContactSettings(),
 ) {
     val selecting: Boolean get() = selected.isNotEmpty()
+
+    /** True while a search is typed: the list shows ranked [results], not the A-Z list. */
+    val hasQuery: Boolean get() = query.isNotBlank()
+
+    /** Every contact in the list as it is now, in order. */
+    val visibleIds: List<Long>
+        get() = if (hasQuery) results.map { it.contact.id } else sections.flatMap { s -> s.contacts.map { it.id } }
 }
 
 @HiltViewModel
@@ -122,16 +132,27 @@ class ContactsViewModel @Inject constructor(
         hiddenContacts,
     ) { data, query, settings, hidden ->
         val shown = if (hidden.isEmpty()) data.contacts else data.contacts.filterNot { it.id in hidden }
-        val visible = shown.filter { it.matches(query, data.phones) }
         val name: (ContactSummary) -> String = { if (settings.sortByFamilyName) it.nameAlternative else it.name }
+        val parsed = SearchQuery.parse(query)
         val collator = Collator.getInstance()
         ListModel(
             profile = data.profile,
-            favourites = if (query.isBlank()) shown.filter { it.starred } else emptyList(),
-
-            sections = visible.sortedWith(compareBy(collator) { name(it) })
-                .groupBy { indexLetter(name(it)) }
-                .map { (letter, list) -> ContactSection(letter, list) },
+            // A search is about finding someone: the profile, favourites and frequent step aside.
+            favourites = if (parsed == null) shown.filter { it.starred } else emptyList(),
+            sections = if (parsed == null) {
+                shown.sortedWith(compareBy(collator) { name(it) })
+                    .groupBy { indexLetter(name(it)) }
+                    .map { (letter, list) -> ContactSection(letter, list) }
+            } else {
+                emptyList()
+            },
+            results = if (parsed == null) {
+                emptyList()
+            } else {
+                matchContacts(shown, data.phones, parsed) {
+                    if (settings.familyNameFirst) it.nameAlternative else it.name
+                }
+            },
             numbers = data.phones.mapValues { (_, phones) -> phones.first().number },
             total = shown.size,
             query = query,
@@ -144,6 +165,7 @@ class ContactsViewModel @Inject constructor(
         val profile: ContactSummary? = null,
         val favourites: List<ContactSummary> = emptyList(),
         val sections: List<ContactSection> = emptyList(),
+        val results: List<ContactMatch> = emptyList(),
         val numbers: Map<Long, String> = emptyMap(),
         val total: Int = 0,
         val query: String = "",
@@ -188,6 +210,7 @@ class ContactsViewModel @Inject constructor(
             favourites = list.favourites,
             frequent = if (list.query.isBlank()) frequent else emptyList(),
             sections = list.sections,
+            results = list.results,
             numbers = list.numbers,
             total = list.total,
             query = list.query,
@@ -196,7 +219,11 @@ class ContactsViewModel @Inject constructor(
             settings = list.settings,
         )
     }.onEach { state ->
-        if (!state.loading) lastShown = state.copy(selected = emptySet(), query = "", searching = false)
+        if (!state.loading &&
+            !state.hasQuery
+        ) {
+            lastShown = state.copy(selected = emptySet(), query = "", searching = false)
+        }
     }
         // Back on the tab, the list it last showed is there at once while it refreshes.
         .stateIn(
@@ -225,7 +252,7 @@ class ContactsViewModel @Inject constructor(
 
     /** Selects every contact in the list, or none when they are all selected already. */
     fun toggleAll() {
-        val all = listModel.value.sections.flatMap { section -> section.contacts.map { it.id } }.toSet()
+        val all = uiState.value.visibleIds.toSet()
         selected.update { if (it.containsAll(all)) emptySet() else all }
     }
 
@@ -274,11 +301,4 @@ internal fun indexLetter(name: String): String {
     val first = name.trim().firstOrNull() ?: return "#"
     val plain = Normalizer.normalize(first.toString(), Normalizer.Form.NFD).firstOrNull() ?: return "#"
     return if (plain.isLetter()) plain.uppercaseChar().toString() else "#"
-}
-
-private fun ContactSummary.matches(query: String, phones: Map<Long, List<ContactPhone>>): Boolean {
-    if (query.isBlank()) return true
-    if (name.contains(query, ignoreCase = true)) return true
-    val digits = query.filter(Char::isDigit)
-    return digits.length >= 2 && phones[id]?.any { it.digits.contains(digits) } == true
 }

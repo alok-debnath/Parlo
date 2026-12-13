@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -63,7 +64,9 @@ import io.github.alokdebnath.parlo.core.designsystem.component.RowDivider
 import io.github.alokdebnath.parlo.core.designsystem.component.SearchableActions
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.noResults
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
+import io.github.alokdebnath.parlo.core.designsystem.component.resultsCaption
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
@@ -220,6 +223,8 @@ private fun RecentsList(
     val context = LocalContext.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val resultsText = pluralStringResource(R.plurals.feature_recents_results, state.results.size, state.results.size)
+    val noResultsText = stringResource(R.string.feature_recents_no_results, state.query.trim())
     LargeHeaderList(
         title = stringResource(R.string.feature_recents_title),
         state = listState,
@@ -258,22 +263,25 @@ private fun RecentsList(
             }
         },
     ) {
-        notices.forEach { notice ->
-            singleCard(key = "notice-${notice.key}") {
-                NoticeCard(
-                    notice = notice,
-                    onAction = {
-                        when (notice) {
-                            is RecentsNotice.RecordingPaused -> viewModel.resumeRecording()
+        // A search is about finding a call: the cards worth a look step aside until it ends.
+        if (!state.hasQuery) {
+            notices.forEach { notice ->
+                singleCard(key = "notice-${notice.key}") {
+                    NoticeCard(
+                        notice = notice,
+                        onAction = {
+                            when (notice) {
+                                is RecentsNotice.RecordingPaused -> viewModel.resumeRecording()
 
-                            is RecentsNotice.NewVoiceMessages -> {
-                                viewModel.showVoicemail()
-                                scope.launch { listState.animateScrollToItem(0) }
+                                is RecentsNotice.NewVoiceMessages -> {
+                                    viewModel.showVoicemail()
+                                    scope.launch { listState.animateScrollToItem(0) }
+                                }
                             }
-                        }
-                    },
-                    onDismiss = { viewModel.dismiss(notice) },
-                )
+                        },
+                        onDismiss = { viewModel.dismiss(notice) },
+                    )
+                }
             }
         }
         item(key = "filters", contentType = "filters") {
@@ -300,7 +308,21 @@ private fun RecentsList(
             }
         }
         if (state.loading) skeletonCard(key = "loading", caption = true)
-        if (state.sections.isEmpty() && state.unmatchedVoiceMessages.isEmpty() && !state.loading) {
+        if (state.hasQuery && state.results.isNotEmpty()) {
+            resultsCaption(
+                key = "results-caption",
+                text = resultsText,
+            )
+        }
+        if (state.hasQuery && state.results.isEmpty() && !state.loading) {
+            noResults(
+                key = "no-results",
+                icon = ParloIcons.MagnifyingGlassMinus,
+                title = noResultsText,
+            )
+        } else if (state.sections.isEmpty() && state.results.isEmpty() && state.unmatchedVoiceMessages.isEmpty() &&
+            !state.loading
+        ) {
             item(key = "empty", contentType = "empty") {
                 EmptyState(
                     icon = ParloIcons.ClockCounterClockwise,
@@ -325,12 +347,11 @@ private fun RecentsList(
                 )
             }
         }
-        state.sections.forEach { section ->
-            stickySection(key = "day-${section.day}") { rememberDayLabel(section.day) }
+        fun LazyListScope.callItems(items: List<RecentItem>) {
             // The expanded call lifts out of its day's card into a card of its own, as on One UI.
-            val open = if (state.selecting) -1 else section.items.indexOfFirst { it.key == state.expandedKey }
-            val last = section.items.size - 1
-            section.items.forEachIndexed { index, item ->
+            val open = if (state.selecting) -1 else items.indexOfFirst { it.key == state.expandedKey }
+            val last = items.size - 1
+            items.forEachIndexed { index, item ->
                 val group = item.group
                 // The last row of a card, or a call lifted into a card of its own, ends a card.
                 val endsCard = index == last || (open >= 0 && (index == open || index + 1 == open))
@@ -349,6 +370,7 @@ private fun RecentsList(
                         RecentRow(
                             group = group,
                             name = item.name,
+                            match = item.match,
                             recordings = item.recordings,
                             voiceMessages = item.voiceMessages,
                             onPlayVoiceMessage = viewModel::markHeard,
@@ -381,6 +403,11 @@ private fun RecentsList(
                 }
             }
         }
+        state.sections.forEach { section ->
+            stickySection(key = "day-${section.day}") { rememberDayLabel(section.day) }
+            callItems(section.items)
+        }
+        callItems(state.results)
     }
 }
 

@@ -62,8 +62,10 @@ import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
+import io.github.alokdebnath.parlo.core.designsystem.component.noResults
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
+import io.github.alokdebnath.parlo.core.designsystem.component.resultsCaption
 import io.github.alokdebnath.parlo.core.designsystem.component.show
 import io.github.alokdebnath.parlo.core.designsystem.component.singleCard
 import io.github.alokdebnath.parlo.core.designsystem.component.skeletonCard
@@ -162,7 +164,7 @@ fun ContactsScreen(
         SelectionBars(
             visible = state.selecting,
             title = pluralStringResource(R.plurals.feature_contacts_selected, shownCount, shownCount),
-            allSelected = state.selecting && count == state.sections.sumOf { it.contacts.size },
+            allSelected = state.selecting && count == state.visibleIds.size,
             onToggleAll = viewModel::toggleAll,
             onCancel = viewModel::clearSelection,
             actions = listOf(
@@ -244,13 +246,13 @@ private fun ContactsList(
     val onLongClick = remember(viewModel) { { id: Long -> viewModel.toggleSelected(id) } }
     val onCall = remember(viewModel) { { number: String -> viewModel.call(number) } }
     val onMessage = remember(context) { { number: String -> ExternalActions.message(context, number) } }
-    val callLabel = stringResource(R.string.feature_contacts_call)
-    val messageLabel = stringResource(R.string.feature_contacts_message)
-    val accent = MaterialTheme.colorScheme.primary
     // Locals, so the rows below capture these and not the whole state.
     val selecting = state.selecting
     val selected = state.selected
     val numbers = state.numbers
+    val resultsText = pluralStringResource(R.plurals.feature_contacts_results, state.results.size, state.results.size)
+    val noResultsText = stringResource(R.string.feature_contacts_no_results, state.query.trim())
+
     LargeHeaderList(
         title = stringResource(R.string.feature_contacts_title),
         // No count until the contacts are read, so it never flashes "0 contacts".
@@ -304,22 +306,24 @@ private fun ContactsList(
                 )
             }
         }
-        itemKeys += "profile-header"
-        stickySection(key = "profile-header") { stringResource(R.string.feature_contacts_my_profile) }
-        itemKeys += "profile"
-        singleCard(key = "profile") {
-            val profile = state.profile
-            ParloRow(
-                title = profile?.name ?: stringResource(R.string.feature_contacts_set_up_profile),
-                onClick = {
-                    if (profile != null) {
-                        navigator.openContact(profile.id)
-                    } else {
-                        navigator.editContact(ContactEditKey(profile = true))
-                    }
-                },
-                leading = { Avatar(name = profile?.name, photoUri = profile?.photoUri, size = 48.dp) },
-            )
+        if (!state.hasQuery) {
+            itemKeys += "profile-header"
+            stickySection(key = "profile-header") { stringResource(R.string.feature_contacts_my_profile) }
+            itemKeys += "profile"
+            singleCard(key = "profile") {
+                val profile = state.profile
+                ParloRow(
+                    title = profile?.name ?: stringResource(R.string.feature_contacts_set_up_profile),
+                    onClick = {
+                        if (profile != null) {
+                            navigator.openContact(profile.id)
+                        } else {
+                            navigator.editContact(ContactEditKey(profile = true))
+                        }
+                    },
+                    leading = { Avatar(name = profile?.name, photoUri = profile?.photoUri, size = 48.dp) },
+                )
+            }
         }
         if (state.frequent.isNotEmpty()) {
             itemKeys += "frequent-header"
@@ -355,26 +359,41 @@ private fun ContactsList(
             }
         }
         if (state.loading) skeletonCard(key = "loading", caption = true)
-        if (state.sections.isEmpty() && !state.loading) {
-            val noContacts = state.total == 0
+        if (state.hasQuery && state.results.isNotEmpty()) {
+            resultsCaption(
+                key = "results-caption",
+                text = resultsText,
+            )
+        }
+        if (state.hasQuery && state.results.isEmpty() && !state.loading) {
+            noResults(
+                key = "no-results",
+                icon = ParloIcons.MagnifyingGlassMinus,
+                title = noResultsText,
+            )
+        } else if (state.total == 0 && !state.loading) {
             keyedItem(itemKeys, "empty") {
                 EmptyState(
                     icon = ParloIcons.AddressBook,
-                    title = stringResource(
-                        if (noContacts) R.string.feature_contacts_empty_title else R.string.feature_contacts_no_matches,
-                    ),
-                    message = if (noContacts) stringResource(R.string.feature_contacts_empty_message) else null,
+                    title = stringResource(R.string.feature_contacts_empty_title),
+                    message = stringResource(R.string.feature_contacts_empty_message),
                     modifier = Modifier.animateItem().padding(top = 32.dp),
-                    action = if (noContacts) {
-                        {
-                            ParloButton(
-                                text = stringResource(R.string.feature_contacts_add),
-                                onClick = { navigator.editContact(ContactEditKey()) },
-                            )
-                        }
-                    } else {
-                        null
+                    action = {
+                        ParloButton(
+                            text = stringResource(R.string.feature_contacts_add),
+                            onClick = { navigator.editContact(ContactEditKey()) },
+                        )
                     },
+                )
+            }
+        }
+        state.results.forEachIndexed { index, match ->
+            val contact = match.contact
+            val last = state.results.size - 1
+            keyedItem(itemKeys, contact.id, contentType = if (index == last) CARD_END else "contact") {
+                ContactItem(
+                    contact, index, state.results.size, name(contact), numbers[contact.id], selecting,
+                    contact.id in selected, onClick, onLongClick, { onCall(it) }, { onMessage(it) }, match,
                 )
             }
         }
@@ -384,32 +403,55 @@ private fun ContactsList(
             section.contacts.forEachIndexed { index, contact ->
                 val endsCard = index == section.contacts.size - 1
                 keyedItem(itemKeys, contact.id, contentType = if (endsCard) CARD_END else "contact") {
-                    val number = numbers[contact.id]
-                    SwipeActionsRow(
-                        startAction = number?.let {
-                            SwipeAction(ParloIcons.PhoneFill, callLabel, ParloGreen) { onCall(it) }
-                        },
-                        endAction = number?.let {
-                            SwipeAction(ParloIcons.ChatCircleDotsFill, messageLabel, accent) { onMessage(it) }
-                        },
-                        enabled = !selecting,
-                        modifier = Modifier.groupedItem(index, section.contacts.size).animateItem(),
-                    ) {
-                        Column {
-                            ContactRow(
-                                contact = contact,
-                                displayName = name(contact),
-                                selecting = selecting,
-                                selected = contact.id in selected,
-                                onClick = { onClick(contact.id) },
-                                onLongClick = { onLongClick(contact.id) },
-                            )
-                            if (index < section.contacts.size - 1) {
-                                RowDivider(start = ContactNameStart)
-                            }
-                        }
-                    }
+                    ContactItem(
+                        contact, index, section.contacts.size, name(contact), numbers[contact.id], selecting,
+                        contact.id in selected, onClick, onLongClick, { onCall(it) }, { onMessage(it) },
+                    )
                 }
+            }
+        }
+    }
+}
+
+/** One contact of a card: swipe to call or message, and the search match when there is one. */
+@Composable
+private fun LazyItemScope.ContactItem(
+    contact: ContactSummary,
+    index: Int,
+    count: Int,
+    displayName: String,
+    number: String?,
+    selecting: Boolean,
+    selected: Boolean,
+    onClick: (Long) -> Unit,
+    onLongClick: (Long) -> Unit,
+    onCall: (String) -> Unit,
+    onMessage: (String) -> Unit,
+    match: ContactMatch? = null,
+) {
+    val callLabel = stringResource(R.string.feature_contacts_call)
+    val messageLabel = stringResource(R.string.feature_contacts_message)
+    val accent = MaterialTheme.colorScheme.primary
+    SwipeActionsRow(
+        startAction = number?.let { SwipeAction(ParloIcons.PhoneFill, callLabel, ParloGreen) { onCall(it) } },
+        endAction = number?.let { SwipeAction(ParloIcons.ChatCircleDotsFill, messageLabel, accent) { onMessage(it) } },
+        enabled = !selecting,
+        modifier = Modifier.groupedItem(index, count).animateItem(),
+    ) {
+        Column {
+            ContactRow(
+                contact = contact,
+                displayName = displayName,
+                selecting = selecting,
+                selected = selected,
+                onClick = { onClick(contact.id) },
+                onLongClick = { onLongClick(contact.id) },
+                subtitle = match?.detail,
+                nameRanges = match?.nameRanges.orEmpty(),
+                subtitleRanges = match?.detailRanges.orEmpty(),
+            )
+            if (index < count - 1) {
+                RowDivider(start = ContactNameStart)
             }
         }
     }

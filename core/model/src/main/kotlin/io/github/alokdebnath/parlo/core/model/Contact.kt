@@ -10,6 +10,8 @@ data class ContactSummary(
     val photoUri: String?,
     val starred: Boolean,
     val hasPhoneNumber: Boolean,
+    /** How the name sounds, as typed in the contact's phonetic name fields; empty when there is none. */
+    val phoneticName: String = "",
 )
 
 /** One phone number of a contact, for search and T9 matching. */

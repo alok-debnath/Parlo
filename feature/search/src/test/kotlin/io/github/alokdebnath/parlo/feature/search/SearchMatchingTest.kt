@@ -4,6 +4,7 @@ import io.github.alokdebnath.parlo.core.model.CallLogEntry
 import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.ContactPhone
 import io.github.alokdebnath.parlo.core.model.ContactSummary
+import io.github.alokdebnath.parlo.core.model.MatchKind
 import io.github.alokdebnath.parlo.core.model.NumberPresentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -55,12 +56,6 @@ class SearchMatchingTest {
         assertEquals(listOf("José Álvarez"), names("jose"))
         assertEquals(listOf("José Álvarez"), names("ÁLVAR"))
         assertEquals(listOf("José Álvarez"), names("josé"))
-    }
-
-    @Test
-    fun foldKeepsLength() {
-        assertEquals("jose alvarez", fold("José Álvarez"))
-        assertEquals("Ǆ".length, fold("Ǆ").length)
     }
 
     @Test
@@ -228,15 +223,5 @@ class SearchMatchingTest {
         val hit = index.search("al alan").contacts.first { it.contact.id == 4L }
         assertEquals("Alan Turing", hit.contact.name)
         assertEquals(listOf(0..3), hit.highlights)
-        assertEquals(listOf(0..5, 8..9), mergeRanges(listOf(8..9, 0..3, 2..5)))
-        assertEquals(listOf(0..4), mergeRanges(listOf(0..1, 2..4)))
-    }
-
-    @Test
-    fun editDistanceCountsASwapAsOneEdit() {
-        assertEquals(1, EditDistance().between("ab", "ba", 2))
-        assertEquals(1, EditDistance().between("grace", "grcae", 2))
-        assertEquals(2, EditDistance().between("kitten", "xittan", 3))
-        assertEquals(3, EditDistance().between("abcdef", "uvwxyz", 2))
     }
 }

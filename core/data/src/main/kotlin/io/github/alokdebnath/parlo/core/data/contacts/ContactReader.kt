@@ -40,6 +40,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
             Contacts.PHOTO_THUMBNAIL_URI,
             Contacts.STARRED,
             Contacts.HAS_PHONE_NUMBER,
+            Contacts.PHONETIC_NAME,
         ),
         selection = "${Contacts.DISPLAY_NAME_PRIMARY} IS NOT NULL",
         sort = "${Contacts.SORT_KEY_PRIMARY} COLLATE LOCALIZED ASC",
@@ -73,6 +74,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
             Contacts.PHOTO_THUMBNAIL_URI,
             Contacts.STARRED,
             Contacts.HAS_PHONE_NUMBER,
+            Contacts.PHONETIC_NAME,
         ),
     ) { it.toSummary() }.firstOrNull()
 
@@ -236,6 +238,7 @@ internal class ContactReader(private val resolver: () -> ContentResolver) {
         photoUri = getString(4)?.takeIf { it.isNotBlank() },
         starred = getInt(5) == 1,
         hasPhoneNumber = getInt(6) == 1,
+        phoneticName = getString(7).orEmpty(),
     )
 
     private fun <T> query(

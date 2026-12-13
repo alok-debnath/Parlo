@@ -7,7 +7,11 @@
     </plurals>
     <string name="feature_contacts_empty_title">No contacts yet</string>
     <string name="feature_contacts_empty_message">Tap + to add someone.</string>
-    <string name="feature_contacts_no_matches">No contacts match</string>
+    <string name="feature_contacts_no_results">No contacts match \"%1$s\"</string>
+    <plurals name="feature_contacts_results">
+        <item quantity="one">%d result</item>
+        <item quantity="other">%d results</item>
+    </plurals>
     <string name="feature_contacts_permission_title">Allow access to contacts</string>
     <string name="feature_contacts_permission_message">Parlo shows and edits your contacts once you allow it.</string>
     <string name="feature_contacts_permission_action">Allow</string>
