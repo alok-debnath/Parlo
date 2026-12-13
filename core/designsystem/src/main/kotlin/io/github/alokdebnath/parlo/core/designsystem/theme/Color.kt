@@ -22,6 +22,9 @@ val ParloGreen = Color(0xFF2E9A5A)
 val ActionGreen = Color(0xFF1FA350)
 val ActionBlue = Color(0xFF2B8DF2)
 
+/** WhatsApp green, muted a little so it sits with the other action colours. */
+val ActionWhatsApp = Color(0xFF25B35A)
+
 /** The recording mark and other reds on the dark call screen. */
 val ParloRedOnDark = Color(0xFFFF7A70)
 

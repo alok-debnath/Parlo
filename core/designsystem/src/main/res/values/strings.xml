@@ -29,4 +29,6 @@
     <string name="core_designsystem_unknown_caller">Unknown</string>
     <string name="core_designsystem_private_number">Private number</string>
     <string name="core_designsystem_payphone">Payphone</string>
+    <string name="core_designsystem_clip_text">%1$s · %2$s</string>
+    <string name="core_designsystem_clip_played">%1$s / %2$s</string>
 </resources>

@@ -80,6 +80,8 @@ ICONS = [
     ("Voicemail", "voicemail", "bold", False),
     ("WarningCircle", "warning-circle", "bold", False),
     ("Waveform", "waveform", "bold", False),
+    ("WhatsappLogo", "whatsapp-logo", "bold", False),
+    ("WhatsappLogoFill", "whatsapp-logo", "fill", False),
     ("X", "x", "bold", False),
 ]
 

@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -237,23 +238,25 @@ private fun LargeHeaderContent(
                 (left / 2f).coerceIn(0f, radiusPx)
             }
         }
-        LazyColumn(
-            state = state,
-            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + navigationBar),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = statusBar + BAR_HEIGHT)
-                .graphicsLayer {
-                    clip = true
-                    shape = CardTopEdge(marginPx, edgeRadius)
-                },
-        ) {
-            if (!hero) {
-                item(key = "large-header", contentType = "large-header") {
-                    Spacer(Modifier.fillMaxWidth().height(titleArea))
+        CompositionLocalProvider(LocalCardEdges provides remember { CardEdges() }) {
+            LazyColumn(
+                state = state,
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + navigationBar),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = statusBar + BAR_HEIGHT)
+                    .graphicsLayer {
+                        clip = true
+                        shape = CardTopEdge(marginPx, edgeRadius)
+                    },
+            ) {
+                if (!hero) {
+                    item(key = "large-header", contentType = "large-header") {
+                        Spacer(Modifier.fillMaxWidth().height(titleArea))
+                    }
                 }
+                content()
             }
-            content()
         }
 
         if (!hero) {

@@ -24,8 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,7 +43,7 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -101,39 +101,24 @@ fun BoxScope.SelectionBars(
                 .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // "All" sits under its box, as on One UI.
-            Column(
+            // The round check above the rows' checks selects them all; TalkBack hears "Select all".
+            val selectAll = stringResource(R.string.core_designsystem_select_all)
+            Box(
                 Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .pressable(onClick = onToggleAll, role = Role.Checkbox, pressedScale = PressScale.Tile)
-                    // One TalkBack item: "All, checkbox, checked".
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .pressable(onClick = onToggleAll, role = Role.Checkbox, pressedScale = PressScale.Icon)
                     .semantics(mergeDescendants = true) {
+                        contentDescription = selectAll
                         toggleableState = ToggleableState(allSelected)
-                    }
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                Checkbox(
-                    checked = allSelected,
-                    onCheckedChange = null,
-                    modifier = Modifier.size(28.dp).clearAndSetSemantics {},
-                )
-                Text(
-                    stringResource(R.string.core_designsystem_select_all),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                ParloCheck(allSelected, size = 24.dp)
             }
-            AnimatedContent(
-                targetState = shownTitle,
-                transitionSpec = {
-                    (slideInVertically(ParloMotion.standard()) { it / 2 } + fadeIn(ParloMotion.standard()))
-                        .togetherWith(slideOutVertically(ParloMotion.standard()) { -it / 2 } + fadeOut())
-                },
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
-                label = "selection count",
-            ) { text ->
-                Text(text, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp))
+            // Only the count rolls; "selected" stays where it is.
+            Box(Modifier.weight(1f).padding(start = 8.dp)) {
+                RollingNumberText(shownTitle, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp))
             }
             ParloButton(
                 text = stringResource(R.string.core_designsystem_cancel),

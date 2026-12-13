@@ -8,21 +8,21 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +67,7 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionBlue
 import io.github.alokdebnath.parlo.core.designsystem.theme.ActionGreen
+import io.github.alokdebnath.parlo.core.designsystem.theme.ActionWhatsApp
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloGreen
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.CallLogEntry
@@ -74,6 +76,8 @@ import io.github.alokdebnath.parlo.core.model.CallType
 import io.github.alokdebnath.parlo.core.model.Recording
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
 import io.github.alokdebnath.parlo.core.model.isMissedKind
+import io.github.alokdebnath.parlo.core.telecom.WhatsApp
+import io.github.alokdebnath.parlo.core.telecom.rememberWhatsAppFor
 
 /**
  * One line of Recents: tap to expand with Call, Message and Details; swipe right to call and
@@ -293,6 +297,8 @@ internal fun RecentRow(
                         }
                     }
                     // One UI's expanded call: round grey buttons with coloured icons.
+                    val whatsApp = rememberWhatsAppFor(call.number)
+                    val context = LocalContext.current
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -310,6 +316,24 @@ internal fun RecentRow(
                                 onMessage,
                                 ActionBlue,
                             )
+                            AnimatedVisibility(
+                                visible = whatsApp.isNotEmpty(),
+                                enter = fadeIn(ParloMotion.standard()) + expandHorizontally(ParloMotion.standard()),
+                                exit = fadeOut(ParloMotion.standard()) + shrinkHorizontally(ParloMotion.standard()),
+                            ) {
+                                ExpandedAction(
+                                    ParloIcons.WhatsappLogoFill,
+                                    stringResource(R.string.feature_recents_whatsapp),
+                                    {
+                                        WhatsApp.open(
+                                            context,
+                                            call.number,
+                                            whatsApp.firstOrNull() ?: return@ExpandedAction,
+                                        )
+                                    },
+                                    ActionWhatsApp,
+                                )
+                            }
                         }
                         ExpandedAction(
                             ParloIcons.ListBullets,
@@ -403,8 +427,12 @@ private fun ExpandedHeader(
                 modifier = Modifier.sharedTextAcrossScreens(SharedKeys.avatar(call.number)),
             )
             if (recordings.isNotEmpty()) {
-                // Two per line at most, so several recordings wrap instead of crowding the name.
-                FlowRow(Modifier.padding(top = 10.dp).widthIn(max = 96.dp), maxItemsInEachRow = 2) {
+                // One labelled pill per recording, stacked, so each reads as a button.
+                Column(
+                    Modifier.padding(top = 10.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     recordings.forEach { recording ->
                         key(recording.id) {
                             ClipPlayButton(
@@ -416,6 +444,7 @@ private fun ExpandedHeader(
                                 unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
                                 idleTint = MaterialTheme.colorScheme.onSurface,
                                 container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                text = stringResource(R.string.feature_recents_recording),
                             )
                         }
                     }

@@ -17,6 +17,7 @@
     <!-- Actions -->
     <string name="feature_recents_call">Call</string>
     <string name="feature_recents_message">Message</string>
+    <string name="feature_recents_whatsapp">WhatsApp</string>
     <string name="feature_recents_details">Details</string>
     <string name="feature_recents_add_contact">Add to contacts</string>
     <string name="feature_recents_view_contact">View contact</string>
@@ -74,4 +75,5 @@
     </plurals>
     <string name="feature_recents_open_keypad">Open keypad</string>
     <string name="feature_recents_close">Close</string>
+    <string name="feature_recents_recording">Recording</string>
 </resources>

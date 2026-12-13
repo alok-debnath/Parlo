@@ -6,10 +6,13 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,6 +79,8 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScre
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.model.ContactDetails
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
+import io.github.alokdebnath.parlo.core.telecom.WhatsApp
+import io.github.alokdebnath.parlo.core.telecom.rememberWhatsAppFor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -215,6 +220,7 @@ private fun QuickActions(contact: ContactDetails, viewModel: ContactDetailsViewM
     val context = LocalContext.current
     val phone = contact.phones.firstOrNull { it.isPrimary } ?: contact.phones.firstOrNull()
     val email = contact.emails.firstOrNull()
+    val whatsApp = rememberWhatsAppFor(phone?.value.orEmpty())
     Row(modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         RoundAction(
             ParloIcons.PhoneFill,
@@ -230,6 +236,25 @@ private fun QuickActions(contact: ContactDetails, viewModel: ContactDetailsViewM
             enabled = phone != null,
             size = 56.dp,
         )
+        AnimatedVisibility(
+            visible = whatsApp.isNotEmpty(),
+            enter = fadeIn(ParloMotion.standard()) + expandHorizontally(ParloMotion.standard()),
+            exit = fadeOut(ParloMotion.standard()) + shrinkHorizontally(ParloMotion.standard()),
+        ) {
+            RoundAction(
+                ParloIcons.WhatsappLogoFill,
+                // Named for the app it opens, so a phone with only Business says so.
+                stringResource(
+                    if (whatsApp.firstOrNull()?.let(WhatsApp::isBusiness) == true) {
+                        R.string.feature_contacts_whatsapp_business
+                    } else {
+                        R.string.feature_contacts_whatsapp
+                    },
+                ),
+                { phone?.let { WhatsApp.open(context, it.value, whatsApp.firstOrNull() ?: return@RoundAction) } },
+                size = 56.dp,
+            )
+        }
         RoundAction(
             ParloIcons.EnvelopeSimple,
             stringResource(R.string.feature_contacts_email),
@@ -262,7 +287,30 @@ private fun LazyListScope.detailSections(contact: ContactDetails, groups: List<S
         contact.phones.map { phone ->
             {
                 val context = LocalContext.current
+                val whatsApp = rememberWhatsAppFor(phone.value)
                 DetailRow(phone.value, phone.label(FieldKind.Phone), onClick = { onCall(phone.value) }) {
+                    // Both WhatsApp apps get a button when both are installed: a number may be on either.
+                    WhatsApp.PACKAGES.forEach { pkg ->
+                        val business = WhatsApp.isBusiness(pkg)
+                        AnimatedVisibility(
+                            visible = pkg in whatsApp,
+                            enter = fadeIn(ParloMotion.standard()) + expandHorizontally(ParloMotion.standard()),
+                            exit = fadeOut(ParloMotion.standard()) + shrinkHorizontally(ParloMotion.standard()),
+                        ) {
+                            ParloIconButton(
+                                ParloIcons.WhatsappLogoFill,
+                                stringResource(
+                                    if (business) {
+                                        R.string.feature_contacts_whatsapp_business_to
+                                    } else {
+                                        R.string.feature_contacts_whatsapp_to
+                                    },
+                                    phone.value,
+                                ),
+                                onClick = { WhatsApp.open(context, phone.value, pkg) },
+                            )
+                        }
+                    }
                     ParloIconButton(
                         ParloIcons.ChatCircleDotsFill,
                         stringResource(R.string.feature_contacts_message),

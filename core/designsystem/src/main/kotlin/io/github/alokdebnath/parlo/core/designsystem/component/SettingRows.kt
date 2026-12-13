@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -163,7 +162,7 @@ fun CheckRow(
             .padding(start = ROW_PADDING - 4.dp, end = ROW_PADDING, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        ParloCheck(checked, Modifier.padding(horizontal = 4.dp).dimmed(!enabled))
         if (leading != null) {
             Box(Modifier.padding(start = 8.dp)) { leading() }
         }

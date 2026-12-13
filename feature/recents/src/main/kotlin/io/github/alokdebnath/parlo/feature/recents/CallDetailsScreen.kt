@@ -1,5 +1,10 @@
 package io.github.alokdebnath.parlo.feature.recents
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,11 +48,14 @@ import io.github.alokdebnath.parlo.core.designsystem.component.stickySection
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDateAndTime
 import io.github.alokdebnath.parlo.core.designsystem.format.rememberDuration
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.SharedKeys
 import io.github.alokdebnath.parlo.core.designsystem.motion.sharedTextAcrossScreens
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloThemeExtras
 import io.github.alokdebnath.parlo.core.model.isMissedKind
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
+import io.github.alokdebnath.parlo.core.telecom.WhatsApp
+import io.github.alokdebnath.parlo.core.telecom.rememberWhatsAppFor
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -66,6 +74,7 @@ fun CallDetailsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val caller = state.caller
+    val whatsApp = rememberWhatsAppFor(number)
     val title = caller.name ?: number
     var confirmBlock by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -133,6 +142,18 @@ fun CallDetailsScreen(
                     { ExternalActions.message(context, number) },
                     size = 56.dp,
                 )
+                AnimatedVisibility(
+                    visible = whatsApp.isNotEmpty(),
+                    enter = fadeIn(ParloMotion.standard()) + expandHorizontally(ParloMotion.standard()),
+                    exit = fadeOut(ParloMotion.standard()) + shrinkHorizontally(ParloMotion.standard()),
+                ) {
+                    RoundAction(
+                        ParloIcons.WhatsappLogoFill,
+                        stringResource(R.string.feature_recents_whatsapp),
+                        { WhatsApp.open(context, number, whatsApp.firstOrNull() ?: return@RoundAction) },
+                        size = 56.dp,
+                    )
+                }
                 if (caller.contactId != null) {
                     RoundAction(
                         ParloIcons.User,

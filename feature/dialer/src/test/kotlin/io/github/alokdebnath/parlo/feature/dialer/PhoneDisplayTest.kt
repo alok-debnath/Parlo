@@ -18,14 +18,6 @@ class PhoneDisplayTest {
     }
 
     @Test
-    fun countryPrefersTheFirstNonBlankSource() {
-        assertEquals("IN", pickCountry("in", "us", "gb"))
-        assertEquals("US", pickCountry("", null, "us"))
-        assertEquals("GB", pickCountry(null, " ", "GB"))
-        assertEquals("US", pickCountry(null, "", ""))
-    }
-
-    @Test
     fun typedDigitsMapOntoTheFormattedNumber() {
         assertEquals(listOf(4..7), digitRanges("98765 43210", "543"))
         assertEquals(listOf(0..4), digitRanges("98765 43210", "98765"))

@@ -17,9 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +40,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_RADIUS
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloCheck
 import io.github.alokdebnath.parlo.core.designsystem.component.avatarColors
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
@@ -157,12 +156,7 @@ private fun FavouriteCard(
             exit = fadeOut(ParloMotion.standard()) + scaleOut(ParloMotion.standard()),
             modifier = Modifier.align(Alignment.TopEnd),
         ) {
-            Box(
-                Modifier.padding(8.dp).size(32.dp).clip(CircleShape).background(Color(0x66000000)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Checkbox(checked = selected, onCheckedChange = null)
-            }
+            ParloCheck(selected, Modifier.padding(8.dp), size = 26.dp, onPhoto = true)
         }
     }
 }

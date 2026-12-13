@@ -66,6 +66,10 @@
     <!-- Details -->
     <string name="feature_contacts_call">Call</string>
     <string name="feature_contacts_message">Message</string>
+    <string name="feature_contacts_whatsapp">WhatsApp</string>
+    <string name="feature_contacts_whatsapp_business">WhatsApp Business</string>
+    <string name="feature_contacts_whatsapp_to">WhatsApp %1$s</string>
+    <string name="feature_contacts_whatsapp_business_to">WhatsApp Business %1$s</string>
     <string name="feature_contacts_email">Email</string>
     <string name="feature_contacts_edit">Edit</string>
     <string name="feature_contacts_favourite">Favourite</string>

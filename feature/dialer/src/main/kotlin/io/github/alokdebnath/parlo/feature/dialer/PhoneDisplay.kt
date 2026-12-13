@@ -2,8 +2,6 @@ package io.github.alokdebnath.parlo.feature.dialer
 
 import android.content.Context
 import android.telephony.PhoneNumberUtils
-import android.telephony.TelephonyManager
-import java.util.Locale
 
 /** Formats as the phone's country writes numbers ("98765 43210", "(555) 123-4567"); raw while partial. */
 internal fun formatForDisplay(number: String, country: String): String {
@@ -13,16 +11,6 @@ internal fun formatForDisplay(number: String, country: String): String {
 
 /** Pauses, waits and codes ("*#06#") are dialled as typed; only a plain number is laid out by country. */
 internal fun isFormattable(number: String): Boolean = number.isNotEmpty() && number.none { it in ",;*#" }
-
-/** The country numbers are dialled in: the SIM's, then the network's, then the language setting's. */
-internal fun phoneCountry(context: Context): String {
-    val telephony = context.getSystemService(TelephonyManager::class.java)
-    return pickCountry(telephony?.simCountryIso, telephony?.networkCountryIso, Locale.getDefault().country)
-}
-
-/** The first non-blank country code, upper-cased; "US" when there is none. */
-internal fun pickCountry(vararg candidates: String?): String =
-    candidates.firstOrNull { !it.isNullOrBlank() }?.uppercase(Locale.ROOT) ?: "US"
 
 /**
  * Where the [typed] digits sit in [number] (digits only, ignoring spaces and punctuation in

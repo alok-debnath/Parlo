@@ -8,7 +8,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +37,7 @@ fun SelectableLeading(
         label = "selectable leading",
     ) { choosing ->
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-            if (choosing) Checkbox(checked = selected, onCheckedChange = null) else content()
+            if (choosing) ParloCheck(selected) else content()
         }
     }
 }
