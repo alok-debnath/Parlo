@@ -19,9 +19,11 @@ import io.github.alokdebnath.parlo.core.model.isLive
 import io.github.alokdebnath.parlo.core.model.samePhoneNumber
 import io.github.alokdebnath.parlo.core.recording.ActiveRecording
 import io.github.alokdebnath.parlo.core.recording.CallRecording
+import io.github.alokdebnath.parlo.core.recording.RecordingProblem
 import io.github.alokdebnath.parlo.core.recording.ResumeAction
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallsState
+import io.github.alokdebnath.parlo.recorder.daemon.Fault
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -67,10 +69,10 @@ class CallRecorder @Inject constructor(
     private val _active = MutableStateFlow<ActiveRecording?>(null)
     override val active: StateFlow<ActiveRecording?> = _active.asStateFlow()
 
-    private val _lastError = MutableStateFlow<String?>(null)
+    private val _lastError = MutableStateFlow<RecordingProblem?>(null)
 
     /** Why the last recording could not start or be saved; null once one succeeds. */
-    override val lastError: StateFlow<String?> = _lastError.asStateFlow()
+    override val lastError: StateFlow<RecordingProblem?> = _lastError.asStateFlow()
 
     override val paused: Flow<Boolean> =
         recorder.state.map { it.availability.isPaused }.distinctUntilChanged()
@@ -136,14 +138,14 @@ class CallRecorder @Inject constructor(
     private suspend fun start(call: OngoingCall) = lock.withLock {
         if (recordedCall != null || call.isEmergency || assistant.isHandling(call.id)) return@withLock
         if (!recorder.ensureRunning()) {
-            _lastError.value = "The recorder is not running"
+            _lastError.value = RecordingProblem.RecorderNotRunning
             return@withLock
         }
         val id = "call_${System.currentTimeMillis()}"
-        val error = recorder.startRecording(id)
-        if (error != null) {
-            _lastError.value = error
-            Log.w(TAG, "Recording didn't start: $error")
+        val fault = recorder.startRecording(id)
+        if (fault != Fault.None) {
+            _lastError.value = fault.toStartProblem()
+            Log.w(TAG, "Recording didn't start: $fault")
             return@withLock
         }
         recordedCall = call
@@ -167,17 +169,17 @@ class CallRecorder @Inject constructor(
         heartbeat?.cancel()
         val result = recorder.stopRecording()
         if (result == null || !result.ok) {
-            _lastError.value = result?.message?.ifEmpty { null } ?: "The recording could not be finished"
+            _lastError.value = result?.fault.toFinishProblem()
             return@withLock
         }
-        if (result.peakLevel == 0) _lastError.value = "The recording is silent: this phone may not share call audio"
+        if (result.peakLevel == 0) _lastError.value = RecordingProblem.Silent
         save(id, call, result.durationMillis)
     }
 
     private suspend fun save(id: String, call: OngoingCall, durationMillis: Long) {
         val file = File(directory, "$id.m4a")
         if (!recorder.fetch(id, file)) {
-            _lastError.value = "The recording could not be copied from the recorder"
+            _lastError.value = RecordingProblem.CouldNotCopy
             return
         }
         val startedAt = Instant.fromEpochMilliseconds(

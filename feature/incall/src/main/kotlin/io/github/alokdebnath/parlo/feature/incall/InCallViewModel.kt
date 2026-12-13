@@ -19,6 +19,7 @@ import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import io.github.alokdebnath.parlo.core.recording.ActiveRecording
 import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import io.github.alokdebnath.parlo.core.recording.CallRecording
+import io.github.alokdebnath.parlo.core.recording.RecordingProblem
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import io.github.alokdebnath.parlo.core.telecom.CallsState
@@ -351,7 +352,7 @@ class InCallViewModel @Inject constructor(
     override fun toggleRecording(call: OngoingCall) = callRecorder.toggle(call.id)
 
     /** Each new reason a recording failed to start or save. */
-    override val recordingErrors: Flow<String> = callRecorder.lastError.drop(1).filterNotNull()
+    override val recordingErrors: Flow<RecordingProblem> = callRecorder.lastError.drop(1).filterNotNull()
 
     /** Sends the ringing call to the call assistant, which answers and takes a message. */
     override fun sendToAssistant(call: OngoingCall) = callAssistance.sendToAssistant(call.id)

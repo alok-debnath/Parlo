@@ -6,6 +6,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.github.alokdebnath.parlo.core.recording.ActiveRecording
 import io.github.alokdebnath.parlo.core.recording.CallRecording
+import io.github.alokdebnath.parlo.core.recording.RecordingProblem
 import io.github.alokdebnath.parlo.core.recording.ResumeAction
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,7 +21,7 @@ import kotlinx.coroutines.flow.flowOf
 internal class NoCallRecording @Inject constructor() : CallRecording {
     override val isSupported = false
     override val active: StateFlow<ActiveRecording?> = MutableStateFlow(null)
-    override val lastError: StateFlow<String?> = MutableStateFlow(null)
+    override val lastError: StateFlow<RecordingProblem?> = MutableStateFlow(null)
 
     override val paused: Flow<Boolean> = flowOf(false)
 

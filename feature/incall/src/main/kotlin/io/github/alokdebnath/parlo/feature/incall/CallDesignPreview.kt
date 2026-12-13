@@ -93,6 +93,7 @@ import io.github.alokdebnath.parlo.core.model.DisconnectReason
 import io.github.alokdebnath.parlo.core.model.NumberPresentation
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
+import io.github.alokdebnath.parlo.core.recording.RecordingProblem
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import javax.inject.Inject
 import kotlin.math.abs
@@ -145,7 +146,7 @@ private class PreviewCallActions(
     private val onDecline: () -> Unit,
     private val onEnd: () -> Unit,
 ) : CallActions {
-    override val recordingErrors: Flow<String> = emptyFlow()
+    override val recordingErrors: Flow<RecordingProblem> = emptyFlow()
 
     override fun answer(call: OngoingCall) = onAnswer()
 

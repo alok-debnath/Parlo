@@ -81,18 +81,15 @@ internal class ControlServer(private val token: ByteArray, private val build: St
         when (command) {
             Protocol.START -> {
                 val id = input.readUTF()
-                val error = sessions.start(id)
-                output.writeBoolean(error == null)
-                output.writeUTF(error.orEmpty())
+                output.writeByte(sessions.start(id).code.toInt())
             }
 
             Protocol.STOP -> sessions.stop().writeTo(output)
 
             Protocol.ANSWER -> {
-                val error = runCatching { sessions.answer(AnswerRequest.readFrom(input)) }
-                    .getOrElse { it.message ?: it.toString() }
-                output.writeBoolean(error == null)
-                output.writeUTF(error.orEmpty())
+                val fault = runCatching { sessions.answer(AnswerRequest.readFrom(input)) }
+                    .getOrElse { it.toFault() }
+                output.writeByte(fault.code.toInt())
             }
 
             Protocol.ANSWER_STATUS -> sessions.answerStatus().writeTo(output)

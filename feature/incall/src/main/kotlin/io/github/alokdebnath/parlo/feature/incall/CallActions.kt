@@ -3,6 +3,7 @@ package io.github.alokdebnath.parlo.feature.incall
 import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.PhoneAccount
+import io.github.alokdebnath.parlo.core.recording.RecordingProblem
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -12,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
  */
 interface CallActions {
     /** Each new reason a recording failed to start or save. */
-    val recordingErrors: Flow<String>
+    val recordingErrors: Flow<RecordingProblem>
 
     fun answer(call: OngoingCall)
 

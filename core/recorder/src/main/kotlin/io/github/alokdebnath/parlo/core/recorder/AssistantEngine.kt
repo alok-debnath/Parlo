@@ -11,10 +11,12 @@ import io.github.alokdebnath.parlo.core.model.isLive
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import io.github.alokdebnath.parlo.core.recording.AssistancePhase
 import io.github.alokdebnath.parlo.core.recording.AssistanceResult
+import io.github.alokdebnath.parlo.core.recording.AssistantProblem
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerPhase
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
+import io.github.alokdebnath.parlo.recorder.daemon.Fault
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 import io.github.alokdebnath.parlo.recorder.daemon.StopResult
 import java.io.File
@@ -77,7 +79,8 @@ internal interface AssistantVolume {
 internal interface AssistantDaemon {
     suspend fun ensureRunning(): Boolean
 
-    suspend fun start(request: AnswerRequest): String?
+    /** The daemon's answer, [Fault.None] on success; null when it could not be reached. */
+    suspend fun start(request: AnswerRequest): Fault?
 
     suspend fun status(): AnswerStatus?
 
@@ -118,8 +121,8 @@ internal class AssistantEngine(
     private val _active = MutableStateFlow<ActiveAssistance?>(null)
     val active: StateFlow<ActiveAssistance?> = _active.asStateFlow()
 
-    private val _lastError = MutableStateFlow<String?>(null)
-    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+    private val _lastError = MutableStateFlow<AssistantProblem?>(null)
+    val lastError: StateFlow<AssistantProblem?> = _lastError.asStateFlow()
 
     private val _lastResult = MutableStateFlow<AssistanceResult?>(null)
     val lastResult: StateFlow<AssistanceResult?> = _lastResult.asStateFlow()
@@ -257,7 +260,7 @@ internal class AssistantEngine(
             throw e
         } catch (e: Exception) {
             log("Assistant: $what failed", e)
-            _lastError.value = e.message ?: e.toString()
+            _lastError.value = AssistantProblem.Failed
         }
     }
 
@@ -267,6 +270,7 @@ internal class AssistantEngine(
     private suspend fun takeMessage(callId: String) {
         lock.lock()
         val run = SessionRun(callId)
+        _lastError.value = null
         tookOver = false
         session = currentCoroutineContext()[Job]
         try {
@@ -275,7 +279,7 @@ internal class AssistantEngine(
             if (!tookOver) throw e
         } catch (e: Exception) {
             log("Assistant failed", e)
-            _lastError.value = e.message ?: e.toString()
+            _lastError.value = AssistantProblem.Failed
         } finally {
             withContext(NonCancellable) { cleanUp(run) }
             lock.unlock()
@@ -301,7 +305,7 @@ internal class AssistantEngine(
         _active.value = ActiveAssistance(run.callId, AssistancePhase.Answering, now())
         if (!daemon.ensureRunning()) {
             // Nothing is answered yet: the call keeps ringing.
-            _lastError.value = "The recorder is not running"
+            _lastError.value = AssistantProblem.RecorderNotRunning
             return
         }
         val words = greeting(config.greetingFor(isContact(call.number)))
@@ -320,11 +324,11 @@ internal class AssistantEngine(
         calls.setMuted(true)
         run.muteChanged = true
         if (!awaitMuted()) {
-            _lastError.value = "The microphone could not be muted"
+            _lastError.value = AssistantProblem.MuteFailed
             return
         }
         run.id = "vm_${now()}"
-        val error = daemon.start(
+        val fault = daemon.start(
             AnswerRequest(
                 id = run.id,
                 maxMillis = config.maxMessageSeconds * MILLIS.toInt(),
@@ -333,9 +337,9 @@ internal class AssistantEngine(
                 greeting = words,
             ),
         )
-        if (error != null) {
-            _lastError.value = error
-            log("Assistant could not start: $error", null)
+        if (fault != Fault.None) {
+            _lastError.value = fault.toAssistantProblem()
+            log("Assistant could not start: $fault", null)
             return
         }
         run.daemonRunning = true
@@ -367,7 +371,7 @@ internal class AssistantEngine(
             if (state.call(callId)?.isLive != true || otherLiveCalls(state, callId)) break
             val status = daemon.status()
             if (status == null) {
-                _lastError.value = "Lost contact with the recorder"
+                _lastError.value = AssistantProblem.LostContact
                 break
             }
             last = status
@@ -390,7 +394,7 @@ internal class AssistantEngine(
         val result = daemon.stop()
         run.daemonRunning = false
         val status = daemon.status() ?: seen
-        if (status != null && status.problem.isNotEmpty()) _lastError.value = status.problem
+        if (status != null && status.fault != Fault.None) _lastError.value = status.fault.toAssistantProblem()
         val speech = status?.speechMillis ?: 0
         if (result == null || !AssistantRules.keepMessage(speech, result.ok)) {
             if (result?.ok == true) daemon.discard(run.id)
@@ -398,7 +402,7 @@ internal class AssistantEngine(
         }
         val file = File(directory.apply { mkdirs() }, "${run.id}.m4a")
         if (!daemon.fetch(run.id, file)) {
-            _lastError.value = "The message could not be copied from the recorder"
+            _lastError.value = AssistantProblem.CouldNotCopy
             return
         }
         run.savedId = store(file, run.number, run.id, result.durationMillis)
@@ -426,7 +430,7 @@ internal class AssistantEngine(
         )
     } catch (e: Exception) {
         log("Could not save the message", e)
-        _lastError.value = "The message could not be saved"
+        _lastError.value = AssistantProblem.CouldNotSave
         file.delete()
         null
     }
@@ -446,7 +450,14 @@ internal class AssistantEngine(
         if (live) volume.restore()
         if (run.answered && !tookOver && live) calls.hangUp(run.callId)
         if (run.muteChanged) calls.setMuted(run.wasMuted)
-        if (run.answered && !tookOver) _lastResult.value = AssistanceResult(run.callId, run.number, run.savedId)
+        if (run.answered && !tookOver) {
+            _lastResult.value = AssistanceResult(
+                run.callId,
+                run.number,
+                run.savedId,
+                _lastError.value.takeIf { run.savedId == null },
+            )
+        }
         _active.value = null
         handledCallId = null
         session = null

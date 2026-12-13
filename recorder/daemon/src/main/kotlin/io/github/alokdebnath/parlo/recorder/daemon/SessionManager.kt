@@ -28,7 +28,7 @@ internal interface AnswerSession {
 internal class SessionManager(
     private val openCapture: (String) -> CaptureSession,
     private val openAnswer: (AnswerRequest) -> AnswerSession,
-    private val routeProblem: (Byte) -> String? = { null },
+    private val routeProblem: (Byte) -> Fault = { Fault.None },
 ) {
     private var capture: CaptureSession? = null
     private var answerer: AnswerSession? = null
@@ -38,37 +38,36 @@ internal class SessionManager(
     val isBusy: Boolean get() = capture != null || answerer?.isActive == true
 
     @Synchronized
-    fun start(id: String): String? {
-        if (!Protocol.isValidId(id)) return "Bad recording id"
-        if (capture != null) return "Already recording ${capture?.id}"
-        if (answerer?.isActive == true) return "Already taking a message"
+    fun start(id: String): Fault {
+        if (!Protocol.isValidId(id)) return Fault.BadRequest
+        if (capture != null || answerer?.isActive == true) return Fault.Busy
         answerer = null
         return runCatching { openCapture(id) }.fold(
             onSuccess = {
                 capture = it
-                null
+                Fault.None
             },
             onFailure = {
                 DaemonLog.error("Could not start $id", it)
-                it.message ?: it.toString()
+                it.toFault()
             },
         )
     }
 
     @Synchronized
-    fun answer(request: AnswerRequest): String? {
-        if (!Protocol.isValidId(request.id)) return "Bad recording id"
-        if (capture != null || answerer?.isActive == true) return "Already recording"
+    fun answer(request: AnswerRequest): Fault {
+        if (!Protocol.isValidId(request.id)) return Fault.BadRequest
+        if (capture != null || answerer?.isActive == true) return Fault.Busy
         if (request.maxMillis !in MIN_MESSAGE_MILLIS..MAX_MESSAGE_MILLIS || request.silenceMillis < 1) {
-            return "Bad message limits"
+            return Fault.BadRequest
         }
-        routeProblem(request.route)?.let { return it }
+        routeProblem(request.route).let { if (it != Fault.None) return it }
         return runCatching { openAnswer(request) }.fold(
             onSuccess = {
                 answerer = it
-                null
+                Fault.None
             },
-            onFailure = { it.message ?: it.toString() },
+            onFailure = { it.toFault() },
         )
     }
 
@@ -87,7 +86,7 @@ internal class SessionManager(
         }
         return session?.stop()
             ?: recording?.stop()
-            ?: StopResult(false, "", 0, 0, 0, "Not recording")
+            ?: StopResult(false, "", 0, 0, 0, Fault.NotRecording)
     }
 
     @Synchronized

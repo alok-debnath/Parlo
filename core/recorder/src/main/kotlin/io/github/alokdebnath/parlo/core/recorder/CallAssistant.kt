@@ -13,12 +13,14 @@ import io.github.alokdebnath.parlo.core.model.AudioRoute
 import io.github.alokdebnath.parlo.core.model.CallDirection
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import io.github.alokdebnath.parlo.core.recording.AssistanceResult
+import io.github.alokdebnath.parlo.core.recording.AssistantProblem
 import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import io.github.alokdebnath.parlo.core.telecom.CallController
 import io.github.alokdebnath.parlo.core.telecom.CallVolumeKeeper
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
+import io.github.alokdebnath.parlo.recorder.daemon.Fault
 import io.github.alokdebnath.parlo.recorder.daemon.StopResult
 import java.io.File
 import javax.inject.Inject
@@ -80,7 +82,7 @@ class CallAssistant @Inject constructor(
         daemon = object : AssistantDaemon {
             override suspend fun ensureRunning(): Boolean = recorder.ensureRunning()
 
-            override suspend fun start(request: AnswerRequest): String? = recorder.startAnswering(request)
+            override suspend fun start(request: AnswerRequest): Fault? = recorder.startAnswering(request)
 
             override suspend fun status(): AnswerStatus? = recorder.answerStatus()
 
@@ -132,7 +134,7 @@ class CallAssistant @Inject constructor(
     override val enabled: Flow<Boolean> = settings.callAssistantSettings.map { it.enabled }.distinctUntilChanged()
     override val carrierBackupOff: Flow<Boolean> = recorder.carrierBackupOff
     override val active: StateFlow<ActiveAssistance?> get() = engine.active
-    override val lastError: StateFlow<String?> get() = engine.lastError
+    override val lastError: StateFlow<AssistantProblem?> get() = engine.lastError
     override val lastResult: StateFlow<AssistanceResult?> get() = engine.lastResult
 
     /** True while the assistant has [callId], so the call recorder leaves it alone. */

@@ -6,6 +6,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
 import io.github.alokdebnath.parlo.core.recording.AssistanceResult
+import io.github.alokdebnath.parlo.core.recording.AssistantProblem
 import io.github.alokdebnath.parlo.core.recording.CallAssistance
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -22,7 +23,7 @@ internal class NoCallAssistance @Inject constructor() : CallAssistance {
     override val enabled: Flow<Boolean> = flowOf(false)
     override val carrierBackupOff: Flow<Boolean> = flowOf(false)
     override val active: StateFlow<ActiveAssistance?> = MutableStateFlow(null)
-    override val lastError: StateFlow<String?> = MutableStateFlow(null)
+    override val lastError: StateFlow<AssistantProblem?> = MutableStateFlow(null)
     override val lastResult: StateFlow<AssistanceResult?> = MutableStateFlow(null)
 
     override fun attach(scope: CoroutineScope) = Unit

@@ -3,6 +3,7 @@ package io.github.alokdebnath.parlo.core.recorder
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.DaemonStatus
+import io.github.alokdebnath.parlo.recorder.daemon.Fault
 import io.github.alokdebnath.parlo.recorder.daemon.ForwardingReply
 import io.github.alokdebnath.parlo.recorder.daemon.ForwardingWrite
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
@@ -27,20 +28,25 @@ internal class DaemonClient(private val token: () -> ByteArray?) {
         }
     }.getOrNull()
 
-    fun start(id: String): String? = request(Protocol.START, { writeUTF(id) }) {
-        val ok = readBoolean()
-        readUTF().takeUnless { ok }?.ifEmpty { "Could not start recording" }
-    }
+    /** True when any daemon answers, even one of another version, which [ping] does not count. */
+    fun isAnswering(): Boolean = runCatching {
+        connect().use { socket ->
+            val (input, output) = socket.streams()
+            output.writeByte(Protocol.PING.toInt())
+            output.flush()
+            input.readInt()
+        }
+    }.isSuccess
+
+    fun start(id: String): Fault = request(Protocol.START, { writeUTF(id) }) { Fault.fromCode(readByte()) }
 
     fun stop(): StopResult = request(Protocol.STOP) { StopResult.readFrom(this) }
 
     fun status(): DaemonStatus = request(Protocol.STATUS) { DaemonStatus.readFrom(this) }
 
-    /** Starts taking a message from the answered call; null on success, else the reason. */
-    fun answer(request: AnswerRequest): String? = request(Protocol.ANSWER, { request.writeTo(this) }) {
-        val ok = readBoolean()
-        readUTF().takeUnless { ok }?.ifEmpty { "Could not take the message" }
-    }
+    /** Starts taking a message from the answered call; [Fault.None] on success, else the reason. */
+    fun answer(request: AnswerRequest): Fault =
+        request(Protocol.ANSWER, { request.writeTo(this) }) { Fault.fromCode(readByte()) }
 
     fun answerStatus(): AnswerStatus = request(Protocol.ANSWER_STATUS) { AnswerStatus.readFrom(this) }
 

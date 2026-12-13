@@ -38,9 +38,21 @@ class ProtocolTest {
 
     @Test
     fun `stop result round trips`() {
-        val result = StopResult(true, "call1", 52_129, 4_074, 32_734, "")
+        val result = StopResult(false, "call1", 52_129, 4_074, 32_734, Fault.RecordingStopped)
         val bytes = ByteArrayOutputStream().also { result.writeTo(DataOutputStream(it)) }.toByteArray()
         assertEquals(result, StopResult.readFrom(DataInputStream(ByteArrayInputStream(bytes))))
+    }
+
+    @Test
+    fun `an error is turned into the fault the app is told`() {
+        assertEquals(Fault.AudioUnavailable, CallAudioUnavailable(null).toFault())
+        assertEquals(Fault.Failed, IllegalStateException("anything").toFault())
+    }
+
+    @Test
+    fun `a fault code this build does not know reads as a generic failure`() {
+        assertEquals(Fault.AudioUnavailable, Fault.fromCode(Fault.AudioUnavailable.code))
+        assertEquals(Fault.Failed, Fault.fromCode(99))
     }
 
     @Test

@@ -32,9 +32,15 @@ data class ActiveAssistance(
 
 /**
  * How the last call the assistant answered ended. [messageId] is the saved voice message, or null
- * when the caller left none (so the UI can say "answered a call, no message").
+ * when the caller left none (so the UI can say "answered a call, no message"). [problem] says why
+ * none was saved when the assistant failed.
  */
-data class AssistanceResult(val callId: String, val number: String, val messageId: Long?)
+data class AssistanceResult(
+    val callId: String,
+    val number: String,
+    val messageId: Long?,
+    val problem: AssistantProblem? = null,
+)
 
 /**
  * The call assistant as the rest of the app sees it: it answers a call the user did not, plays a
@@ -61,7 +67,7 @@ interface CallAssistance {
     val active: StateFlow<ActiveAssistance?>
 
     /** Why the last message could not be taken; null once one succeeds. */
-    val lastError: StateFlow<String?>
+    val lastError: StateFlow<AssistantProblem?>
 
     /** Set when the assistant finishes with a call it answered; null before the first one. */
     val lastResult: StateFlow<AssistanceResult?>
@@ -84,4 +90,23 @@ interface CallAssistance {
      * else speaker) at the user's own volume; off goes back to silent. Ignored for other calls.
      */
     fun setListening(callId: String, on: Boolean)
+}
+
+/** Why the call assistant could not take a message. */
+enum class AssistantProblem {
+    RecorderNotRunning,
+    CouldNotStart,
+
+    /** The phone cannot play the greeting into a call. */
+    NoPlayRoute,
+    MuteFailed,
+    LostContact,
+    GreetingFailed,
+    AudioUnavailable,
+    RecordingStopped,
+    CouldNotCopy,
+    CouldNotSave,
+
+    /** Anything else; the log has the detail. */
+    Failed,
 }

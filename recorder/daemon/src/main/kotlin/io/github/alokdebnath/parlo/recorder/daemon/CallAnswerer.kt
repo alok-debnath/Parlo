@@ -28,7 +28,7 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
 
     @Volatile private var phase = AnswerPhase.Idle
 
-    @Volatile private var problem = ""
+    @Volatile private var problem = Fault.None
 
     @Volatile private var cancelled = false
 
@@ -55,7 +55,7 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
             speechMillis = ended?.speechMillis ?: 0,
             peakLevel = current?.peakLevel ?: 0,
             endReason = current?.endReason ?: EndReason.None,
-            problem = problem,
+            fault = problem,
         )
     }
 
@@ -67,7 +67,7 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
         thread?.join(JOIN_MILLIS)
         // If the worker is late, it sees [cancelled] and closes a capture it opens afterwards.
         val result = capture?.stop()
-            ?: StopResult(false, id, 0, 0, 0, problem.ifEmpty { "Stopped before recording began" })
+            ?: StopResult(false, id, 0, 0, 0, problem.takeIf { it != Fault.None } ?: Fault.NotRecording)
         phase = AnswerPhase.Stopped
         result.also { finished = it }
     }
@@ -77,7 +77,7 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
             if (playGreeting()) record()
         } catch (e: Throwable) {
             DaemonLog.error("Answering $id failed", e)
-            problem = e.message ?: e.toString()
+            problem = e.toFault()
         }
         // Done also covers a failure: the app reads [problem] and finishes the session with STOP.
         if (!cancelled) phase = AnswerPhase.Done
@@ -92,7 +92,7 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
         phase = AnswerPhase.Recording
         while (!cancelled && started.endReason == EndReason.None) {
             if (started.hasFailed) {
-                problem = "Recording stopped: ${started.failureMessage}"
+                problem = Fault.RecordingStopped
                 return
             }
             if (source == MediaRecorder.AudioSource.VOICE_DOWNLINK && silentTooLong(started)) {
@@ -133,7 +133,7 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
             player.play(request.route, parts)
         } catch (e: Throwable) {
             DaemonLog.error("Greeting for $id failed", e)
-            problem = "The greeting could not be played: ${e.message}"
+            problem = Fault.GreetingFailed
             false
         }
     }
@@ -145,7 +145,7 @@ internal class CallAnswerer(private val request: AnswerRequest, private val dire
             .onFailure { DaemonLog.warn("Source $source unavailable: $it") }
             .isSuccess
         if (!opened) {
-            if (source == MediaRecorder.AudioSource.VOICE_CALL) problem = "The call audio is not available"
+            if (source == MediaRecorder.AudioSource.VOICE_CALL) problem = Fault.AudioUnavailable
             return null
         }
         detector = ender

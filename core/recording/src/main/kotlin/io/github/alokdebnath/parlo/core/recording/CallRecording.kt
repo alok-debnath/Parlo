@@ -19,6 +19,20 @@ enum class ResumeAction {
 /** The call being recorded right now. */
 data class ActiveRecording(val callId: String, val startedAtMillis: Long)
 
+/** Why a recording could not start or be saved; the screen that shows it picks the words. */
+enum class RecordingProblem {
+    RecorderNotRunning,
+    CouldNotStart,
+
+    /** The phone would not hand over the call audio. */
+    AudioUnavailable,
+    CouldNotFinish,
+
+    /** The recording came out silent: this phone may not share call audio. */
+    Silent,
+    CouldNotCopy,
+}
+
 /**
  * Call recording as the rest of the app sees it.
  *
@@ -33,7 +47,7 @@ interface CallRecording {
     val active: StateFlow<ActiveRecording?>
 
     /** Why the last recording could not start or be saved; null once one succeeds. */
-    val lastError: StateFlow<String?>
+    val lastError: StateFlow<RecordingProblem?>
 
     /** True when recording was set up but the recorder is not running now (after a restart, say). */
     val paused: Flow<Boolean>

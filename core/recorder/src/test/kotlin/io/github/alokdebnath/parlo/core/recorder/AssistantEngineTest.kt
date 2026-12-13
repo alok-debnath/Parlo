@@ -10,11 +10,13 @@ import io.github.alokdebnath.parlo.core.model.GreetingChoice
 import io.github.alokdebnath.parlo.core.model.NumberPresentation
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.model.VoiceMessage
+import io.github.alokdebnath.parlo.core.recording.AssistantProblem
 import io.github.alokdebnath.parlo.core.telecom.CallsState
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerPhase
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.EndReason
+import io.github.alokdebnath.parlo.recorder.daemon.Fault
 import io.github.alokdebnath.parlo.recorder.daemon.StopResult
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -95,22 +97,22 @@ class AssistantEngineTest {
 
         override suspend fun ensureRunning() = up
 
-        override suspend fun start(request: AnswerRequest): String? {
+        override suspend fun start(request: AnswerRequest): Fault {
             started += request
             polls = 0
-            return null
+            return Fault.None
         }
 
         override suspend fun status(): AnswerStatus {
             polls++
             val id = started.lastOrNull()?.id.orEmpty()
             val phase = if (polls < donePolls) AnswerPhase.Recording else AnswerPhase.Done
-            return AnswerStatus(id, phase, 5_000, speechMillis, 9_000, EndReason.Silence, "")
+            return AnswerStatus(id, phase, 5_000, speechMillis, 9_000, EndReason.Silence, Fault.None)
         }
 
         override suspend fun stop(): StopResult {
             stops++
-            return StopResult(true, started.lastOrNull()?.id.orEmpty(), 100, 5_000, 9_000, "")
+            return StopResult(true, started.lastOrNull()?.id.orEmpty(), 100, 5_000, 9_000, Fault.None)
         }
 
         override suspend fun fetch(id: String, target: File): Boolean {
@@ -288,7 +290,7 @@ class AssistantEngineTest {
         calls.ring()
         advanceUntilIdle()
         assertTrue(calls.answered.isEmpty())
-        assertEquals("The recorder is not running", rig.engine.lastError.value)
+        assertEquals(AssistantProblem.RecorderNotRunning, rig.engine.lastError.value)
     }
 
     @Test
@@ -300,7 +302,7 @@ class AssistantEngineTest {
         advanceUntilIdle()
         assertTrue(daemon.started.isEmpty())
         assertEquals(listOf("call-1"), calls.hungUp)
-        assertEquals("The microphone could not be muted", rig.engine.lastError.value)
+        assertEquals(AssistantProblem.MuteFailed, rig.engine.lastError.value)
     }
 
     @Test

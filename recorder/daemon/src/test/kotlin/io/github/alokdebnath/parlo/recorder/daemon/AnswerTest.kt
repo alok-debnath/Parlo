@@ -162,7 +162,8 @@ class AnswerTest {
         assertEquals(Protocol.ROUTE_CALL_SCREENING, read.route)
         assertArrayEquals(byteArrayOf(1, 2, 3), read.greeting)
 
-        val status = AnswerStatus("vm_1", AnswerPhase.Done, 12_000, 7_500, 20_000, EndReason.Silence, "")
+        val status =
+            AnswerStatus("vm_1", AnswerPhase.Done, 12_000, 7_500, 20_000, EndReason.Silence, Fault.GreetingFailed)
         val out = ByteArrayOutputStream().also { status.writeTo(DataOutputStream(it)) }.toByteArray()
         assertEquals(status, AnswerStatus.readFrom(DataInputStream(ByteArrayInputStream(out))))
     }

@@ -17,6 +17,7 @@ import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerRequest
 import io.github.alokdebnath.parlo.recorder.daemon.AnswerStatus
 import io.github.alokdebnath.parlo.recorder.daemon.DaemonStatus
+import io.github.alokdebnath.parlo.recorder.daemon.Fault
 import io.github.alokdebnath.parlo.recorder.daemon.ForwardingStatus
 import io.github.alokdebnath.parlo.recorder.daemon.Protocol
 import io.github.alokdebnath.parlo.recorder.daemon.StopResult
@@ -355,16 +356,18 @@ class RecorderManager @Inject constructor(
         capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }.getOrDefault(false)
 
-    internal suspend fun startRecording(id: String): String? = io {
-        runCatching { client.start(id) }.getOrElse { it.message ?: "The recorder is not running" }
+    /** The daemon's answer, [Fault.None] on success; null when the daemon could not be reached. */
+    internal suspend fun startRecording(id: String): Fault? = io {
+        runCatching { client.start(id) }.getOrNull()
     }
 
     internal suspend fun stopRecording(): StopResult? = io { runCatching { client.stop() }.getOrNull() }
 
     internal suspend fun status(): DaemonStatus? = io { runCatching { client.status() }.getOrNull() }
 
-    internal suspend fun startAnswering(request: AnswerRequest): String? = io {
-        runCatching { client.answer(request) }.getOrElse { it.message ?: "The recorder is not running" }
+    /** The daemon's answer, [Fault.None] on success; null when the daemon could not be reached. */
+    internal suspend fun startAnswering(request: AnswerRequest): Fault? = io {
+        runCatching { client.answer(request) }.getOrNull()
     }
 
     internal suspend fun answerStatus(): AnswerStatus? = io { runCatching { client.answerStatus() }.getOrNull() }
@@ -574,7 +577,7 @@ class RecorderManager @Inject constructor(
      * would stay taken. Root's own script stops any daemon, so it needs none of this.
      */
     private fun replaceOtherDaemon() {
-        if (client.ping() != null) client.quit()
+        if (client.isAnswering()) client.quit()
     }
 
     /**

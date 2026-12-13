@@ -21,7 +21,7 @@ import javax.crypto.spec.SecretKeySpec
  * Numbers are big-endian; strings are `DataOutputStream.writeUTF` strings.
  */
 object Protocol {
-    const val VERSION = 3
+    const val VERSION = 4
     const val PORT = 28_543
 
     /** IPv4 loopback, named explicitly: `getLoopbackAddress()` may pick `::1`. */
@@ -30,10 +30,10 @@ object Protocol {
     const val PING: Byte = 'P'.code.toByte()
     const val AUTH: Byte = 'A'.code.toByte()
 
-    /** Start recording. Args: recording id. Reply: ok, message. */
+    /** Start recording. Args: recording id. Reply: a [Fault] code, [Fault.None] on success. */
     const val START: Byte = 'R'.code.toByte()
 
-    /** Stop and finish the file. Reply: ok, id, bytes, duration ms, peak level, message. */
+    /** Stop and finish the file. Reply: ok, id, bytes, duration ms, peak level, [Fault] code. */
     const val STOP: Byte = 'S'.code.toByte()
 
     /** Current state; also the app's heartbeat. Reply: id or "", elapsed ms, peak level. */
@@ -52,7 +52,7 @@ object Protocol {
      * Take a message: play a greeting into the call, a beep, then record the caller (downlink
      * only) until a limit or silence ends it. Args: recording id, max length ms, silence ms,
      * uplink route ([ROUTE_AUTO] and friends), greeting length, greeting bytes (a PCM WAV file;
-     * length 0 means beep only). Reply: ok, message. The call must already be answered.
+     * length 0 means beep only). Reply: a [Fault] code, [Fault.None] on success. The call must already be answered.
      * Finish it with [STOP], which also ends it early.
      */
     const val ANSWER: Byte = 'V'.code.toByte()
@@ -147,6 +147,29 @@ object Protocol {
     fun newToken(): String = ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
 }
 
+/**
+ * Why a request failed. The daemon runs as the shell user with no app resources, so it sends a
+ * code and the app words it; a code this build does not know reads as [Failed].
+ */
+enum class Fault(val code: Byte) {
+    None(0),
+
+    /** Anything not listed below; the daemon's log has the detail. */
+    Failed(1),
+    NotRecording(2),
+    Busy(3),
+    BadRequest(4),
+    AudioUnavailable(5),
+    RecordingStopped(6),
+    GreetingFailed(7),
+    NoPlayRoute(8),
+    ;
+
+    companion object {
+        fun fromCode(code: Byte): Fault = entries.firstOrNull { it.code == code } ?: Failed
+    }
+}
+
 /** The result of [Protocol.STOP]. */
 data class StopResult(
     val ok: Boolean,
@@ -155,7 +178,7 @@ data class StopResult(
     val durationMillis: Long,
     /** Loudest sample seen, 0–32767; 0 means the capture was silent. */
     val peakLevel: Int,
-    val message: String,
+    val fault: Fault,
 ) {
     fun writeTo(out: DataOutputStream) {
         out.writeBoolean(ok)
@@ -163,7 +186,7 @@ data class StopResult(
         out.writeLong(bytes)
         out.writeLong(durationMillis)
         out.writeInt(peakLevel)
-        out.writeUTF(message)
+        out.writeByte(fault.code.toInt())
     }
 
     companion object {
@@ -173,7 +196,7 @@ data class StopResult(
             bytes = input.readLong(),
             durationMillis = input.readLong(),
             peakLevel = input.readInt(),
-            message = input.readUTF(),
+            fault = Fault.fromCode(input.readByte()),
         )
     }
 }
@@ -244,7 +267,7 @@ data class AnswerStatus(
     val peakLevel: Int,
     val endReason: EndReason,
     /** Set when the greeting could not be played or the capture could not open. */
-    val problem: String,
+    val fault: Fault,
 ) {
     fun writeTo(out: DataOutputStream) {
         out.writeUTF(id)
@@ -253,11 +276,11 @@ data class AnswerStatus(
         out.writeLong(speechMillis)
         out.writeInt(peakLevel)
         out.writeByte(endReason.code.toInt())
-        out.writeUTF(problem)
+        out.writeByte(fault.code.toInt())
     }
 
     companion object {
-        val IDLE = AnswerStatus("", AnswerPhase.Idle, 0, 0, 0, EndReason.None, "")
+        val IDLE = AnswerStatus("", AnswerPhase.Idle, 0, 0, 0, EndReason.None, Fault.None)
 
         fun readFrom(input: DataInputStream) = AnswerStatus(
             id = input.readUTF(),
@@ -266,7 +289,7 @@ data class AnswerStatus(
             speechMillis = input.readLong(),
             peakLevel = input.readInt(),
             endReason = EndReason.fromCode(input.readByte()),
-            problem = input.readUTF(),
+            fault = Fault.fromCode(input.readByte()),
         )
     }
 }

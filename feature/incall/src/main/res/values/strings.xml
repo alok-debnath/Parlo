@@ -98,6 +98,12 @@
     <string name="feature_incall_rec">REC</string>
     <string name="feature_incall_record_call">Record call</string>
     <string name="feature_incall_stop_recording_call">Stop recording call</string>
+    <string name="feature_incall_recording_problem_not_running">The recorder is not running</string>
+    <string name="feature_incall_recording_problem_start">Could not start recording</string>
+    <string name="feature_incall_recording_problem_audio">The call audio is not available on this phone</string>
+    <string name="feature_incall_recording_problem_finish">The recording could not be finished</string>
+    <string name="feature_incall_recording_problem_silent">The recording is silent: this phone may not share call audio</string>
+    <string name="feature_incall_recording_problem_copy">The recording could not be copied from the recorder</string>
     <string name="feature_incall_hold_call">Hold call</string>
     <string name="feature_incall_resume_call">Resume call</string>
     <string name="feature_incall_view_contact">View contact</string>

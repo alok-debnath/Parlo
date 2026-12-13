@@ -86,7 +86,12 @@ class VoiceMessageNotifier @Inject constructor(
         } else {
             id = notificationId(result.callId.hashCode().toLong())
             builder.setContentTitle(context.getString(R.string.core_recorder_missed_title, caller))
-                .setContentText(context.getString(R.string.core_recorder_missed_text))
+                .setContentText(
+                    result.problem?.let {
+                        context.getString(R.string.core_recorder_missed_problem, context.getString(it.message()))
+                    }
+                        ?: context.getString(R.string.core_recorder_missed_text),
+                )
         }
         ensureChannel()
         try {

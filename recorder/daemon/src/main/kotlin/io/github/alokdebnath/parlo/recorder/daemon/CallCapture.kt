@@ -51,9 +51,8 @@ internal class CallCapture(
 
     @Volatile private var failure: Throwable? = null
 
-    /** True once the capture thread died with an error; [failureMessage] says what. */
+    /** True once the capture thread died with an error; the daemon's log says what. */
     val hasFailed: Boolean get() = failure != null
-    val failureMessage: String get() = failure?.message ?: failure?.toString().orEmpty()
 
     override val elapsedMillis: Long get() = System.currentTimeMillis() - startedAt
 
@@ -107,7 +106,7 @@ internal class CallCapture(
             bytes = if (ok) file.length() else 0,
             durationMillis = duration,
             peakLevel = peakLevel,
-            message = failure?.message.orEmpty(),
+            fault = if (failure == null) Fault.None else Fault.RecordingStopped,
         ).also { result = it }
     }
 
@@ -209,7 +208,7 @@ internal class CallCapture(
             if (record.state == AudioRecord.STATE_INITIALIZED) return record
             record.release()
         }
-        throw IllegalStateException("The call audio is not available on this phone", lastError)
+        throw CallAudioUnavailable(lastError)
     }
 
     @SuppressLint("MissingPermission")
@@ -252,3 +251,9 @@ internal class CallCapture(
         const val STOP_TIMEOUT_MILLIS = 10_000L
     }
 }
+
+/** The phone would not open the call audio. */
+internal class CallAudioUnavailable(cause: Throwable?) : IllegalStateException("The call audio is not available", cause)
+
+/** What the app is told about an error the daemon caught. */
+internal fun Throwable.toFault(): Fault = if (this is CallAudioUnavailable) Fault.AudioUnavailable else Fault.Failed

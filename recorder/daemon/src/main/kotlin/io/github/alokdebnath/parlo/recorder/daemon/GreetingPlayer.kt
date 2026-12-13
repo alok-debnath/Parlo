@@ -151,16 +151,16 @@ internal class GreetingPlayer {
             audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).lastOrNull { it.type == AudioDeviceInfo.TYPE_TELEPHONY }
 
         /**
-         * A cheap check that [route] can work on this phone, run before any audio: null if it
+         * A cheap check that [route] can work on this phone, run before any audio: [Fault.None] if it
          * can, else the reason. It does not need a call to be up yet.
          */
-        fun routeProblem(route: Byte): String? {
+        fun routeProblem(route: Byte): Fault {
             val audio = ShellEnvironment.context.getSystemService(AudioManager::class.java)
             val music = IN_CALL_MUSIC in routesFor(route) && telephonyOutput(audio) != null
             val screening = CALL_SCREENING in routesFor(route) && runCatching {
                 AudioManager::class.java.getMethod("getCallUplinkInjectionAudioTrack", AudioFormat::class.java)
             }.isSuccess
-            return if (music || screening) null else "This phone has no way to play into a call"
+            return if (music || screening) Fault.None else Fault.NoPlayRoute
         }
     }
 }

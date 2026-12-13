@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +70,7 @@ import io.github.alokdebnath.parlo.core.model.CallState
 import io.github.alokdebnath.parlo.core.model.CallStyle
 import io.github.alokdebnath.parlo.core.model.OngoingCall
 import io.github.alokdebnath.parlo.core.recording.ActiveAssistance
+import io.github.alokdebnath.parlo.core.recording.RecordingProblem
 import kotlinx.coroutines.delay
 
 private const val ENDED_SCREEN_MILLIS = 1_500L
@@ -514,7 +516,7 @@ private fun ActiveCall(
 /** Why recording failed, shown for a few seconds above the buttons. */
 @Composable
 private fun ColumnScope.RecordingNotice(viewModel: CallActions) {
-    var notice by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<RecordingProblem?>(null) }
     val haptics = rememberHaptics()
     LaunchedEffect(viewModel) {
         viewModel.recordingErrors.collect {
@@ -528,7 +530,7 @@ private fun ColumnScope.RecordingNotice(viewModel: CallActions) {
             notice = null
         }
     }
-    var lastNotice by remember { mutableStateOf("") }
+    var lastNotice by remember { mutableStateOf<RecordingProblem?>(null) }
     notice?.let { lastNotice = it }
     AnimatedVisibility(
         visible = notice != null,
@@ -537,7 +539,7 @@ private fun ColumnScope.RecordingNotice(viewModel: CallActions) {
         exit = fadeOut(ParloMotion.standard()) + shrinkVertically(ParloMotion.standard()),
     ) {
         Text(
-            lastNotice,
+            lastNotice?.let { stringResource(it.message()) }.orEmpty(),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -547,4 +549,14 @@ private fun ColumnScope.RecordingNotice(viewModel: CallActions) {
                 .semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
+}
+
+/** The words for a recording problem: what happened, and what to try. */
+private fun RecordingProblem.message(): Int = when (this) {
+    RecordingProblem.RecorderNotRunning -> R.string.feature_incall_recording_problem_not_running
+    RecordingProblem.CouldNotStart -> R.string.feature_incall_recording_problem_start
+    RecordingProblem.AudioUnavailable -> R.string.feature_incall_recording_problem_audio
+    RecordingProblem.CouldNotFinish -> R.string.feature_incall_recording_problem_finish
+    RecordingProblem.Silent -> R.string.feature_incall_recording_problem_silent
+    RecordingProblem.CouldNotCopy -> R.string.feature_incall_recording_problem_copy
 }
