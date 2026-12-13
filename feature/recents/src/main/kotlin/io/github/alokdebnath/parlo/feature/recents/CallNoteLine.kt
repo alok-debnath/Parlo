@@ -1,18 +1,10 @@
 package io.github.alokdebnath.parlo.feature.recents
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -25,35 +17,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.alokdebnath.parlo.core.designsystem.component.MenuEntry
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloDialog
-import io.github.alokdebnath.parlo.core.designsystem.component.ParloIconButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloTextField
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.show
-import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
-import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.model.SavedCallNote
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
-import kotlinx.coroutines.delay
 
-private const val COPIED_MILLIS = 2_000L
 private const val COLLAPSED_LINES = 4
 
 /**
- * The note taken on the call screen, kept with the call: its text, and Copy, Edit and Delete as
- * quiet icons under it (as for the digits typed during a call). A long note shows its first lines
- * and opens on a tap. Appears and goes with a fade and a fold, as the row around it does.
+ * The note taken on the call screen, kept with the call on a [CallExtraTile]: Copy, and Edit and
+ * Delete in its menu. A long note shows its first lines and opens on a tap. Appears and goes with a fade and a fold, as the row around it does.
  * Delete says so with an Undo; Edit is a dialog with the whole note.
  */
 @Composable
@@ -83,85 +66,38 @@ private fun CallNoteContent(
     onDelete: (SavedCallNote) -> Unit,
 ) {
     val context = LocalContext.current
-    val haptics = rememberHaptics()
     val messenger = rememberMessenger()
     val label = stringResource(R.string.feature_recents_note_label)
     val deleted = stringResource(R.string.feature_recents_note_deleted)
     val undo = stringResource(R.string.feature_recents_undo)
-    var copied by remember(note.id) { mutableStateOf(false) }
     var open by remember(note.id) { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(COPIED_MILLIS)
-            copied = false
-        }
-    }
-    Column(Modifier.fillMaxWidth().animateContentSize(ParloMotion.standard()).padding(top = 12.dp)) {
-        Column(Modifier.semantics(mergeDescendants = true) {}) {
-            AnimatedContent(
-                targetState = copied,
-                transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
-                label = "note label",
-            ) { done ->
-                Text(
-                    if (done) stringResource(R.string.feature_recents_note_copied) else label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            Text(
-                note.text,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = if (open) Int.MAX_VALUE else COLLAPSED_LINES,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.animateContentSize(ParloMotion.standard()),
-            )
-        }
-        // Pulled left so the first icon's glyph lines up with the text above it.
-        Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
-            AnimatedContent(
-                targetState = copied,
-                transitionSpec = {
-                    (fadeIn(ParloMotion.standard()) + scaleIn(ParloMotion.bouncy(), initialScale = 0.7f)) togetherWith
-                        fadeOut(ParloMotion.standard())
-                },
-                label = "note copy icon",
-            ) { done ->
-                ParloIconButton(
-                    icon = if (done) ParloIcons.Check else ParloIcons.Copy,
-                    contentDescription = stringResource(R.string.feature_recents_note_copy),
-                    onClick = {
-                        ExternalActions.copy(context, label, note.text, sensitive = false)
-                        haptics.confirm()
-                        copied = true
-                    },
-                )
-            }
-            ParloIconButton(
-                ParloIcons.PencilSimple,
-                stringResource(R.string.feature_recents_note_edit),
-                { editing = true },
-            )
-            ParloIconButton(
-                ParloIcons.Trash,
-                stringResource(R.string.feature_recents_note_delete),
-                {
-                    onDelete(note)
-                    messenger.show(deleted, undo) { onSave(note, note.text) }
-                },
-            )
-            if (note.text.length > COLLAPSE_HINT_LENGTH || note.text.count { it == '\n' } >= COLLAPSED_LINES) {
-                ParloIconButton(
-                    if (open) ParloIcons.CaretUp else ParloIcons.CaretDown,
-                    stringResource(
-                        if (open) R.string.feature_recents_note_less else R.string.feature_recents_note_more,
-                    ),
-                    { open = !open },
-                )
-            }
-        }
+    val long = note.text.length > COLLAPSE_HINT_LENGTH || note.text.count { it == '\n' } >= COLLAPSED_LINES
+    CallExtraTile(
+        label = label,
+        copiedLabel = stringResource(R.string.feature_recents_note_copied),
+        copyDescription = stringResource(R.string.feature_recents_note_copy),
+        moreDescription = stringResource(R.string.feature_recents_note_more_actions),
+        onCopy = { ExternalActions.copy(context, label, note.text, sensitive = false) },
+        menu = listOf(
+            MenuEntry(stringResource(R.string.feature_recents_extra_edit)) { editing = true },
+            MenuEntry(stringResource(R.string.feature_recents_extra_delete), destructive = true) {
+                onDelete(note)
+                messenger.show(deleted, undo) { onSave(note, note.text) }
+            },
+        ),
+        // A long note opens in full, and folds back, with a tap on it.
+        onClick = if (long) ({ open = !open }) else null,
+        onClickLabel = stringResource(
+            if (open) R.string.feature_recents_note_less else R.string.feature_recents_note_more,
+        ),
+    ) {
+        Text(
+            note.text,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = if (open) Int.MAX_VALUE else COLLAPSED_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
     EditNoteDialog(editing, note, onDismiss = { editing = false }, onSave = { onSave(note, it) })
 }

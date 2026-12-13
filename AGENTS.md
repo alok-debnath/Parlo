@@ -48,6 +48,17 @@ After finishing a piece of work (a feature, a screen, a fix) and before committi
 
 Fix what it finds, or note why not, before the commit.
 
+## Code quality
+
+Write code the way a thoughtful senior engineer would: simple, efficient, and easy to read.
+
+- Choose the simplest design that solves the problem well. Add abstractions, dependencies, or configuration only when they clearly earn their place.
+- Be mindful of performance and resource use, especially memory, I/O, and work inside loops. Don't micro-optimize at the cost of clarity.
+- Keep changes focused on the task. Avoid unrelated refactors and speculative features.
+- Say more with less: no filler comments, redundant checks, or boilerplate wrappers.
+- These are principles, not hard limits. If a different approach is clearly better, use it and briefly explain why.
+- Verify your work with tests, linters, or a quick benchmark where it matters.
+
 ## Module rules
 
 - `app` wires everything together. It is the only module that depends on feature modules.
