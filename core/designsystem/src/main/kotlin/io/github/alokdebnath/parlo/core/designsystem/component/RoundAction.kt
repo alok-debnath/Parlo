@@ -1,7 +1,11 @@
 package io.github.alokdebnath.parlo.core.designsystem.component
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -105,7 +109,16 @@ fun RoundAction(
             }
         }
         if (showLabel) {
-            Crossfade(label, animationSpec = ParloMotion.standard(), label = "label") { shown ->
+            // Centred while the two cross: a Crossfade pins both to the start, so a shorter
+            // label (Keypad to Hide) would sit to the left until the longer one had gone.
+            AnimatedContent(
+                targetState = label,
+                contentAlignment = Alignment.TopCenter,
+                transitionSpec = {
+                    fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) using null
+                },
+                label = "label",
+            ) { shown ->
                 Text(
                     text = shown,
                     style = MaterialTheme.typography.labelMedium,
