@@ -29,12 +29,15 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -71,9 +74,26 @@ data class RecorderState(
      * keeps starting the recorder (after a restart, for a call) until [route] has worked once.
      */
     val previousRoute: RecorderRoute? = null,
+    /**
+     * Parlo can switch wireless debugging on itself and start the recorder again after a restart
+     * (paired, and holding `WRITE_SECURE_SETTINGS`), so a paused recorder resumes without the user.
+     */
+    val selfRecovers: Boolean = false,
 ) {
     /** The way that starts the recorder for calls: [route] once set up, else [previousRoute]. */
     val workingRoute: RecorderRoute? get() = if (setUp) route else previousRoute
+}
+
+/** What a background recovery found, for the caller to schedule from. */
+enum class BackgroundRecovery {
+    /** Running, or nothing Parlo can do alone, or a failure no retry will fix. */
+    Done,
+
+    /** Needs Wi-Fi first. */
+    WaitForWifi,
+
+    /** Timed out or lost the connection; worth another try later. */
+    Failed,
 }
 
 /** Why setting up or starting the recorder failed, each with its own explanation in the UI. */
@@ -139,6 +159,7 @@ class RecorderManager @Inject constructor(
      * from the user; that is tried again at most every [UPGRADE_RETRY_MILLIS] when it fails.
      */
     suspend fun refresh(): Boolean {
+        closeLeftoverWirelessDebugging()
         if (refreshOnce()) return true
         val stale = io { client.probe()?.isStale(buildId) == true }
         if (!stale || System.currentTimeMillis() < upgradeRetryAt) return false
@@ -160,6 +181,45 @@ class RecorderManager @Inject constructor(
     }
 
     @Volatile private var verifiedGeneration = -1
+
+    private fun canWriteSecureSettings() =
+        context.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    /** The "Restart recording by itself" setting, kept current from [settings]; null until the user decides. */
+    @Volatile private var restartSetting: Boolean? = null
+
+    private fun wantsSecureSettings(route: RecorderRoute?) = wantsSecureSettings(
+        route,
+        restartSetting,
+        supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+        paired = isPaired(),
+    )
+
+    private fun selfRecoversFor(route: RecorderRoute?) =
+        selfRecovers(wantsSecureSettings(route), canWriteSecureSettings(), globalSetting(Settings.Global.ADB_ENABLED))
+
+    init {
+        scope.launch {
+            settings.recordingSettings.map { it.restartByItself }.distinctUntilChanged().collect {
+                restartSetting = it
+                _state.update { state -> state.copy(selfRecovers = selfRecoversFor(state.workingRoute)) }
+                syncSecureSettings()
+            }
+        }
+    }
+
+    /**
+     * Makes Parlo's `WRITE_SECURE_SETTINGS` match what the user allows: granted only while
+     * "Restart recording by itself" is on for a way that can use it, revoked otherwise (also when
+     * the user moves to root or Shizuku). Only the recorder, which runs as the shell user, can
+     * change it, so it waits for a running recorder; it takes no lock and never blocks a start.
+     */
+    suspend fun syncSecureSettings() = io {
+        val want = wantsSecureSettings(_state.value.route)
+        if (want == canWriteSecureSettings()) return@io
+        if (!runCatching { client.setSecureSettings(want) }.getOrDefault(false)) return@io
+        _state.update { it.copy(selfRecovers = selfRecoversFor(it.workingRoute)) }
+    }
 
     /** True when the daemon accepts a saved token (a pending one then becomes the current one). */
     private fun authenticates(): Boolean = runCatching { client.status() }.isSuccess.also {
@@ -222,7 +282,10 @@ class RecorderManager @Inject constructor(
         if (it.availability == RecorderAvailability.Starting) {
             it
         } else {
-            it.copy(availability = if (running) RecorderAvailability.Running else availabilityAtRest())
+            it.copy(
+                availability = if (running) RecorderAvailability.Running else availabilityAtRest(),
+                selfRecovers = selfRecoversFor(it.workingRoute),
+            )
         }
     }
 
@@ -252,6 +315,7 @@ class RecorderManager @Inject constructor(
         }
         mark(PAIRED_MARKER)
         _state.update { it.copy(problem = null) }
+        scope.launch { syncSecureSettings() }
         true
     }
 
@@ -291,7 +355,9 @@ class RecorderManager @Inject constructor(
     private suspend fun keepRunning() = settings.recordingSettings.first().mode == RecorderMode.KeepRunning
 
     private suspend fun start(way: RecorderRoute?): Boolean {
-        val route = way ?: RecorderRoute.WirelessDebugging
+        var route = way ?: RecorderRoute.WirelessDebugging
+        // A computer's start can't repeat itself, but a phone paired for wireless debugging can.
+        if (route == RecorderRoute.Computer && selfRecoversFor(route)) route = RecorderRoute.WirelessDebugging
         if (route == RecorderRoute.Computer) {
             fail(RecorderProblem.NeedsComputer)
             return false
@@ -307,9 +373,9 @@ class RecorderManager @Inject constructor(
                 when (route) {
                     RecorderRoute.Root -> launchAsRoot()
                     RecorderRoute.Shizuku -> launchThroughShizuku()
-                    else -> launchOverWirelessDebugging(keepRunning())
+                    else -> launchOverWirelessDebugging(route, keepRunning())
                 }
-            }
+            }.also { started -> if (started) scope.launch { syncSecureSettings() } }
         } finally {
             launching = null
             endStarting()
@@ -337,6 +403,8 @@ class RecorderManager @Inject constructor(
             _state.update { it.copy(setUp = false, problem = null) }
         }
         refresh()
+        // Moving to root or Shizuku takes the permission back; wireless debugging may need it.
+        scope.launch { syncSecureSettings() }
     }
 
     /**
@@ -389,11 +457,33 @@ class RecorderManager @Inject constructor(
 
     /**
      * Whether the chosen way should start the recorder without the user: it starts by itself
-     * (root, Shizuku), and has worked before.
+     * (root, Shizuku), or Parlo can switch wireless debugging on itself ([RecorderState.selfRecovers]),
+     * and has worked before.
      */
     fun wantsAutoStart(): Boolean {
         val state = _state.value
-        return state.workingRoute?.startsByItself() == true
+        return state.workingRoute?.startsByItself() == true || selfRecoversFor(state.workingRoute)
+    }
+
+    /**
+     * One background attempt to bring the recorder back after a restart or a dead adbd: no UI,
+     * and for wireless debugging only on Wi-Fi. Says what the caller should schedule next; a
+     * start that failed for a reason a retry won't fix (not authorised, say) is [BackgroundRecovery.Done].
+     */
+    suspend fun recoverInBackground(): BackgroundRecovery {
+        if (refresh()) return BackgroundRecovery.Done
+        val route = _state.value.workingRoute ?: return BackgroundRecovery.Done
+        val step = if (route.startsByItself()) {
+            RecoveryStep.Go
+        } else {
+            recoveryStep(selfRecoversFor(route), wifiConnected())
+        }
+        return when {
+            step == RecoveryStep.WaitForWifi -> BackgroundRecovery.WaitForWifi
+            step == RecoveryStep.Unavailable || ensureRunning() -> BackgroundRecovery.Done
+            _state.value.problem.worthRetrying() -> BackgroundRecovery.Failed
+            else -> BackgroundRecovery.Done
+        }
     }
 
     /** What the setup guide decides from; reads system settings and pings the daemon, so not on the main thread. */
@@ -594,8 +684,77 @@ class RecorderManager @Inject constructor(
 
     private fun launchCommand(token: String) = DaemonLaunch.command(context.applicationInfo.sourceDir, token, buildId)
 
-    private suspend fun launchOverWirelessDebugging(keepRunning: Boolean): Boolean {
-        val port = discovery.findConnectPort()
+    /**
+     * Switches wireless debugging on when it is off and Parlo may ([selfRecoversFor]; on Wi-Fi). True
+     * when it did; the opening is noted first, so a start that dies halfway can't leave it open for
+     * good: see [closeLeftoverWirelessDebugging].
+     */
+    private fun turnOnWirelessDebugging(route: RecorderRoute): Boolean {
+        if (globalSetting(ADB_WIFI_ENABLED) || !selfRecoversFor(route) || !wifiConnected()) return false
+        mark(WIRELESS_OPENED_MARKER)
+        val on = runCatching { Settings.Global.putInt(context.contentResolver, ADB_WIFI_ENABLED, 1) }
+            .onFailure { Log.w(TAG, "Could not switch wireless debugging on", it) }
+            .getOrDefault(false)
+        if (!on) unmark(WIRELESS_OPENED_MARKER)
+        return on
+    }
+
+    /** Closes wireless debugging that Parlo opened, and forgets that it did. */
+    private fun closeWirelessDebugging() {
+        runCatching { Settings.Global.putInt(context.contentResolver, ADB_WIFI_ENABLED, 0) }
+        unmark(WIRELESS_OPENED_MARKER)
+    }
+
+    /**
+     * Closes wireless debugging that Parlo opened for a start that never finished (the app was
+     * killed, say), once no start is under way and closing can't end a running recorder.
+     */
+    private suspend fun closeLeftoverWirelessDebugging() = io {
+        if (!File(directory, WIRELESS_OPENED_MARKER).isFile || !launchLock.tryLock()) return@io
+        try {
+            val leftover = isLeftoverWindow(
+                turnedOnByParlo = true,
+                launchInFlight = launching != null,
+                recorderRuns = client.ping() != null,
+                usbDebuggingOn = globalSetting(Settings.Global.ADB_ENABLED),
+            )
+            if (leftover) closeWirelessDebugging()
+        } finally {
+            launchLock.unlock()
+        }
+    }
+
+    /**
+     * Starts the daemon over wireless debugging, switching it on first when Parlo may. Whatever
+     * happens (even cancellation), a window Parlo opened is closed again at the end: USB debugging
+     * is on then ([selfRecovers]), so closing it doesn't end the recorder. A window the user had
+     * open is closed through the recorder in the keep-running mode, as before.
+     */
+    private suspend fun launchOverWirelessDebugging(route: RecorderRoute, keepRunning: Boolean): Boolean {
+        val turnedOn = turnOnWirelessDebugging(route)
+        var launched = false
+        try {
+            launched = launchOverOpenWirelessDebugging(turnedOn)
+        } finally {
+            withContext(NonCancellable) {
+                when (wirelessDebuggingAfter(turnedOn, keepRunning)) {
+                    WirelessDebuggingAfter.CloseItself -> closeWirelessDebugging()
+
+                    WirelessDebuggingAfter.OffThroughRecorder ->
+                        if (launched && !client.wirelessDebuggingOff()) {
+                            _state.update { it.copy(problem = RecorderProblem.UsbDebuggingOff) }
+                        }
+
+                    WirelessDebuggingAfter.LeaveOn -> Unit
+                }
+            }
+        }
+        return launched
+    }
+
+    /** [justTurnedOn]: adbd is still starting its wireless service, so the port takes longer to appear. */
+    private suspend fun launchOverOpenWirelessDebugging(justTurnedOn: Boolean): Boolean {
+        val port = if (justTurnedOn) discovery.findConnectPort(WIRELESS_START_MILLIS) else discovery.findConnectPort()
         if (port == null) {
             fail(RecorderProblem.WirelessDebuggingOff, availabilityAtRest())
             return false
@@ -611,11 +770,7 @@ class RecorderManager @Inject constructor(
             fail(RecorderProblem.NotAuthorised, availabilityAtRest())
             return false
         }
-        if (!awaitDaemon()) return false
-        if (keepRunning && !client.wirelessDebuggingOff()) {
-            _state.update { it.copy(problem = RecorderProblem.UsbDebuggingOff) }
-        }
-        return true
+        return awaitDaemon()
     }
 
     /** Runs the start script through `su`; the daemon then runs as root, which may record calls too. */
@@ -747,7 +902,13 @@ class RecorderManager @Inject constructor(
         } else {
             RecorderAvailability.NotSetUp
         }
-        return RecorderState(availability = availability, route = route, setUp = setUp, previousRoute = previous)
+        return RecorderState(
+            availability = availability,
+            route = route,
+            setUp = setUp,
+            previousRoute = previous,
+            selfRecovers = selfRecoversFor(if (setUp) route else previous),
+        )
     }
 
     /** Changes whenever Parlo is updated, so an update replaces the running daemon. */
@@ -783,6 +944,9 @@ class RecorderManager @Inject constructor(
         const val PREVIOUS_ROUTE_FILE = "previous_route"
         const val ROOT_MARKER = "root_allowed"
         const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
+        const val WRITE_SECURE_SETTINGS = "android.permission.WRITE_SECURE_SETTINGS"
+        const val WIRELESS_OPENED_MARKER = "wireless_opened"
+        const val WIRELESS_START_MILLIS = 20_000L
         const val ROOT_START_TIMEOUT_MILLIS = 30_000L
         const val SHIZUKU_START_TIMEOUT_MILLIS = 15_000L
         const val CARRIER_OFF_MARKER = "carrier_off"

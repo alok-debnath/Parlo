@@ -24,6 +24,18 @@
     <!-- After a restart the recorder is gone: start it again (root), or tell the user if voicemail depends on it. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!--
+        WRITE_SECURE_SETTINGS lets an app change any secure or global system setting, which is a lot
+        of power. Parlo uses it only to write adb_wifi_enabled (switching wireless debugging on for a
+        few seconds, on Wi-Fi, to start the recorder after a restart, then off again). It is not
+        granted at install: the recorder, running as the shell user, grants it only while the user
+        has "Restart recording by itself" on for the wireless debugging way, and revokes it when
+        the user turns that off or moves to root or Shizuku.
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <queries>
         <!-- The call assistant's greeting is spoken by the phone's text-to-speech engine. -->
         <intent>

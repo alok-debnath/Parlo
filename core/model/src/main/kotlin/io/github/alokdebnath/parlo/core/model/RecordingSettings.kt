@@ -6,6 +6,11 @@ data class RecordingSettings(
     /** Numbers recorded automatically when [autoRecord] is [AutoRecord.SelectedNumbers]. */
     val selectedNumbers: Set<String> = emptySet(),
     val mode: RecorderMode = RecorderMode.KeepRunning,
+    /**
+     * Whether Parlo may briefly switch wireless debugging on, on Wi-Fi, to start the recorder after
+     * a restart. Null until the user decides: on for the wireless debugging way, off for a computer's.
+     */
+    val restartByItself: Boolean? = null,
 )
 
 /** Which calls are recorded without pressing Record. */

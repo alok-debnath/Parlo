@@ -78,7 +78,9 @@ class CallRecorder @Inject constructor(
         recorder.state.map { it.availability.isPaused }.distinctUntilChanged()
 
     override val resumeAction: Flow<ResumeAction> =
-        combine(recorder.state, recorder.shizukuRunning) { state, shizuku -> resumeAction(state.route, shizuku) }
+        combine(recorder.state, recorder.shizukuRunning) { state, shizuku ->
+            resumeAction(state.route, shizuku, state.selfRecovers)
+        }
             .distinctUntilChanged()
 
     override suspend fun refreshStatus() {

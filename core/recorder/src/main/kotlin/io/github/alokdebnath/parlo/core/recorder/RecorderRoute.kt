@@ -209,16 +209,18 @@ fun shouldAutoStart(phase: SetupPhase, starting: Boolean, failed: Boolean): Bool
     !starting &&
     !failed
 
-/** Whether the route brings the recorder back by itself after a restart, with no tap. */
+/** Whether the route brings the recorder back by itself after a restart, with no tap, with nothing more than its own setup. */
 fun RecorderRoute.startsByItself(): Boolean = this == RecorderRoute.Root || this == RecorderRoute.Shizuku
 
 /**
  * What a "recording is paused" notice offers for [route]: root (and Shizuku while it runs) start by
- * themselves; wireless debugging needs a tap; a computer, or Shizuku stopped, needs the setup page.
+ * themselves; wireless debugging starts by itself once Parlo may switch it on, else needs a tap; a computer, or Shizuku stopped, needs the setup page.
  */
-fun resumeAction(route: RecorderRoute?, shizukuRunning: Boolean): ResumeAction = when (route) {
-    RecorderRoute.Root -> ResumeAction.StartsItself
-    RecorderRoute.Shizuku -> if (shizukuRunning) ResumeAction.StartsItself else ResumeAction.OpenSetup
-    RecorderRoute.WirelessDebugging -> ResumeAction.TurnOn
-    RecorderRoute.Computer, null -> ResumeAction.OpenSetup
-}
+fun resumeAction(route: RecorderRoute?, shizukuRunning: Boolean, selfRecovers: Boolean = false): ResumeAction =
+    when (route) {
+        RecorderRoute.Root -> ResumeAction.StartsItself
+        RecorderRoute.Shizuku -> if (shizukuRunning) ResumeAction.StartsItself else ResumeAction.OpenSetup
+        RecorderRoute.WirelessDebugging -> if (selfRecovers) ResumeAction.StartsItself else ResumeAction.TurnOn
+        RecorderRoute.Computer -> if (selfRecovers) ResumeAction.StartsItself else ResumeAction.OpenSetup
+        null -> ResumeAction.OpenSetup
+    }

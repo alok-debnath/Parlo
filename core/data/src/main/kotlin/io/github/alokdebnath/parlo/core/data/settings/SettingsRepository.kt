@@ -155,6 +155,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
             val next = transform(prefs.toRecordingSettings())
             prefs[Keys.autoRecord] = next.autoRecord.name
             prefs[Keys.recorderMode] = next.mode.name
+            next.restartByItself?.let { prefs[Keys.restartByItself] = it } ?: prefs.remove(Keys.restartByItself)
             if (next.selectedNumbers.isEmpty()) {
                 prefs.remove(Keys.recordNumbers)
             } else {
@@ -168,6 +169,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
         selectedNumbers = this[Keys.recordNumbers]?.split(MESSAGE_SEPARATOR)?.filter { it.isNotEmpty() }?.toSet()
             ?: emptySet(),
         mode = enumOrDefault(this[Keys.recorderMode], RecorderMode.KeepRunning),
+        restartByItself = this[Keys.restartByItself],
     )
 
     override val speedDial: Flow<Map<Int, String>> = loaded.map { values ->
@@ -340,6 +342,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val autoRecord = stringPreferencesKey("recording_auto")
         val recordNumbers = stringPreferencesKey("recording_numbers")
         val recorderMode = stringPreferencesKey("recording_mode")
+        val restartByItself = booleanPreferencesKey("recording_restart_by_itself")
     }
 
     private companion object {

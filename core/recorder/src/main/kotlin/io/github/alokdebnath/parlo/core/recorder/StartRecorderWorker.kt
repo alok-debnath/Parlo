@@ -2,10 +2,15 @@ package io.github.alokdebnath.parlo.core.recorder
 
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -15,6 +20,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.TimeUnit
 
 /**
  * Starts the recorder for the voicemail notice's "Turn on" button, or quietly by itself after a
@@ -40,15 +46,25 @@ internal class StartRecorderWorker(context: Context, params: WorkerParameters) :
             return Result.success()
         }
         val recorder = access.recorder()
+        var result = Result.success()
         if (recorder.wantsAutoStart()) {
-            recorder.ensureRunning()
+            when (recorder.recoverInBackground()) {
+                // Wireless debugging needs Wi-Fi: come back when there is some.
+                BackgroundRecovery.WaitForWifi -> enqueueWhenOnWifi(applicationContext)
+
+                // WorkManager's growing delay spaces the tries; after a few, wait for the next trigger.
+                BackgroundRecovery.Failed -> if (shouldRetryRecovery(runAttemptCount)) result = Result.retry()
+
+                BackgroundRecovery.Done -> Unit
+            }
         } else {
             // A daemon left over from before an update hands over to this build's.
             recorder.refresh()
         }
+        recorder.syncSecureSettings()
         // Tells the user if voicemail is down (after a restart, or a start that failed).
         access.notifier().checkNow()
-        return Result.success()
+        return result
     }
 
     /** Needed to run expedited on Android 11 and older; the notice doubles as the foreground notification. */
@@ -66,16 +82,32 @@ internal class StartRecorderWorker(context: Context, params: WorkerParameters) :
     companion object {
         private const val WORK_NAME = "voicemail_turn_on"
         private const val AUTO_WORK_NAME = "recorder_auto_start"
+        private const val WIFI_WORK_NAME = "recorder_auto_start_on_wifi"
         private const val KEY_QUIET = "quiet"
+        private const val RETRY_DELAY_SECONDS = 30L
 
         /** [quiet]: a start nobody asked for just now, which shows nothing unless it fails. */
         fun enqueue(context: Context, quiet: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<StartRecorderWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_DELAY_SECONDS, TimeUnit.SECONDS)
                 .setInputData(workDataOf(KEY_QUIET to quiet))
                 .build()
             val name = if (quiet) AUTO_WORK_NAME else WORK_NAME
             WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request)
+        }
+
+        /** Runs the quiet start once the phone is on Wi-Fi, however long that takes; no polling, no service. */
+        private fun enqueueWhenOnWifi(context: Context) {
+            val wifi = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
+            val request = OneTimeWorkRequestBuilder<StartRecorderWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkRequest(wifi, NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_DELAY_SECONDS, TimeUnit.SECONDS)
+                .setInputData(workDataOf(KEY_QUIET to true))
+                .build()
+            WorkManager.getInstance(
+                context,
+            ).enqueueUniqueWork(WIFI_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
     }
 }

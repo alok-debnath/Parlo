@@ -143,6 +143,8 @@ internal class ControlServer(private val token: ByteArray, private val build: St
 
             Protocol.WIRELESS_DEBUGGING_OFF -> output.writeBoolean(wirelessDebuggingOff())
 
+            Protocol.SECURE_SETTINGS -> output.writeBoolean(setSecureSettings(input.readBoolean()))
+
             Protocol.HANDOFF -> {
                 val fault = handOff(input)
                 output.writeByte(fault.code.toInt())
@@ -210,6 +212,19 @@ internal class ControlServer(private val token: ByteArray, private val build: St
         true
     }.getOrDefault(false)
 
+    /**
+     * Grants or revokes this daemon's own app's `WRITE_SECURE_SETTINGS` with the fixed `pm` command,
+     * which hides the permission API's differences between Android versions. Idempotent.
+     */
+    private fun setSecureSettings(grant: Boolean): Boolean = runCatching {
+        val app = HandoffRequest.packageOf(System.getProperty("java.class.path").orEmpty().substringBefore(':'))
+            ?: return false
+        val process = ProcessBuilder("pm", if (grant) "grant" else "revoke", app, SECURE_SETTINGS)
+            .redirectErrorStream(true).start()
+        process.inputStream.readBytes()
+        process.waitFor() == 0
+    }.getOrDefault(false)
+
     private fun shell(vararg command: String): String {
         val process = ProcessBuilder(*command).redirectErrorStream(true).start()
         return process.inputStream.bufferedReader().readText().also { process.waitFor() }
@@ -227,6 +242,7 @@ internal class ControlServer(private val token: ByteArray, private val build: St
     }
 
     private companion object {
+        const val SECURE_SETTINGS = "android.permission.WRITE_SECURE_SETTINGS"
         const val BACKLOG = 8
         const val BIND_WAIT_MILLIS = 15_000L
         const val BIND_RETRY_MILLIS = 100L

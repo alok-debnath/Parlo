@@ -73,6 +73,15 @@ object Protocol {
     const val WIRELESS_DEBUGGING_OFF: Byte = 'W'.code.toByte()
 
     /**
+     * Grant (or take back) the `WRITE_SECURE_SETTINGS` permission of the app this daemon runs
+     * from; only the shell user can, and with it the app can switch wireless debugging on itself
+     * to bring the recorder back after a restart. Args: boolean, true to grant, false to revoke.
+     * The package comes from the daemon's own class path, never from the caller. Reply: boolean,
+     * true when the change was made.
+     */
+    const val SECURE_SETTINGS: Byte = 'E'.code.toByte()
+
+    /**
      * Read the carrier's no-answer forwarding (CFNRy) of the default voice subscription.
      * Reply: a [ForwardingReply].
      */

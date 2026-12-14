@@ -5,7 +5,9 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.Socket
 import java.util.concurrent.Executors
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -33,7 +35,13 @@ class AdbDiscovery(context: Context) {
         callbackFlow {
             val listener = object : NsdManager.DiscoveryListener {
                 override fun onServiceFound(service: NsdServiceInfo) {
-                    resolve(service) { resolved -> if (resolved.isOn(own)) trySend(resolved.port) }
+                    resolve(service) { resolved ->
+                        if (resolved.isOn(own) &&
+                            isListening(resolved.port)
+                        ) {
+                            trySend(resolved.port)
+                        }
+                    }
                 }
 
                 override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
@@ -104,6 +112,24 @@ class AdbDiscovery(context: Context) {
         return port > 0 && addresses.any { it in own }
     }
 
+    /**
+     * Whether something listens on [port] here, tried a few times because adbd may still be coming
+     * up. After adbd restarts, the cached advertisement of its old port can outlive it, and only
+     * the new one is worth returning.
+     */
+    private fun isListening(port: Int): Boolean {
+        repeat(LISTEN_CHECKS) { attempt ->
+            val open = runCatching {
+                Socket().use {
+                    it.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), LISTEN_CHECK_MILLIS)
+                }
+            }.isSuccess
+            if (open) return true
+            if (attempt < LISTEN_CHECKS - 1) Thread.sleep(LISTEN_RETRY_MILLIS)
+        }
+        return false
+    }
+
     private fun ownAddresses(): Set<InetAddress> = runCatching {
         NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }.toSet()
     }.getOrDefault(emptySet())
@@ -112,6 +138,9 @@ class AdbDiscovery(context: Context) {
         const val PAIRING = "_adb-tls-pairing._tcp"
         const val CONNECT = "_adb-tls-connect._tcp"
         const val RESOLVE_TIMEOUT_SECONDS = 5L
+        const val LISTEN_CHECK_MILLIS = 500
+        const val LISTEN_CHECKS = 3
+        const val LISTEN_RETRY_MILLIS = 300L
         val resolver = Executors.newSingleThreadExecutor { Thread(it, "adb-mdns").apply { isDaemon = true } }
     }
 }

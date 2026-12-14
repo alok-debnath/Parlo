@@ -111,6 +111,10 @@ internal class DaemonClient(private val tokens: TokenStore, private val connect:
 
     fun wirelessDebuggingOff(): Boolean = request(Protocol.WIRELESS_DEBUGGING_OFF) { readBoolean() }
 
+    /** Has the daemon grant (or, with [grant] false, revoke) the app's `WRITE_SECURE_SETTINGS`; true when it did. */
+    fun setSecureSettings(grant: Boolean): Boolean =
+        request(Protocol.SECURE_SETTINGS, { writeBoolean(grant) }) { readBoolean() }
+
     fun quit() {
         runCatching { request(Protocol.QUIT) { readBoolean() } }
     }

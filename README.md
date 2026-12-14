@@ -38,7 +38,7 @@ Parlo uses that: it starts a small recorder process that runs as the shell user,
 |---|---|---|
 | Root | A rooted phone (Magisk, KernelSU, APatch) | Starts by itself |
 | Shizuku | [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) or Shizuku running | Starts by itself while Shizuku runs; Shizuku-Next can start on boot |
-| Wireless debugging | Developer options once, Wi-Fi for a few seconds | Tap Turn on in Recents |
+| Wireless debugging | Developer options once, Wi-Fi for a few seconds | Starts by itself after a restart, once Parlo has been allowed to switch wireless debugging on (the "Restart recording by itself" switch, on by default for this way) |
 | A computer | USB debugging and adb on a computer | Run the command again |
 
 Recording works on Android 11 and newer, and fully on Android 14 and newer, on phones whose audio drivers support `VOICE_CALL`.
@@ -132,7 +132,7 @@ Parlo stands on the work of many open-source projects. Thank you to all of them.
 - [ShizuCallRecorder](https://github.com/kitsumed/ShizuCallRecorder): showed that two-way call recording works without root through a shell-level helper.
 - [JemRec](https://github.com/jemcik/JemRec): showed how to start that helper over the phone's own wireless debugging, without a computer.
 - [scrcpy](https://github.com/Genymobile/scrcpy): its audio workarounds showed how the shell user can capture call audio; Parlo's recorder follows the same approach.
-- [Shizuku](https://github.com/RikkaApps/Shizuku) and [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next): the shell-access service Parlo can use to start its recorder.
+- [Shizuku](https://github.com/RikkaApps/Shizuku) and [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next): the shell-access service Parlo can use to start its recorder, and the idea of turning wireless debugging on by itself (with the secure-settings permission) to bring the helper back after a restart.
 
 **Code and assets**
 

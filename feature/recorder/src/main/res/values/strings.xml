@@ -172,6 +172,10 @@
     <string name="feature_recorder_ready_restart_shizuku">If Shizuku starts itself on boot, nothing to do: Parlo\'s recorder starts as soon as Shizuku is up. If not, start Shizuku again.</string>
     <string name="feature_recorder_ready_restart_wireless">Turn on Wireless debugging, then tap Turn on in Recents. Keep USB debugging on, so the recorder keeps running in between.</string>
     <string name="feature_recorder_ready_restart_wireless_per_call">Keep Wireless debugging on. Parlo starts the recorder at the beginning of each call, on Wi-Fi.</string>
+    <string name="feature_recorder_ready_restart_by_itself">Nothing to do. On Wi-Fi, Parlo briefly turns Wireless debugging on, starts the recorder, and switches Wireless debugging off again straight after.</string>
+    <string name="feature_recorder_restart_by_itself">Restart recording by itself</string>
+    <string name="feature_recorder_restart_by_itself_summary">After a restart, Parlo briefly turns on Wireless debugging (only on Wi-Fi) to start the recorder, then switches it off again. Needs USB debugging left on. To do this, Parlo asks for a special permission; it is taken back when you switch this off.</string>
+    <string name="feature_recorder_restart_by_itself_needs_pairing">Pair this phone with Wireless debugging first (choose Wireless debugging as the method). Then Parlo can restart the recorder by itself.</string>
     <string name="feature_recorder_ready_restart_computer">Connect the computer and run the command again. Keep USB debugging on, so the recorder keeps running in between.</string>
     <string name="feature_recorder_ready_usb_off">USB debugging is off, so the recorder stops when Wireless debugging does. Turn USB debugging on to keep it running.</string>
 </resources>

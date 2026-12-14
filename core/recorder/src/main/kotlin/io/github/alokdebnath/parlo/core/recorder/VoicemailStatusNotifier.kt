@@ -54,6 +54,8 @@ class VoicemailStatusNotifier @Inject constructor(
     /** Starts watching in [scope]; later calls do nothing. */
     fun start(scope: CoroutineScope) {
         if (!started.compareAndSet(false, true)) return
+        // The app came up: if the recorder died meanwhile (adbd restarted), bring it back quietly.
+        if (recorder.wantsAutoStart()) StartRecorderWorker.enqueue(context, quiet = true)
         scope.launch {
             combine(
                 settings.callAssistantSettings.map { it.enabled }.distinctUntilChanged(),

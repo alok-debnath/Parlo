@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
 import io.github.alokdebnath.parlo.core.designsystem.component.ParloRow
+import io.github.alokdebnath.parlo.core.designsystem.component.SwitchRow
 import io.github.alokdebnath.parlo.core.designsystem.component.cardGroup
 import io.github.alokdebnath.parlo.core.designsystem.component.dimmed
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberIntentLauncher
@@ -78,7 +79,9 @@ import io.github.alokdebnath.parlo.core.recorder.SetupStep
 import io.github.alokdebnath.parlo.core.recorder.StepProgress
 import io.github.alokdebnath.parlo.core.recorder.StepStatus
 import io.github.alokdebnath.parlo.core.recorder.Unavailable
+import io.github.alokdebnath.parlo.core.recorder.canRestartByItself
 import io.github.alokdebnath.parlo.core.recorder.message
+import io.github.alokdebnath.parlo.core.recorder.restartByItselfDefault
 
 /**
  * The top of Record calls: a guide that picks the best way to start the recorder on this phone,
@@ -551,10 +554,26 @@ private fun ReadyCard(route: RecorderRoute, state: RecordingSettingsUiState, vie
             modifier = Modifier.padding(top = 8.dp).semantics { heading() },
         )
         Text(
-            stringResource(route.afterRestart(state.settings.mode)),
+            stringResource(route.afterRestart(state.settings.mode, state.recorder.selfRecovers)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (route.canRestartByItself()) {
+            val paired = state.facts?.paired == true
+            SwitchRow(
+                title = stringResource(R.string.feature_recorder_restart_by_itself),
+                subtitle = stringResource(
+                    if (paired) {
+                        R.string.feature_recorder_restart_by_itself_summary
+                    } else {
+                        R.string.feature_recorder_restart_by_itself_needs_pairing
+                    },
+                ),
+                checked = (state.settings.restartByItself ?: restartByItselfDefault(route)) && paired,
+                onCheckedChange = { on -> viewModel.update { it.copy(restartByItself = on) } },
+                enabled = paired,
+            )
+        }
         AnimatedVisibility(
             visible = usbNeeded,
             enter = fadeIn(ParloMotion.standard()) + expandVertically(ParloMotion.standard()),
@@ -679,7 +698,15 @@ private fun RecorderRoute.icon(): ImageVector = when (this) {
     RecorderRoute.Computer -> ParloIcons.Laptop
 }
 
-private fun RecorderRoute.afterRestart(mode: RecorderMode) = when (this) {
+private fun RecorderRoute.afterRestart(mode: RecorderMode, selfRecovers: Boolean) = when {
+    // Paired and allowed to switch wireless debugging on: nothing to do, on Wi-Fi.
+    selfRecovers && (this == RecorderRoute.WirelessDebugging || this == RecorderRoute.Computer) ->
+        R.string.feature_recorder_ready_restart_by_itself
+
+    else -> afterRestartByHand(mode)
+}
+
+private fun RecorderRoute.afterRestartByHand(mode: RecorderMode) = when (this) {
     RecorderRoute.Root -> R.string.feature_recorder_ready_restart_root
 
     RecorderRoute.Shizuku -> R.string.feature_recorder_ready_restart_shizuku
