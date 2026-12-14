@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,12 +45,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.alokdebnath.parlo.core.data.notes.CallNotesRepository
+import io.github.alokdebnath.parlo.core.designsystem.component.ParloButton
+import io.github.alokdebnath.parlo.core.designsystem.component.shineEdge
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
 import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 
 // A note taken during the call. It has no button of its own: it opens from the ⋮ menu, and only
 // once a note exists does a small quiet chip under the caller's name bring it back.
@@ -128,46 +132,50 @@ private fun NoteSheet(note: String, onNoteChange: (String) -> Unit, onDone: () -
         focus.requestFocus()
         keyboard?.show()
     }
+    val sheetShape = RoundedCornerShape(28.dp)
     Column(
         Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .clip(sheetShape)
             .background(colors.colorOf(Backdrop.Overlay))
-            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 16.dp),
+            .shineEdge(sheetShape)
+            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                ParloIcons.PencilSimple,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp),
+            )
             Text(
                 stringResource(R.string.feature_incall_note_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
+                color = colors.onSurface,
+                modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                stringResource(R.string.feature_incall_note_done),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .pressable(
-                        onClick = {
-                            keyboard?.hide()
-                            onDone()
-                        },
-                        pressedScale = PressScale.Button,
-                    )
-                    .defaultMinSize(minWidth = 72.dp, minHeight = 48.dp)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ParloButton(
+                text = stringResource(R.string.feature_incall_note_done),
+                onClick = {
+                    keyboard?.hide()
+                    onDone()
+                },
+                icon = ParloIcons.Check,
+                contentPadding = PaddingValues(start = 14.dp, end = 18.dp),
+                backdrop = Backdrop.Overlay,
             )
         }
         val hint = stringResource(R.string.feature_incall_note_hint)
+        val fieldShape = RoundedCornerShape(20.dp)
         androidx.compose.foundation.text.BasicTextField(
             state = state,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(end = 12.dp)
+                .padding(top = 12.dp, end = 8.dp)
                 .focusRequester(focus)
                 .semantics { contentDescription = hint },
             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 2),
@@ -176,7 +184,13 @@ private fun NoteSheet(note: String, onNoteChange: (String) -> Unit, onDone: () -
             cursorBrush = SolidColor(colors.primary),
             inputTransformation = { if (length > CallNotesRepository.MAX_LENGTH) revertAllChanges() },
             decorator = { inner ->
-                Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(fieldShape)
+                        .background(colors.raisedOn(Backdrop.Overlay))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
                     if (state.text.isEmpty()) {
                         Text(
                             hint,
@@ -188,5 +202,23 @@ private fun NoteSheet(note: String, onNoteChange: (String) -> Unit, onDone: () -
                 }
             },
         )
+        // What is typed is kept as it is typed; saying so means Done is not a save button.
+        Row(
+            Modifier.padding(top = 10.dp, start = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                ParloIcons.CheckCircle,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                stringResource(R.string.feature_incall_note_autosave),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
 }

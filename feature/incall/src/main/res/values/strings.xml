@@ -50,6 +50,7 @@
     <string name="feature_incall_note_title">Note for this call</string>
     <string name="feature_incall_note_hint">Type a note…</string>
     <string name="feature_incall_note_done">Done</string>
+    <string name="feature_incall_note_autosave">Saves as you type</string>
     <!-- What was typed on the keypad, on the screen after the call -->
     <string name="feature_incall_typed_label">Typed during call</string>
     <string name="feature_incall_typed_copied">Copied</string>
