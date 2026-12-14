@@ -11,6 +11,9 @@ import io.github.alokdebnath.parlo.feature.recorder.RecorderSettingsScreen
 internal object FlavorFeatures {
     const val RECORDING = true
 
+    /** Whether the call assistant exists, so there are voice messages to open. */
+    const val VOICEMAIL = true
+
     val recorderSettingsKey: NavKey = RecorderSettingsKey
 
     /** Parlo's own voicemail, which Settings opens instead of the carrier's. */
@@ -19,6 +22,7 @@ internal object FlavorFeatures {
     fun EntryProviderScope<NavKey>.flavorEntries(
         onBack: () -> Unit,
         onOpenRecordings: () -> Unit,
+        onOpenVoiceMessages: () -> Unit,
         navigate: (NavKey) -> Unit,
     ) {
         entry<RecorderSettingsKey> {
@@ -30,7 +34,11 @@ internal object FlavorFeatures {
         }
         // Reached from Settings and from Record calls; both can be asked to set up the recorder.
         entry<CallAssistantSettingsKey> {
-            CallAssistantSettingsScreen(onBack = onBack, onOpenRecordCalls = { navigate(RecorderSettingsKey) })
+            CallAssistantSettingsScreen(
+                onBack = onBack,
+                onOpenRecordCalls = { navigate(RecorderSettingsKey) },
+                onOpenVoiceMessages = onOpenVoiceMessages,
+            )
         }
     }
 }

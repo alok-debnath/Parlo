@@ -1,15 +1,6 @@
 package io.github.alokdebnath.parlo.feature.recordings
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.text.format.Formatter
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -28,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +44,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
 import io.github.alokdebnath.parlo.core.designsystem.component.ClipPlayButton
+import io.github.alokdebnath.parlo.core.designsystem.component.DeleteConsentEffect
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
 import io.github.alokdebnath.parlo.core.designsystem.component.Messenger
@@ -111,24 +102,13 @@ fun RecordingsScreen(
     var pendingDelete by rememberSaveable { mutableStateOf(listOf<Long>()) }
     // Clips from an earlier install: Android asks the user about each, then it's deleted.
     val consent by viewModel.consent.collectAsStateWithLifecycle()
-    var asking by rememberSaveable { mutableStateOf(false) }
     val notDeleted = stringResource(R.string.feature_recordings_kept)
-    val consentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        asking = false
+    DeleteConsentEffect(consent?.intentSender) { granted ->
         scope.launch {
-            val deleted = viewModel.onConsent(result.resultCode == Activity.RESULT_OK)
+            val deleted = viewModel.onConsent(granted)
             messenger.show(
                 if (deleted) resources.getQuantityString(R.plurals.feature_recordings_deleted, 1, 1) else notDeleted,
             )
-        }
-    }
-    LaunchedEffect(consent, asking) {
-        val next = consent ?: return@LaunchedEffect
-        if (!asking) {
-            asking = true
-            consentLauncher.launch(IntentSenderRequest.Builder(next.intentSender).build())
         }
     }
 
@@ -209,8 +189,8 @@ fun RecordingsScreen(
             }
             state.sections.forEach { section ->
                 stickySection(key = "day-${section.day}") { rememberDayLabel(section.day) }
-                val last = section.recordings.size - 1
-                section.recordings.forEachIndexed { index, recording ->
+                val last = section.items.size - 1
+                section.items.forEachIndexed { index, recording ->
                     item(key = recording.id, contentType = if (index == last) CARD_END else "recording") {
                         Column(
                             Modifier
@@ -231,14 +211,14 @@ fun RecordingsScreen(
                                 },
                                 onLongClick = { viewModel.toggleSelected(recording.id) },
                                 onCall = { viewModel.call(recording.phoneNumber) },
-                                onShare = { share(context, listOf(recording), messenger, cantShare) },
+                                onShare = { shareClips(context, listOf(recording.location), messenger, cantShare) },
                                 onDelete = {
                                     deleteCount = 1
                                     pendingDelete = listOf(recording.id)
                                     confirmDelete = true
                                 },
                             )
-                            if (index < last) RowDivider(start = RECORDING_TEXT_START)
+                            if (index < last) RowDivider(start = CLIP_TEXT_START)
                         }
                     }
                 }
@@ -256,7 +236,14 @@ fun RecordingsScreen(
                 BottomAction(
                     ParloIcons.ShareNetwork,
                     stringResource(R.string.feature_recordings_share),
-                    onClick = { share(context, state.shown.filter { it.id in state.selected }, messenger, cantShare) },
+                    onClick = {
+                        shareClips(
+                            context,
+                            state.shown.filter { it.id in state.selected }.map(Recording::location),
+                            messenger,
+                            cantShare,
+                        )
+                    },
                     enabled = count > 0,
                 ),
                 BottomAction(
@@ -296,144 +283,37 @@ private fun RecordingRow(
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val title = recording.contactName ?: recording.phoneNumber
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .pressable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                role = if (selecting) Role.Checkbox else Role.Button,
-                pressedScale = PressScale.Row,
-                highlight = true,
-            )
-            .semantics {
-                if (selecting) this.selected = selected
-            },
+    ClipRow(
+        title = recording.contactName ?: recording.phoneNumber,
+        avatarName = recording.contactName,
+        caption = stringResource(
+            R.string.feature_recordings_time_and_length,
+            rememberTimeOfDay(recording.startedAt.toEpochMilliseconds()),
+            formatElapsed(recording.duration.inWholeSeconds),
+        ),
+        captionIcon = recording.direction.icon,
+        captionIconLabel = recording.direction.callKind(),
+        clip = ClipSource(recording.location, recording.duration.inWholeMilliseconds, ParloIcons.Microphone),
+        labels = ClipLabels(
+            play = stringResource(R.string.feature_recordings_play),
+            pause = stringResource(R.string.feature_recordings_pause),
+            unavailable = stringResource(R.string.feature_recordings_unavailable),
+        ),
+        expanded = expanded,
+        selecting = selecting,
+        selected = selected,
+        onClick = onClick,
+        onLongClick = onLongClick,
     ) {
-        Row(
-            Modifier.padding(start = RECORDING_ROW_START, end = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RECORDING_ROW_GAP),
-        ) {
-            SelectableLeading(selecting = selecting, selected = selected, size = RECORDING_AVATAR_SIZE) {
-                Avatar(name = recording.contactName, size = RECORDING_AVATAR_SIZE)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    title,
-                    style = ParloThemeExtras.typography.listTitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        recording.direction.icon,
-                        contentDescription = recording.direction.callKind(),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        stringResource(
-                            R.string.feature_recordings_time_and_length,
-                            rememberTimeOfDay(recording.startedAt.toEpochMilliseconds()),
-                            formatElapsed(recording.duration.inWholeSeconds),
-                        ),
-                        style = ParloThemeExtras.typography.listCaption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
-                }
-            }
-            AnimatedVisibility(
-                visible = !expanded && !selecting,
-                enter = fadeIn(ParloMotion.standard()),
-                exit = fadeOut(ParloMotion.standard()),
-            ) {
-                ClipPlayButton(
-                    location = recording.location,
-                    durationMillis = recording.duration.inWholeMilliseconds,
-                    idleIcon = ParloIcons.Microphone,
-                    playLabel = stringResource(R.string.feature_recordings_play),
-                    pauseLabel = stringResource(R.string.feature_recordings_pause),
-                    unavailableLabel = stringResource(R.string.feature_recordings_unavailable),
-                    idleTint = MaterialTheme.colorScheme.onSurface,
-                    container = MaterialTheme.colorScheme.raisedOn(Backdrop.Card),
-                )
-            }
+        if (recording.phoneNumber.isNotEmpty()) {
+            ClipAction(ParloIcons.PhoneFill, stringResource(R.string.feature_recordings_call), onCall, ParloGreen)
         }
-        // Expanded: the full player with its waveform, and what you can do with the clip.
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
-            exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
-        ) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                AudioClipPlayer(
-                    location = recording.location,
-                    durationMillis = recording.duration.inWholeMilliseconds,
-                    playLabel = stringResource(R.string.feature_recordings_play),
-                    pauseLabel = stringResource(R.string.feature_recordings_pause),
-                    unavailableLabel = stringResource(R.string.feature_recordings_unavailable),
-                    positionLabel = stringResource(R.string.feature_recordings_position),
-                )
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    if (recording.phoneNumber.isNotEmpty()) {
-                        ParloIconButton(
-                            ParloIcons.PhoneFill,
-                            contentDescription = stringResource(R.string.feature_recordings_call),
-                            onClick = onCall,
-                            tint = ParloGreen,
-                            container = MaterialTheme.colorScheme.raisedOn(Backdrop.Card),
-                        )
-                    }
-                    ParloIconButton(
-                        ParloIcons.ShareNetwork,
-                        contentDescription = stringResource(R.string.feature_recordings_share),
-                        onClick = onShare,
-                        container = MaterialTheme.colorScheme.raisedOn(Backdrop.Card),
-                    )
-                    ParloIconButton(
-                        ParloIcons.Trash,
-                        contentDescription = stringResource(R.string.feature_recordings_delete),
-                        onClick = onDelete,
-                        tint = MaterialTheme.colorScheme.error,
-                        container = MaterialTheme.colorScheme.raisedOn(Backdrop.Card),
-                    )
-                }
-            }
-        }
+        ClipAction(ParloIcons.ShareNetwork, stringResource(R.string.feature_recordings_share), onShare)
+        ClipAction(
+            ParloIcons.Trash,
+            stringResource(R.string.feature_recordings_delete),
+            onDelete,
+            MaterialTheme.colorScheme.error,
+        )
     }
 }
-
-/** Shares the clips that are in shared storage (content URIs); paths can't be shared. */
-private fun share(context: Context, recordings: List<Recording>, messenger: Messenger, cantShare: String) {
-    val uris = recordings.map { it.location }.filter { it.startsWith("content://") }.map(Uri::parse)
-    if (uris.isEmpty()) {
-        messenger.show(cantShare)
-        return
-    }
-    val intent = if (uris.size == 1) {
-        Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
-    } else {
-        Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-    }.setType("audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    // The read grant travels with the clip data, so every target the chooser offers can open it.
-    intent.clipData =
-        ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-    try {
-        context.startActivity(Intent.createChooser(intent, null))
-    } catch (_: ActivityNotFoundException) {
-        messenger.show(cantShare)
-    }
-}
-
-private val RECORDING_ROW_START = 16.dp
-private val RECORDING_AVATAR_SIZE = 44.dp
-private val RECORDING_ROW_GAP = 16.dp
-
-/** Where a recording's text starts: the divider under a row begins here. */
-private val RECORDING_TEXT_START = RECORDING_ROW_START + RECORDING_AVATAR_SIZE + RECORDING_ROW_GAP

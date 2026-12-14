@@ -34,6 +34,8 @@ import io.github.alokdebnath.parlo.feature.recents.RecentsKey
 import io.github.alokdebnath.parlo.feature.recents.RecentsScreen
 import io.github.alokdebnath.parlo.feature.recordings.RecordingsKey
 import io.github.alokdebnath.parlo.feature.recordings.RecordingsScreen
+import io.github.alokdebnath.parlo.feature.recordings.VoiceMessagesKey
+import io.github.alokdebnath.parlo.feature.recordings.VoiceMessagesScreen
 import io.github.alokdebnath.parlo.feature.search.SearchKey
 import io.github.alokdebnath.parlo.feature.search.SearchScreen
 import io.github.alokdebnath.parlo.feature.settings.SettingsKey
@@ -78,6 +80,11 @@ internal fun EntryProviderScope<NavKey>.parloEntries(
             } else {
                 null
             },
+            onOpenVoiceMessages = if (FlavorFeatures.VOICEMAIL) {
+                { backStack.add(VoiceMessagesKey) }
+            } else {
+                null
+            },
         )
     }
     entry<CallDetailsKey> { key ->
@@ -110,6 +117,7 @@ internal fun EntryProviderScope<NavKey>.parloEntries(
     entry<ManageContactsKey> { ManageContactsScreen(navigator = contactsNavigator) }
     entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
     entry<RecordingsKey> { RecordingsScreen(onBack = goBack) }
+    entry<VoiceMessagesKey> { VoiceMessagesScreen(onBack = goBack) }
     entry<OnboardingKey> {
         OnboardingScreen(
             offerRecording = FlavorFeatures.RECORDING,
@@ -125,6 +133,7 @@ internal fun EntryProviderScope<NavKey>.parloEntries(
     flavorEntries(
         onBack = goBack,
         onOpenRecordings = { backStack.add(RecordingsKey) },
+        onOpenVoiceMessages = { backStack.add(VoiceMessagesKey) },
         navigate = { backStack.add(it) },
     )
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
  * | [Page]    | `background`       | `surfaceBright`           | white on grey      | grey on near-black     |
  * | [Card]    | `surfaceContainer` | `surfaceContainerHigh`    | soft grey on white | grey on dark grey      |
  * | [Overlay] | `surfaceBright`    | `surfaceContainerHighest` | grey on white      | lighter grey on grey   |
+ * | [Highlight] | `secondaryContainer` | `surfaceBright`       | white on cool grey | darker grey on slate   |
  *
  * Some roles share a value: in light mode cards and overlays are both white, and in dark mode an
  * overlay is the same grey as a button on a card. Overlays are told apart by their shadow and the
@@ -30,6 +31,13 @@ enum class Backdrop {
 
     /** A dialog, sheet or menu floating over the page and its cards. */
     Overlay,
+
+    /**
+     * A card that should read apart from the ordinary cards around it (the voice messages without
+     * a call in Recents): a cool tone that is clearly darker than the page in light mode and
+     * clearly lighter than a card in dark mode.
+     */
+    Highlight,
 }
 
 /** The colour of [backdrop] itself. */
@@ -37,6 +45,7 @@ fun ColorScheme.colorOf(backdrop: Backdrop): Color = when (backdrop) {
     Backdrop.Page -> background
     Backdrop.Card -> surfaceContainer
     Backdrop.Overlay -> surfaceBright
+    Backdrop.Highlight -> secondaryContainer
 }
 
 /** The fill for a button, pill or field that sits on [backdrop]: visibly apart from it in light and dark. */
@@ -44,4 +53,5 @@ fun ColorScheme.raisedOn(backdrop: Backdrop): Color = when (backdrop) {
     Backdrop.Page -> surfaceBright
     Backdrop.Card -> surfaceContainerHigh
     Backdrop.Overlay -> surfaceContainerHighest
+    Backdrop.Highlight -> surfaceBright
 }

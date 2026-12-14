@@ -449,6 +449,21 @@ class RecentsViewModel @Inject constructor(
 
     fun setFilter(value: RecentsFilter) = filter.update { value }
 
+    /** Hides a voice message at once and deletes it unless [undoDeleteVoiceMessage] comes first. */
+    fun deleteVoiceMessage(message: VoiceMessage) = voiceMessagesRepository.deleteWithUndo(listOf(message.id))
+
+    fun undoDeleteVoiceMessage() = voiceMessagesRepository.undoDelete()
+
+    /** The next voice message from an earlier install that Android wants the user's say-so to delete. */
+    val voiceMessageConsent = voiceMessagesRepository.consent
+
+    /** How many voice messages could not be deleted; they are listed again. */
+    val voiceMessageDeleteFailures = voiceMessagesRepository.deleteFailures
+
+    fun answerVoiceMessageConsent(granted: Boolean) {
+        viewModelScope.launch { voiceMessagesRepository.answerConsent(granted) }
+    }
+
     /** A voice message counts as heard once its playback starts. */
     fun markHeard(message: VoiceMessage) {
         if (message.isNew) viewModelScope.launch { voiceMessagesRepository.markHeard(message.id) }

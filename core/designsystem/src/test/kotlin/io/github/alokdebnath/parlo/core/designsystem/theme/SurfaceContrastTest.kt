@@ -27,6 +27,9 @@ class SurfaceContrastTest {
             val page = Backdrop.Page.fill(scheme)
             layer(page, Backdrop.Card.fill(scheme))
             layer(page, Backdrop.Overlay.fill(scheme))
+            // The highlighted card sits in the list among ordinary cards, so it must stand apart from both.
+            layer(page, Backdrop.Highlight.fill(scheme))
+            layer(Backdrop.Card.fill(scheme), Backdrop.Highlight.fill(scheme))
             // Not card against overlay: One UI draws dialogs and menus the colour of cards in
             // light mode and lifts them with a shadow and a scrim instead.
         }
@@ -71,6 +74,22 @@ class SurfaceContrastTest {
             for (backdrop in listOf(Backdrop.Card, Backdrop.Overlay)) {
                 contrast("outline", scheme.outline, backdrop.fill(scheme), ContrastRules.GRAPHIC)
             }
+        }
+    }
+
+    /** The voice messages card: its leading circle, chevron, unheard dot, trash and player sit on the Highlight layers. */
+    @Test
+    fun highlightCarriesItsContent() = audit {
+        each { scheme ->
+            val circle = Backdrop.Highlight.raised(scheme)
+            contrast("primary icon", scheme.primary, circle, ContrastRules.GRAPHIC)
+            for (surface in listOf(Backdrop.Highlight.fill(scheme), circle)) {
+                contrast("onSurfaceVariant chevron", scheme.onSurfaceVariant, surface, ContrastRules.GRAPHIC)
+                contrast("primary dot", scheme.primary, surface, ContrastRules.GRAPHIC)
+                contrast("error trash", scheme.error, surface, ContrastRules.GRAPHIC)
+            }
+            // The player's play button: onPrimary on primary, which is on the raised fill.
+            layer(circle, Named("primary play button", scheme.primary))
         }
     }
 
@@ -184,12 +203,14 @@ class SurfaceContrastTest {
             Backdrop.Page -> "background"
             Backdrop.Card -> "surfaceContainer"
             Backdrop.Overlay -> "surfaceBright"
+            Backdrop.Highlight -> "secondaryContainer"
         }
 
         fun Backdrop.raisedRole() = when (this) {
             Backdrop.Page -> "surfaceBright"
             Backdrop.Card -> "surfaceContainerHigh"
             Backdrop.Overlay -> "surfaceContainerHighest"
+            Backdrop.Highlight -> "surfaceBright"
         }
     }
 }

@@ -52,6 +52,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.Avatar
 import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
 import io.github.alokdebnath.parlo.core.designsystem.component.ButtonStyle
 import io.github.alokdebnath.parlo.core.designsystem.component.CARD_END
+import io.github.alokdebnath.parlo.core.designsystem.component.DeleteConsentEffect
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyPage
 import io.github.alokdebnath.parlo.core.designsystem.component.EmptyState
 import io.github.alokdebnath.parlo.core.designsystem.component.LargeHeaderList
@@ -94,6 +95,8 @@ fun RecentsScreen(
     modifier: Modifier = Modifier,
     /** Opens all call recordings; null in builds without recording. */
     onOpenRecordings: (() -> Unit)? = null,
+    /** Opens all voice messages; null in builds without the call assistant. */
+    onOpenVoiceMessages: (() -> Unit)? = null,
     /** Opens the keypad, offered when there are no calls yet. */
     onOpenKeypad: () -> Unit = {},
     /** Opens the Record calls settings, where "Turn on" lands when the recorder cannot start by itself. */
@@ -112,6 +115,16 @@ fun RecentsScreen(
     val messenger = rememberMessenger()
     val resources = LocalResources.current
     val undoLabel = stringResource(R.string.feature_recents_undo)
+    // A voice message that could not be deleted is listed again; Android may ask about one from an earlier install.
+    val voiceMessageConsent by viewModel.voiceMessageConsent.collectAsStateWithLifecycle(initialValue = null)
+    DeleteConsentEffect(voiceMessageConsent?.intentSender, viewModel::answerVoiceMessageConsent)
+    LaunchedEffect(viewModel) {
+        viewModel.voiceMessageDeleteFailures.collect { count ->
+            messenger.show(
+                resources.getQuantityString(R.plurals.feature_recents_voice_messages_delete_failed, count, count),
+            )
+        }
+    }
 
     LifecycleResumeEffect(Unit) {
         viewModel.refreshPermission()
@@ -152,9 +165,11 @@ fun RecentsScreen(
                     viewModel = viewModel,
                     onOpenDetails = onOpenDetails,
                     onOpenKeypad = onOpenKeypad,
+                    onOpenVoiceMessages = onOpenVoiceMessages,
                     menu = {
                         RecentsMenu(
                             onRecordings = onOpenRecordings,
+                            onVoiceMessages = onOpenVoiceMessages,
                             onSettings = onOpenSettings,
                         )
                     },
@@ -220,12 +235,14 @@ private fun RecentsList(
     viewModel: RecentsViewModel,
     onOpenDetails: (String) -> Unit,
     onOpenKeypad: () -> Unit,
+    onOpenVoiceMessages: (() -> Unit)?,
     menu: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val messenger = rememberMessenger()
     val undoLabel = stringResource(R.string.feature_recents_undo)
     val typedForgottenText = stringResource(R.string.feature_recents_typed_forgotten)
+    val voiceMessageDeletedText = stringResource(R.string.feature_recents_voice_message_deleted)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val updateAction = rememberUpdateAction(onUpdate = viewModel::updateApp)
@@ -302,17 +319,19 @@ private fun RecentsList(
                 ActiveFilter(state.filter, onClear = { viewModel.setFilter(RecentsFilter.All) })
             }
         }
-        if (state.unmatchedVoiceMessages.isNotEmpty()) {
-            stickySection(key = "vm-header") { stringResource(R.string.feature_recents_voice_messages) }
-            state.unmatchedVoiceMessages.forEachIndexed { index, message ->
-                item(key = "vm-${message.id}", contentType = "voice-message") {
-                    VoiceMessageRow(
-                        message = message,
-                        name = state.callers[message.phoneNumber]?.name ?: message.contactName,
-                        onPlay = { viewModel.markHeard(message) },
-                        modifier = Modifier.groupedItem(index, state.unmatchedVoiceMessages.size).animateItem(),
-                    )
-                }
+        // Voice messages whose call is gone wait in one quiet card; a search is about calls, so it steps aside.
+        if (state.unmatchedVoiceMessages.isNotEmpty() && !state.hasQuery) {
+            singleCard(key = "voice-messages") {
+                VoiceMessagesCard(
+                    messages = state.unmatchedVoiceMessages,
+                    callers = state.callers,
+                    onPlay = viewModel::markHeard,
+                    onDelete = { message ->
+                        viewModel.deleteVoiceMessage(message)
+                        messenger.show(voiceMessageDeletedText, undoLabel, viewModel::undoDeleteVoiceMessage)
+                    },
+                    onSeeAll = onOpenVoiceMessages,
+                )
             }
         }
         if (state.loading) skeletonCard(key = "loading", caption = true)
@@ -426,51 +445,6 @@ private fun RecentsList(
     }
 }
 
-/** A voice message shown on its own: who left it, when, and a player. */
-@Composable
-private fun VoiceMessageRow(message: VoiceMessage, name: String?, onPlay: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Avatar(name = name, size = 44.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text =
-                        name ?: message.phoneNumber.ifEmpty { stringResource(R.string.feature_recents_unknown_caller) },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (message.isNew) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    text = stringResource(
-                        if (message.isNew) {
-                            R.string.feature_recents_new_voice_message
-                        } else {
-                            R.string.feature_recents_voice_message
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                rememberTimeOfDay(message.receivedAt.toEpochMilliseconds()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        AudioClipPlayer(
-            location = message.location,
-            durationMillis = message.duration.inWholeMilliseconds,
-            playLabel = stringResource(R.string.feature_recents_play_voice_message),
-            pauseLabel = stringResource(R.string.feature_recents_pause_voice_message),
-            unavailableLabel = stringResource(R.string.feature_recents_recording_unavailable),
-            positionLabel = stringResource(R.string.feature_recents_recording_position),
-            onPlay = onPlay,
-            modifier = Modifier.padding(start = 58.dp),
-        )
-    }
-}
-
 @Composable
 private fun FilterButton(selected: RecentsFilter, voicemail: Boolean, onSelect: (RecentsFilter) -> Unit) {
     val filters = RecentsFilter.entries.filter { voicemail || it != RecentsFilter.Voicemail }
@@ -523,11 +497,12 @@ private fun RecentsFilter.label(): Int = when (this) {
 }
 
 @Composable
-private fun RecentsMenu(onRecordings: (() -> Unit)?, onSettings: () -> Unit) {
+private fun RecentsMenu(onRecordings: (() -> Unit)?, onVoiceMessages: (() -> Unit)?, onSettings: () -> Unit) {
     MoreMenuButton(
         contentDescription = stringResource(R.string.feature_recents_more),
         entries = listOfNotNull(
             onRecordings?.let { MenuEntry(stringResource(R.string.feature_recents_recordings), onClick = it) },
+            onVoiceMessages?.let { MenuEntry(stringResource(R.string.feature_recents_voice_messages), onClick = it) },
             MenuEntry(stringResource(R.string.feature_recents_settings), onClick = onSettings),
         ),
     )

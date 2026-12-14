@@ -68,6 +68,7 @@ data object CallAssistantSettingsKey : NavKey
 fun CallAssistantSettingsScreen(
     onBack: () -> Unit,
     onOpenRecordCalls: () -> Unit,
+    onOpenVoiceMessages: () -> Unit,
     viewModel: CallAssistantSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -127,6 +128,16 @@ fun CallAssistantSettingsScreen(
                     subtitle = stringResource(R.string.feature_recorder_assistant_enable_summary),
                     checked = settings.enabled,
                     onCheckedChange = { on -> viewModel.update { it.copy(enabled = on) } },
+                )
+            },
+        )
+        // The messages already taken stay reachable while the assistant is off.
+        cardGroup(
+            "messages",
+            rows = listOf {
+                ParloRow(
+                    title = stringResource(R.string.feature_recorder_voice_messages),
+                    onClick = onOpenVoiceMessages,
                 )
             },
         )

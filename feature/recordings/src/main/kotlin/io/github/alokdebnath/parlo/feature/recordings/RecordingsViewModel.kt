@@ -7,13 +7,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.alokdebnath.parlo.core.data.archive.DeleteResult
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
-import io.github.alokdebnath.parlo.core.data.util.toLocalDate
 import io.github.alokdebnath.parlo.core.model.Recording
 import io.github.alokdebnath.parlo.core.model.digitsOnly
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,12 +23,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** One day's recordings, newest first. */
-data class RecordingSection(val day: LocalDate, val recordings: List<Recording>)
-
 data class RecordingsUiState(
     val loading: Boolean = true,
-    val sections: List<RecordingSection> = emptyList(),
+    val sections: List<DaySection<Recording>> = emptyList(),
     /** Recordings in the library, before the search filter. */
     val total: Int = 0,
     val totalBytes: Long = 0,
@@ -42,7 +35,7 @@ data class RecordingsUiState(
     val selected: Set<Long> = emptySet(),
 ) {
     val selecting: Boolean get() = selected.isNotEmpty()
-    val shown: List<Recording> get() = sections.flatMap { it.recordings }
+    val shown: List<Recording> get() = sections.flatMap { it.items }
 }
 
 @HiltViewModel
@@ -60,11 +53,11 @@ class RecordingsViewModel @Inject constructor(
     /** The filtered library grouped by day, built off the main thread. */
     private val listed = combine(repository.observeRecordings(), query, ::group).flowOn(Dispatchers.Default)
 
-    private data class Listed(val sections: List<RecordingSection>, val total: Int, val bytes: Long)
+    private data class Listed(val sections: List<DaySection<Recording>>, val total: Int, val bytes: Long)
 
     private fun group(all: List<Recording>, query: String): Listed {
         val shown = if (query.isBlank()) all else all.filter { it.matches(query) }
-        val sections = shown.groupBy { it.day() }.map { (day, items) -> RecordingSection(day, items) }
+        val sections = groupByDay(shown) { it.startedAt.toEpochMilliseconds() }
         return Listed(sections, all.size, all.sumOf { it.sizeBytes })
     }
 
@@ -167,5 +160,3 @@ private fun Recording.matches(query: String): Boolean {
     val digits = q.digitsOnly()
     return digits.isNotEmpty() && digits in phoneNumber.digitsOnly()
 }
-
-private fun Recording.day(): LocalDate = startedAt.toEpochMilliseconds().toLocalDate()

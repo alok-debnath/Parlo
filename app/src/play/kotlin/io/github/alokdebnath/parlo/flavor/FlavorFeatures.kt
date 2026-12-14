@@ -11,6 +11,8 @@ import androidx.navigation3.runtime.NavKey
 internal object FlavorFeatures {
     const val RECORDING = false
 
+    const val VOICEMAIL = false
+
     val recorderSettingsKey: NavKey? = null
 
     /** No voicemail of its own: Settings opens the carrier's. */
@@ -20,6 +22,7 @@ internal object FlavorFeatures {
     fun EntryProviderScope<NavKey>.flavorEntries(
         onBack: () -> Unit,
         onOpenRecordings: () -> Unit,
+        onOpenVoiceMessages: () -> Unit,
         navigate: (NavKey) -> Unit,
     ) = Unit
 }

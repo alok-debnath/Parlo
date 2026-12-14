@@ -31,7 +31,7 @@ val ActionWhatsApp = Color(0xFF1B984E)
 val ParloRedOnDark = Color(0xFFFF7A70)
 
 /** Text-safe reds: [ParloRed] is for fills, these for text on light and dark surfaces. */
-internal val RedText = Color(0xFFB83E37)
+internal val RedText = Color(0xFFB03A33)
 internal val RedTextDark = Color(0xFFEB8A84)
 
 private val Blue = Color(0xFF4A5E96)
@@ -44,7 +44,7 @@ val ParloLight: ColorScheme = lightColorScheme(
     onPrimaryContainer = Color(0xFF1F2A47),
     secondary = Color(0xFF5E6273),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE6E7EE),
+    secondaryContainer = Color(0xFFE1E3EC),
     onSecondaryContainer = Color(0xFF1C1E27),
     tertiary = Color(0xFF2E9A5A),
     onTertiary = Color.White,

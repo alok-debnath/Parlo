@@ -35,4 +35,32 @@
     </plurals>
     <string name="feature_recordings_kept">Recording kept</string>
     <string name="feature_recordings_cant_share">This recording can\'t be shared</string>
+    <string name="feature_recordings_more">More options</string>
+    <string name="feature_recordings_message">Message</string>
+    <string name="feature_recordings_undo">Undo</string>
+    <string name="feature_recordings_voice_title">Voice messages</string>
+    <string name="feature_recordings_voice_empty_title">No voice messages</string>
+    <string name="feature_recordings_voice_empty_message">Messages callers leave with the call assistant will show up here.</string>
+    <string name="feature_recordings_voice_play">Play voice message</string>
+    <string name="feature_recordings_voice_pause">Pause voice message</string>
+    <string name="feature_recordings_voice_unavailable">This voice message can\'t be played</string>
+    <string name="feature_recordings_voice_unheard">Not played yet</string>
+    <string name="feature_recordings_voice_unknown">Unknown caller</string>
+    <string name="feature_recordings_voice_cant_share">This voice message can\'t be shared</string>
+    <string name="feature_recordings_voice_delete_all">Delete all</string>
+    <string name="feature_recordings_voice_delete_all_title">Delete all voice messages?</string>
+    <string name="feature_recordings_voice_delete_all_message">Every voice message will be removed from this phone.</string>
+    <string name="feature_recordings_voice_delete_all_auth">Delete all voice messages</string>
+    <plurals name="feature_recordings_voice_summary">
+        <item quantity="one">%d voice message</item>
+        <item quantity="other">%d voice messages</item>
+    </plurals>
+    <plurals name="feature_recordings_voice_delete_failed">
+        <item quantity="one">%d voice message couldn\'t be deleted</item>
+        <item quantity="other">%d voice messages couldn\'t be deleted</item>
+    </plurals>
+    <plurals name="feature_recordings_voice_deleted">
+        <item quantity="one">%d voice message deleted</item>
+        <item quantity="other">%d voice messages deleted</item>
+    </plurals>
 </resources>

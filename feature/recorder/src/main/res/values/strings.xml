@@ -20,6 +20,7 @@
     <string name="feature_recorder_add">Add</string>
     <string name="feature_recorder_phone_number">Phone number</string>
     <string name="feature_recorder_assistant">Voicemail</string>
+    <string name="feature_recorder_voice_messages">Voice messages</string>
     <string name="feature_recorder_assistant_off">Off</string>
     <string name="feature_recorder_assistant_row_summary">Answers calls you miss and takes a message</string>
     <plurals name="feature_recorder_assistant_on_ring">

@@ -91,6 +91,23 @@
     <string name="feature_recents_play_voice_message">Play voice message</string>
     <string name="feature_recents_pause_voice_message">Pause voice message</string>
     <string name="feature_recents_voice_messages">Voice messages</string>
+    <plurals name="feature_recents_voice_messages_unmatched">
+        <item quantity="one">%d voice message without a call</item>
+        <item quantity="other">%d voice messages without a call</item>
+    </plurals>
+    <string name="feature_recents_voice_messages_expand">Show voice messages</string>
+    <string name="feature_recents_voice_messages_collapse">Hide voice messages</string>
+    <string name="feature_recents_voice_messages_expanded">Showing</string>
+    <string name="feature_recents_voice_messages_collapsed">Hidden</string>
+    <string name="feature_recents_voice_messages_see_all">See all</string>
+    <string name="feature_recents_voice_message_when">%1$s, %2$s</string>
+    <string name="feature_recents_voice_message_delete">Delete voice message</string>
+    <string name="feature_recents_voice_message_unheard">Not played yet</string>
+    <plurals name="feature_recents_voice_messages_delete_failed">
+        <item quantity="one">%d voice message couldn\'t be deleted</item>
+        <item quantity="other">%d voice messages couldn\'t be deleted</item>
+    </plurals>
+    <string name="feature_recents_voice_message_deleted">Voice message deleted</string>
     <string name="feature_recents_unknown_caller">Unknown caller</string>
     <string name="feature_recents_filter">Filter calls</string>
     <string name="feature_recents_filter_clear">Show all calls</string>

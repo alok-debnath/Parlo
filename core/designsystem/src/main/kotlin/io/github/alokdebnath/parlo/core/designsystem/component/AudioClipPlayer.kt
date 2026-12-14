@@ -106,6 +106,8 @@ fun AudioClipPlayer(
     /** Shows a close button at the end, for a player opened in place of something else. */
     onClose: (() -> Unit)? = null,
     closeLabel: String = "",
+    /** The surface the player sits on, which its own fill is raised from. */
+    backdrop: Backdrop = Backdrop.Card,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -153,7 +155,7 @@ fun AudioClipPlayer(
             .height(48.dp)
             // A pill, like the Play button it grows from.
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Card))
+            .background(MaterialTheme.colorScheme.raisedOn(backdrop))
             .padding(start = 2.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
