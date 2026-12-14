@@ -195,13 +195,7 @@ internal fun PosterBackdrop(
                         Modifier.fillMaxWidth().fillMaxHeight(SCRIM_HEIGHT).drawBehind {
                             val scrim = ink?.scrim?.value ?: return@drawBehind
                             if (scrim.alpha > 0f) {
-                                drawRect(
-                                    Brush.verticalGradient(
-                                        0f to scrim,
-                                        SCRIM_HOLD to scrim,
-                                        1f to scrim.copy(alpha = 0f),
-                                    ),
-                                )
+                                drawRect(easedFade(scrim, start = SCRIM_HOLD) { 1f - smoothstep(it) })
                             }
                         },
                     )
@@ -217,8 +211,12 @@ internal fun PosterBackdrop(
     }
 }
 
-/** How tall the header's shade is, and how far down it that it holds full strength (the measured band). */
-private const val SCRIM_HEIGHT = 0.42f
+/**
+ * How tall the header's shade is, and how far down it that it holds full strength (the measured band).
+ * It fades out slowly and well into the foot's shade: ending where that one begins, the two
+ * left a light stripe across a plain poster.
+ */
+private const val SCRIM_HEIGHT = 0.62f
 private const val SCRIM_HOLD = PhotoLegibility.TOP_BAND / SCRIM_HEIGHT
 
 /** What shows before a poster has faded in, and around it while it settles. */

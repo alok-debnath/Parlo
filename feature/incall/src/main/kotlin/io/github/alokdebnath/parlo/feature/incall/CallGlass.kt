@@ -33,6 +33,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.DeviceCanBlur
 import io.github.alokdebnath.parlo.core.designsystem.component.callBackdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
+import kotlin.math.sqrt
 
 // Frosted glass for every call screen. On the Poster the photo is a haze source: the controls blur
 // it behind themselves and a blur builds up towards the bottom. The Aurora is not blurred: its
@@ -40,9 +41,12 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 // redrawn every frame of the call. Its glass is the same sheen, rim and fill without the blur, and
 // its foot is a tint.
 //
-// Android 13+: real blur, and the foot's blur grows smoothly with Haze's progressive shader.
+// Android 13+: real blur, and the foot's blur grows smoothly with Haze's progressive shader, faded
+//   in under a mask so the blurred layer has no top edge.
 // Android 12: real blur; the foot is one blur faded in under a gradient mask (Haze's stacked
 //   progressive fallback looks banded).
+// Every fade in the foot eases in and out: where a straight ramp bends, a plain or single-tone
+// picture shows a line across the screen.
 // Below 12: no RenderEffect, so no blur: glass is a stronger translucent fill with a lit rim, and
 //   the foot is a darker multi-stop gradient.
 // Blur effects off (Settings, battery saver, or "Disable window blurs"): the same looks as below 12. Switching
@@ -67,6 +71,13 @@ private val GlassBlurRadius = 24.dp
 
 /** A fine grain over the blur, the texture that makes it read as frosted rather than out of focus. */
 private const val GLASS_NOISE = 0.07f
+
+/**
+ * A faint grain over the foot's blur. A blur smooths away the dither that keeps a gentle gradient
+ * from showing steps, so over a plain or single-tone picture the blurred part would show bands
+ * the sharp part above it doesn't; the grain breaks them up again.
+ */
+private const val FOOT_NOISE = 0.04f
 
 /** Starts slowly, so the blur creeps in rather than beginning at a visible line. */
 private val SoftStart = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
@@ -173,7 +184,7 @@ internal fun CallFoot(
     val blurStyle = remember(style, frost) {
         HazeBlurStyle {
             blurRadius(style.blur)
-            noiseFactor(0f)
+            noiseFactor(FOOT_NOISE)
             alpha(frost)
             if (CanProgressiveBlur) {
                 // The same ramp as over the whole foot, picked up where the blur starts to show.
@@ -184,9 +195,13 @@ internal fun CallFoot(
                         endIntensity = 1f,
                     ),
                 )
+                // The blurred copy is drawn at half resolution and loses the picture's grain and
+                // dither, so even barely blurred it differs from the photo it covers. Faded in, it
+                // has no edge to show.
+                mask(easedFade(Color.Black, end = BLUR_FADE_IN))
             } else {
                 // Android 12: a plain blur fades in under a mask instead.
-                mask(Brush.verticalGradient(0f to Color.Transparent, 0.7f to Color.Black, 1f to Color.Black))
+                mask(easedFade(Color.Black, end = 0.7f))
             }
         }
     }
@@ -232,44 +247,62 @@ internal fun CallFoot(
     }
 }
 
-// The foot's tint as (position down the foot, share of the tint) stops; the plain one, which has to
-// do the blur's job as well, climbs in more steps and ends stronger.
-private val BlurTintStops = listOf(0f to 0f, 0.45f to 0.4f, 1f to 1f)
-private val PlainTintStops = listOf(0f to 0f, 0.25f to 0.2f, 0.5f to 0.5f, 0.75f to 0.9f, 1f to 1.4f)
-
 /**
- * A darkening gradient of up to [tint] black, at full strength by [reach] of the way down. The stop
- * positions are worked out once; the brush is rebuilt only when the tint has moved since the last draw.
+ * A darkening gradient of up to [tint] black, at full strength by [reach] of the way down; the plain
+ * one, which has to do the blur's job as well, ends stronger. A tint that holds past its reach eases
+ * into the hold; one that runs to the bottom keeps deepening. The brush is rebuilt only when the
+ * tint has moved since the last draw.
  */
 private class FootTint(private val reach: Float, private val plain: Boolean) {
-    private val stops = if (plain) PlainTintStops else BlurTintStops
+    private val curve: (Float) -> Float = if (reach < 1f) ::smoothstep else { x -> x * sqrt(x) }
     private var lastTint = Float.NaN
     private lateinit var lastBrush: Brush
 
     fun brush(tint: Float): Brush {
         if (tint != lastTint) {
             val strongest = if (plain) (tint * 1.4f).coerceAtMost(0.85f) else tint
-            val points = Array(stops.size + if (reach < 1f) 1 else 0) { i ->
-                if (i < stops.size) {
-                    val (position, share) = stops[i]
-                    position * reach to Color.Black.copy(alpha = if (share >= 1f) strongest else tint * share)
-                } else {
-                    // Past the reach it holds.
-                    1f to Color.Black.copy(alpha = strongest)
-                }
-            }
-            lastBrush = Brush.verticalGradient(*points)
+            lastBrush = easedFade(Color.Black.copy(alpha = strongest), end = reach, curve = curve)
             lastTint = tint
         }
         return lastBrush
     }
 }
 
+/** Eases in and out: no slope at either end, so a fade along it starts and stops without a line. */
+internal fun smoothstep(x: Float): Float = x * x * (3f - 2f * x)
+
+/**
+ * A vertical fade of [color] from [start] to [end] of the way down, its strength following [curve]
+ * over 0 to 1 and held before and after. Drawn in many short straight steps: the corners between
+ * a few long ones show as lines.
+ */
+internal fun easedFade(
+    color: Color,
+    start: Float = 0f,
+    end: Float = 1f,
+    curve: (Float) -> Float = ::smoothstep,
+): Brush {
+    fun at(x: Float) = color.copy(alpha = color.alpha * curve(x))
+    val points = ArrayList<Pair<Float, Color>>(FADE_STEPS + 3)
+    if (start > 0f) points += 0f to at(0f)
+    for (i in 0..FADE_STEPS) {
+        val x = i / FADE_STEPS.toFloat()
+        points += lerp(start, end, x) to at(x)
+    }
+    if (end < 1f) points += 1f to at(1f)
+    return Brush.verticalGradient(*points.toTypedArray())
+}
+
+private const val FADE_STEPS = 16
+
 /**
  * How far down the foot its progressive blur begins: above this the [SoftStart] ramp is under 2% of
  * the full blur, too little to change a pixel.
  */
 private const val BLUR_START = 0.1f
+
+/** How far down its own area the foot's blur takes to fade in, on Android 13+. */
+private const val BLUR_FADE_IN = 0.35f
 
 /** The Aurora behind the One UI and Classic designs, with its tinted foot. */
 @Composable
