@@ -1,5 +1,7 @@
 package io.github.alokdebnath.parlo.core.recorder
 
+import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -7,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.provider.Settings
+import android.telecom.TelecomManager
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.adb.AdbConnection
@@ -185,6 +188,13 @@ class RecorderManager @Inject constructor(
     private fun canWriteSecureSettings() =
         context.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Whether mDNS finds wireless debugging's port without the system's device picker: always
+     * before Android 17, from then on with `ACCESS_LOCAL_NETWORK`, which the recorder grants.
+     */
+    private fun holdsLocalNetwork() = Build.VERSION.SDK_INT < ANDROID_17 ||
+        context.checkSelfPermission(ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+
     /** The "Restart recording by itself" setting, kept current from [settings]; null until the user decides. */
     @Volatile private var restartSetting: Boolean? = null
 
@@ -209,17 +219,48 @@ class RecorderManager @Inject constructor(
     }
 
     /**
-     * Makes Parlo's `WRITE_SECURE_SETTINGS` match what the user allows: granted only while
-     * "Restart recording by itself" is on for a way that can use it, revoked otherwise (also when
-     * the user moves to root or Shizuku). Only the recorder, which runs as the shell user, can
-     * change it, so it waits for a running recorder; it takes no lock and never blocks a start.
+     * Makes Parlo's `WRITE_SECURE_SETTINGS`, and on Android 17+ its `ACCESS_LOCAL_NETWORK`, match
+     * what the user allows: granted only while "Restart recording by itself" is on for a way that
+     * can use them, revoked otherwise (also when the user moves to root or Shizuku). Only the
+     * recorder, which runs as the shell user, can change them, so it waits for a running recorder;
+     * it takes no lock and never blocks a start. Revoking local network access ends Parlo's
+     * process, so that waits for [LocalNetworkReleaseWorker], while Parlo is out of sight.
      */
     suspend fun syncSecureSettings() = io {
         val want = wantsSecureSettings(_state.value.route)
-        if (want == canWriteSecureSettings()) return@io
-        if (!runCatching { client.setSecureSettings(want) }.getOrDefault(false)) return@io
-        _state.update { it.copy(selfRecovers = selfRecoversFor(it.workingRoute)) }
+        if (want != canWriteSecureSettings()) {
+            if (!runCatching { client.setSecureSettings(want) }.getOrDefault(false)) return@io
+            _state.update { it.copy(selfRecovers = selfRecoversFor(it.workingRoute)) }
+        }
+        if (Build.VERSION.SDK_INT < ANDROID_17) return@io
+        when {
+            want && !holdsLocalNetwork() -> runCatching { client.setLocalNetwork(true) }
+            !want && holdsLocalNetwork() -> LocalNetworkReleaseWorker.enqueue(context)
+        }
     }
+
+    /**
+     * Takes back local network access the user no longer allows, when that can't disturb them:
+     * Parlo is out of sight and no call is under way, as revoking ends Parlo's process. True when
+     * nothing is left to do; false to try again later.
+     */
+    internal suspend fun releaseLocalNetwork(): Boolean = io {
+        if (Build.VERSION.SDK_INT < ANDROID_17 || !holdsLocalNetwork()) return@io true
+        if (wantsSecureSettings(_state.value.route)) return@io true
+        if (appVisible() || inCall()) return@io false
+        runCatching { client.setLocalNetwork(false) }.getOrDefault(false)
+    }
+
+    private fun appVisible(): Boolean {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+    }
+
+    /** Whether a call is under way; true when it can't be told, so nothing is revoked mid-call. */
+    @SuppressLint("MissingPermission") // The default phone app may ask; anything else gets the fallback.
+    private fun inCall(): Boolean =
+        runCatching { context.getSystemService(TelecomManager::class.java).isInCall }.getOrDefault(true)
 
     /** True when the daemon accepts a saved token (a pending one then becomes the current one). */
     private fun authenticates(): Boolean = runCatching { client.status() }.isSuccess.also {
@@ -300,14 +341,22 @@ class RecorderManager @Inject constructor(
     /**
      * Pairs using the code shown in Developer options → Wireless debugging → Pair device with
      * pairing code. That dialog must be open, because only then does adbd listen for pairing.
+     * [knownPort] is the port the dialog shows, when the caller could read it; without it, or when
+     * pairing on it fails, the port is found through mDNS.
      */
-    suspend fun pair(code: String): Boolean = io {
-        val port = discovery.findPairingPort()
+    suspend fun pair(code: String, knownPort: Int? = null): Boolean = io {
+        val port = knownPort ?: discovery.findPairingPort()
         if (port == null) {
             fail(RecorderProblem.PairingDialogNotFound)
             return@io false
         }
-        val paired = runCatching { AdbPairing.pair(LOOPBACK, port, code.trim(), key, deviceName()) }
+        var paired = runCatching { AdbPairing.pair(LOOPBACK, port, code.trim(), key, deviceName()) }
+        if (paired.isFailure && knownPort != null) {
+            val found = discovery.findPairingPort(RETRY_DISCOVERY_MILLIS)
+            if (found != null && found != knownPort) {
+                paired = runCatching { AdbPairing.pair(LOOPBACK, found, code.trim(), key, deviceName()) }
+            }
+        }
         if (paired.isFailure) {
             Log.w(TAG, "Pairing failed", paired.exceptionOrNull())
             fail(RecorderProblem.WrongCode)
@@ -345,16 +394,18 @@ class RecorderManager @Inject constructor(
 
     /**
      * For the setup guide: starts the daemon through the chosen way even if one started another way
-     * is running, so the way is proven to work (and replaces that daemon).
+     * is running, so the way is proven to work (and replaces that daemon). [connectPort] is wireless
+     * debugging's port when the caller read it from Settings, which spares an mDNS search (on
+     * Android 17, a device picker, until the recorder has granted local network access).
      */
-    suspend fun startForSetup(): Boolean = launchLock.withLock {
+    suspend fun startForSetup(connectPort: Int? = null): Boolean = launchLock.withLock {
         if (refreshOnce() && _state.value.setUp) return@withLock true
-        start(_state.value.route)
+        start(_state.value.route, connectPort)
     }
 
     private suspend fun keepRunning() = settings.recordingSettings.first().mode == RecorderMode.KeepRunning
 
-    private suspend fun start(way: RecorderRoute?): Boolean {
+    private suspend fun start(way: RecorderRoute?, connectPort: Int? = null): Boolean {
         var route = way ?: RecorderRoute.WirelessDebugging
         // A computer's start can't repeat itself, but a phone paired for wireless debugging can.
         if (route == RecorderRoute.Computer && selfRecoversFor(route)) route = RecorderRoute.WirelessDebugging
@@ -373,7 +424,7 @@ class RecorderManager @Inject constructor(
                 when (route) {
                     RecorderRoute.Root -> launchAsRoot()
                     RecorderRoute.Shizuku -> launchThroughShizuku()
-                    else -> launchOverWirelessDebugging(route, keepRunning())
+                    else -> launchOverWirelessDebugging(route, keepRunning(), connectPort)
                 }
             }.also { started -> if (started) scope.launch { syncSecureSettings() } }
         } finally {
@@ -730,11 +781,15 @@ class RecorderManager @Inject constructor(
      * is on then ([selfRecovers]), so closing it doesn't end the recorder. A window the user had
      * open is closed through the recorder in the keep-running mode, as before.
      */
-    private suspend fun launchOverWirelessDebugging(route: RecorderRoute, keepRunning: Boolean): Boolean {
+    private suspend fun launchOverWirelessDebugging(
+        route: RecorderRoute,
+        keepRunning: Boolean,
+        connectPort: Int? = null,
+    ): Boolean {
         val turnedOn = turnOnWirelessDebugging(route)
         var launched = false
         try {
-            launched = launchOverOpenWirelessDebugging(turnedOn)
+            launched = launchOverOpenWirelessDebugging(turnedOn, connectPort.takeUnless { turnedOn })
         } finally {
             withContext(NonCancellable) {
                 when (wirelessDebuggingAfter(turnedOn, keepRunning)) {
@@ -752,15 +807,23 @@ class RecorderManager @Inject constructor(
         return launched
     }
 
-    /** [justTurnedOn]: adbd is still starting its wireless service, so the port takes longer to appear. */
-    private suspend fun launchOverOpenWirelessDebugging(justTurnedOn: Boolean): Boolean {
-        val port = if (justTurnedOn) discovery.findConnectPort(WIRELESS_START_MILLIS) else discovery.findConnectPort()
+    /**
+     * [justTurnedOn]: adbd is still starting its wireless service, so the port takes longer to appear.
+     * [knownPort] is tried first when given; if it doesn't take a connection, the port is searched for.
+     */
+    private suspend fun launchOverOpenWirelessDebugging(justTurnedOn: Boolean, knownPort: Int? = null): Boolean {
+        val known = knownPort?.let { port -> runCatching { AdbConnection.open(LOOPBACK, port, key) }.getOrNull() }
+        val port = when {
+            known != null -> knownPort
+            justTurnedOn -> discovery.findConnectPort(WIRELESS_START_MILLIS)
+            else -> discovery.findConnectPort()
+        }
         if (port == null) {
             fail(RecorderProblem.WirelessDebuggingOff, availabilityAtRest())
             return false
         }
         val launched = runCatching {
-            AdbConnection.open(LOOPBACK, port, key).use { adb ->
+            (known ?: AdbConnection.open(LOOPBACK, port, key)).use { adb ->
                 replaceOtherDaemon()
                 adb.exec(launchCommand(newSavedToken()))
             }
@@ -945,8 +1008,11 @@ class RecorderManager @Inject constructor(
         const val ROOT_MARKER = "root_allowed"
         const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
         const val WRITE_SECURE_SETTINGS = "android.permission.WRITE_SECURE_SETTINGS"
+        const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+        const val ANDROID_17 = 37
         const val WIRELESS_OPENED_MARKER = "wireless_opened"
         const val WIRELESS_START_MILLIS = 20_000L
+        const val RETRY_DISCOVERY_MILLIS = 5_000L
         const val ROOT_START_TIMEOUT_MILLIS = 30_000L
         const val SHIZUKU_START_TIMEOUT_MILLIS = 15_000L
         const val CARRIER_OFF_MARKER = "carrier_off"

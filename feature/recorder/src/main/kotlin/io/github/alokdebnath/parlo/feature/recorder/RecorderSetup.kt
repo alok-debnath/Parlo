@@ -82,6 +82,9 @@ import io.github.alokdebnath.parlo.core.recorder.Unavailable
 import io.github.alokdebnath.parlo.core.recorder.canRestartByItself
 import io.github.alokdebnath.parlo.core.recorder.message
 import io.github.alokdebnath.parlo.core.recorder.restartByItselfDefault
+import io.github.alokdebnath.parlo.feature.recorder.autopair.AutoPairStatus
+import io.github.alokdebnath.parlo.feature.recorder.autopair.line
+import io.github.alokdebnath.parlo.feature.recorder.autopair.message as autoPairMessage
 
 /**
  * The top of Record calls: a guide that picks the best way to start the recorder on this phone,
@@ -353,7 +356,7 @@ private fun StepItem(
 
 /** A number in a ring, filled with a tick once the step is done. */
 @Composable
-private fun StepMarker(number: Int, status: StepStatus) {
+internal fun StepMarker(number: Int, status: StepStatus) {
     val colors = MaterialTheme.colorScheme
     val fill by animateColorAsState(
         if (status == StepStatus.Done) colors.primary else colors.surfaceContainerHighest,
@@ -407,11 +410,16 @@ private fun StepBody(
     val open = rememberIntentLauncher()
     val facts = state.facts
     val problem = state.recorder.problem
+    val wifi = facts?.wifiConnected != false
+    // Parlo's pairing helper can do these: switch wireless debugging on, pair, and pair again.
+    val automatic = step == SetupStep.Pair ||
+        (step == SetupStep.WirelessDebugging && wifi) ||
+        (step == SetupStep.StartRecorder && problem == RecorderProblem.NotAuthorised)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val explanation = when {
-            step == SetupStep.WirelessDebugging && facts?.wifiConnected == false ->
-                R.string.feature_recorder_step_wireless_no_wifi
-
+            step == SetupStep.WirelessDebugging && !wifi -> R.string.feature_recorder_step_wireless_no_wifi
+            step == SetupStep.WirelessDebugging -> R.string.feature_recorder_step_wireless_auto_text
+            step == SetupStep.Pair -> R.string.feature_recorder_step_pair_auto_text
             else -> step.explanation()
         }
         Text(
@@ -419,6 +427,19 @@ private fun StepBody(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (automatic) {
+            AutomaticPairing(step, state, viewModel, onByHand = {
+                viewModel.clearAutoPair()
+                if (step ==
+                    SetupStep.WirelessDebugging
+                ) {
+                    open(developerOptions(WIRELESS_DEBUGGING_KEY))
+                } else {
+                    pair(context, open)
+                }
+            })
+            return@Column
+        }
         if (step == SetupStep.RunFromComputer) ComputerCommands()
         AnimatedVisibility(
             visible = problem != null,
@@ -456,6 +477,81 @@ private fun StepBody(
                         stepAction(step, problem, facts?.wifiConnected != false, context, open, viewModel)
                     },
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The actions of a step the pairing helper can do: "do it for me" first, the way by hand under it,
+ * and while the helper works, what it is doing and Stop.
+ */
+@Composable
+private fun AutomaticPairing(
+    step: SetupStep,
+    state: RecordingSettingsUiState,
+    viewModel: RecordingSettingsViewModel,
+    onByHand: () -> Unit,
+) {
+    val status = state.autoPair
+    val failure = (status as? AutoPairStatus.Failed)?.reason
+    // The recorder's own problem (a wrong code, say) is the more precise one.
+    val note = state.recorder.problem?.message() ?: failure?.autoPairMessage()
+    AnimatedVisibility(
+        visible = note != null,
+        enter = fadeIn(ParloMotion.standard()) + expandVertically(ParloMotion.standard()),
+        exit = fadeOut(ParloMotion.standard()) + shrinkVertically(ParloMotion.standard()),
+    ) {
+        val shown = remember { mutableIntStateOf(0) }
+        if (note != null) shown.intValue = note
+        ProblemNote(shown.intValue)
+    }
+    AnimatedContent(
+        targetState = (status as? AutoPairStatus.Running)?.stage,
+        transitionSpec = {
+            (fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()))
+                .using(SizeTransform(clip = false))
+        },
+        contentKey = { it != null },
+        label = "automatic pairing",
+        modifier = Modifier.fillMaxWidth(),
+    ) { stage ->
+        if (stage != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Waiting(stringResource(stage.line())) }
+                ParloButton(
+                    text = stringResource(R.string.feature_recorder_autopair_stop),
+                    onClick = viewModel::stopAutoPair,
+                    style = ButtonStyle.Text,
+                    contentPadding = QuietButtonPadding,
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ParloButton(
+                    text = stringResource(
+                        when {
+                            failure != null -> R.string.feature_recorder_setup_try_again
+                            step == SetupStep.WirelessDebugging -> R.string.feature_recorder_step_wireless_auto_action
+                            else -> R.string.feature_recorder_step_pair_auto_action
+                        },
+                    ),
+                    onClick = viewModel::pairAutomatically,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ParloButton(
+                    text = stringResource(
+                        if (step == SetupStep.WirelessDebugging) {
+                            R.string.feature_recorder_step_wireless_action
+                        } else {
+                            R.string.feature_recorder_step_pair_by_hand
+                        },
+                    ),
+                    onClick = onByHand,
+                    style = ButtonStyle.Text,
+                    contentPadding = QuietButtonPadding,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
         }
@@ -647,7 +743,7 @@ private fun stepAction(
 }
 
 /** The code is typed into Parlo's notification, over the system's pairing dialog. */
-private fun pair(context: Context, open: (Intent) -> Unit) {
+internal fun pair(context: Context, open: (Intent) -> Unit) {
     PairingService.start(context)
     open(developerOptions(WIRELESS_DEBUGGING_KEY))
 }

@@ -82,6 +82,13 @@ object Protocol {
     const val SECURE_SETTINGS: Byte = 'E'.code.toByte()
 
     /**
+     * Grant (or take back) the app's `ACCESS_LOCAL_NETWORK` (Android 17 and later), with which it
+     * finds wireless debugging's port through mDNS without the system's device picker. Taking it
+     * back ends the app's process. Args and reply as for [SECURE_SETTINGS].
+     */
+    const val LOCAL_NETWORK: Byte = 'K'.code.toByte()
+
+    /**
      * Read the carrier's no-answer forwarding (CFNRy) of the default voice subscription.
      * Reply: a [ForwardingReply].
      */

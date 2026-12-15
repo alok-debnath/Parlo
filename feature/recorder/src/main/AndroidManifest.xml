@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <queries>
+        <!-- The pairing helper reads Settings' own labels, so it finds its way in any language. -->
+        <package android:name="com.android.settings" />
+    </queries>
+
+    <application>
+        <!--
+            Parlo's pairing helper: an accessibility service that taps through Settings to pair
+            with wireless debugging and reads the pairing code, so the user types nothing. It only
+            gets events from Settings and System UI (for the "Allow wireless debugging on this
+            network?" prompt), acts only during a pairing the user started, and switches itself
+            off afterwards. Only the system can bind it.
+        -->
+        <service
+            android:name=".autopair.AutoPairService"
+            android:exported="true"
+            android:label="@string/feature_recorder_autopair_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/feature_recorder_auto_pair_service" />
+        </service>
+    </application>
+</manifest>

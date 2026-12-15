@@ -10,6 +10,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!--
+        Android 17+: finding wireless debugging's port through mDNS needs this, or the system shows a
+        device picker, which a start in the background can't. Like WRITE_SECURE_SETTINGS below, the
+        recorder grants it only while the user has "Restart recording by itself" on (the switch says
+        so), and it is revoked when they turn that off or move to root or Shizuku. Revoking ends
+        Parlo's process, so LocalNetworkReleaseWorker does it while Parlo is out of sight.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- Recording the user's own greeting for the call assistant. -->
@@ -27,7 +35,9 @@
     <!--
         WRITE_SECURE_SETTINGS lets an app change any secure or global system setting, which is a lot
         of power. Parlo uses it only to write adb_wifi_enabled (switching wireless debugging on for a
-        few seconds, on Wi-Fi, to start the recorder after a restart, then off again). It is not
+        few seconds, on Wi-Fi, to start the recorder after a restart, then off again), and to add
+        its own pairing helper to the enabled accessibility services when the user asks to pair
+        again (the helper switches itself off when done; other services are left as they are). It is not
         granted at install: the recorder, running as the shell user, grants it only while the user
         has "Restart recording by itself" on for the wireless debugging way, and revokes it when
         the user turns that off or moves to root or Shizuku.

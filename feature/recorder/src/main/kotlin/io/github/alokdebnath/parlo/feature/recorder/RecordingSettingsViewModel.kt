@@ -18,6 +18,10 @@ import io.github.alokdebnath.parlo.core.recorder.SetupStep
 import io.github.alokdebnath.parlo.core.recorder.routeOptions
 import io.github.alokdebnath.parlo.core.recorder.setupPhase
 import io.github.alokdebnath.parlo.core.recorder.shouldAutoStart
+import io.github.alokdebnath.parlo.feature.recorder.autopair.AutoPair
+import io.github.alokdebnath.parlo.feature.recorder.autopair.AutoPairStart
+import io.github.alokdebnath.parlo.feature.recorder.autopair.AutoPairStatus
+import io.github.alokdebnath.parlo.feature.recorder.autopair.RestrictedSettings
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -45,6 +49,10 @@ data class RecordingSettingsUiState(
     val assistantEnabled: Boolean = false,
     val assistantRingSeconds: Int = 0,
     val restore: RestoreStatus = RestoreStatus.Idle,
+    /** Where an automatic pairing is. */
+    val autoPair: AutoPairStatus = AutoPairStatus.Idle,
+    /** The guide to switching the pairing helper on, while it is open. */
+    val helperGuide: HelperGuide? = null,
 ) {
     /** True while the recorder runs, started by the way chosen. */
     val running: Boolean
@@ -72,11 +80,31 @@ sealed interface RestoreStatus {
     data class Done(val result: RestoreResult) : RestoreStatus
 }
 
+/** One step of switching the pairing helper on. */
+enum class HelperStep {
+    /** Try to switch it on once, so Android offers "Allow restricted settings". */
+    TryOnce,
+
+    /** App info → ⋮ → Allow restricted settings. */
+    AllowRestricted,
+
+    /** Accessibility → Parlo pairing → on. */
+    TurnOn,
+}
+
+/**
+ * The sheet that walks the user through switching the pairing helper on. [steps] has the
+ * restricted-settings steps only when Android may block the helper; [current] moves on as the
+ * user comes back from each system screen, and they can pick any step themselves.
+ */
+data class HelperGuide(val steps: List<HelperStep>, val current: HelperStep, val restricted: RestrictedSettings)
+
 /** What the guide reads from the phone, plus the step actions in progress. */
 private data class GuideState(
     val facts: SetupFacts? = null,
     val busyStep: SetupStep? = null,
     val changingRoute: Boolean = false,
+    val helperGuide: HelperGuide? = null,
 )
 
 @HiltViewModel
@@ -84,19 +112,23 @@ class RecordingSettingsViewModel @Inject constructor(
     private val recorder: RecorderManager,
     private val settings: SettingsRepository,
     private val restoreRecordings: RestoreRecordings,
+    private val autoPair: AutoPair,
 ) : ViewModel() {
     private val guide = MutableStateFlow(GuideState())
     private val restore = MutableStateFlow<RestoreStatus>(RestoreStatus.Idle)
     private var watching: Job? = null
 
+    /** The helper step whose system screen the user went to; reaching it again on return moves the guide on. */
+    private var leftFor: HelperStep? = null
+
     val uiState: StateFlow<RecordingSettingsUiState> =
         combine(
-            recorder.state,
+            combine(recorder.state, autoPair.status, ::Pair),
             settings.recordingSettings,
             guide,
             settings.callAssistantSettings,
             restore,
-        ) { recorderState, recording, guideState, assistant, restoreStatus ->
+        ) { (recorderState, autoPairStatus), recording, guideState, assistant, restoreStatus ->
             RecordingSettingsUiState(
                 recorder = recorderState,
                 settings = recording,
@@ -106,6 +138,8 @@ class RecordingSettingsViewModel @Inject constructor(
                 assistantEnabled = assistant.enabled,
                 assistantRingSeconds = assistant.ringSeconds,
                 restore = restoreStatus,
+                autoPair = autoPairStatus,
+                helperGuide = guideState.helperGuide,
             )
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordingSettingsUiState())
@@ -136,6 +170,15 @@ class RecordingSettingsViewModel @Inject constructor(
      * as soon as the user has done it in system Settings or another app. [stop] ends it.
      */
     fun watch() {
+        // Back from the system screen of a helper step: that step is behind the user now.
+        leftFor?.let { step ->
+            leftFor = null
+            guide.update { state ->
+                val open = state.helperGuide ?: return@update state
+                val next = open.steps.getOrNull(open.steps.indexOf(step) + 1)
+                if (open.current == step && next != null) state.copy(helperGuide = open.copy(current = next)) else state
+            }
+        }
         if (watching?.isActive == true) return
         watching = viewModelScope.launch {
             while (isActive) {
@@ -152,8 +195,64 @@ class RecordingSettingsViewModel @Inject constructor(
 
     private suspend fun readFacts() {
         val facts = recorder.setupFacts()
-        guide.update { it.copy(facts = facts) }
+        // The helper is connected: the guide is done, and the helper starts pairing by itself.
+        val helperOn = guide.value.helperGuide != null && autoPair.helperConnected.value
+        guide.update { it.copy(facts = facts, helperGuide = if (helperOn) null else it.helperGuide) }
     }
+
+    /**
+     * Pairs without the user typing the code: at once when the pairing helper is on (or Parlo can
+     * switch it on itself), else after the user switches it on, with the guide to show how.
+     */
+    fun pairAutomatically() {
+        recorder.clearProblem()
+        when (autoPair.start()) {
+            AutoPairStart.Started -> Unit
+
+            // Parlo switched the helper on itself; if Android doesn't connect it, the user can.
+            AutoPairStart.Starting -> viewModelScope.launch {
+                delay(HELPER_CONNECT_MILLIS)
+                if (autoPair.giveUpWaitingForHelper()) openHelperGuide()
+            }
+
+            AutoPairStart.NeedsHelper -> openHelperGuide()
+        }
+    }
+
+    private fun openHelperGuide() {
+        val restricted = autoPair.restrictedSettings()
+        val steps = if (restricted == RestrictedSettings.Free) {
+            listOf(HelperStep.TurnOn)
+        } else {
+            listOf(HelperStep.TryOnce, HelperStep.AllowRestricted, HelperStep.TurnOn)
+        }
+        guide.update { it.copy(helperGuide = HelperGuide(steps, steps.first(), restricted)) }
+    }
+
+    /** The user is off to the system screen for [step]. */
+    fun leavingFor(step: HelperStep) {
+        leftFor = step
+    }
+
+    /** The user picked a step of the helper guide themselves. */
+    fun showHelperStep(step: HelperStep) {
+        guide.update { state -> state.copy(helperGuide = state.helperGuide?.copy(current = step)) }
+    }
+
+    /** Closes the helper guide; switching the helper on later then starts nothing. */
+    fun closeHelperGuide() {
+        guide.update { it.copy(helperGuide = null) }
+        autoPair.cancelRequest()
+    }
+
+    /** Stops an automatic pairing under way. */
+    fun stopAutoPair() = autoPair.stop()
+
+    /** Forgets how the last automatic pairing ended, before the user tries the step another way. */
+    fun clearAutoPair() = autoPair.clear()
+
+    /** The component Accessibility lists the helper under, to scroll to it. */
+    val helperComponent: String get() = autoPair.component.flattenToString()
 
     /** Opens the method picker. Nothing is saved, so closing it leaves the recorder as it was. */
     fun changeMethod() {
@@ -238,5 +337,8 @@ class RecordingSettingsViewModel @Inject constructor(
     private companion object {
         /** Gentle enough to cost nothing, quick enough that a step seems to tick itself. */
         const val WATCH_MILLIS = 1_500L
+
+        /** How long Android may take to connect a helper Parlo switched on itself. */
+        const val HELPER_CONNECT_MILLIS = 6_000L
     }
 }

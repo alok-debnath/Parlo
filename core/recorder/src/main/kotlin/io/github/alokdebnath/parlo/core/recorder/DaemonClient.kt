@@ -115,6 +115,10 @@ internal class DaemonClient(private val tokens: TokenStore, private val connect:
     fun setSecureSettings(grant: Boolean): Boolean =
         request(Protocol.SECURE_SETTINGS, { writeBoolean(grant) }) { readBoolean() }
 
+    /** Has the daemon grant (or revoke) the app's `ACCESS_LOCAL_NETWORK`; revoking ends this process. */
+    fun setLocalNetwork(grant: Boolean): Boolean =
+        request(Protocol.LOCAL_NETWORK, { writeBoolean(grant) }) { readBoolean() }
+
     fun quit() {
         runCatching { request(Protocol.QUIT) { readBoolean() } }
     }

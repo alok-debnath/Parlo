@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Events only from Settings and System UI; view ids so it can find the pairing code by its id in
+    any language; gestures for the rare row that ignores a click action. Not an accessibility tool,
+    so Android shows it with its full warning.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/feature_recorder_autopair_service_description"
+    android:isAccessibilityTool="false"
+    tools:ignore="UnusedAttribute"
+    android:notificationTimeout="150"
+    android:packageNames="com.android.settings,com.android.systemui" />

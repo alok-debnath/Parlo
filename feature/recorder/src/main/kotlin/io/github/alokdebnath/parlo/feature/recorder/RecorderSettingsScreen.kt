@@ -120,6 +120,9 @@ fun RecorderSettingsScreen(
     }
     // Back closes the method picker first, and keeps the current method.
     BackHandler(enabled = state.changingRoute, onBack = viewModel::keepMethod)
+    state.helperGuide?.let { guide ->
+        HelperGuideSheet(guide, viewModel, onPairByHand = { pair(context, openSettings) })
+    }
     LargeHeaderList(
         title = stringResource(R.string.feature_recorder_record_calls),
         navigationIcon = {

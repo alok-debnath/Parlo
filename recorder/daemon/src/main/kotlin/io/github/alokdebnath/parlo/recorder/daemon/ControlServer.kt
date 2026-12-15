@@ -145,6 +145,8 @@ internal class ControlServer(private val token: ByteArray, private val build: St
 
             Protocol.SECURE_SETTINGS -> output.writeBoolean(setSecureSettings(input.readBoolean()))
 
+            Protocol.LOCAL_NETWORK -> output.writeBoolean(setLocalNetwork(input.readBoolean()))
+
             Protocol.HANDOFF -> {
                 val fault = handOff(input)
                 output.writeByte(fault.code.toInt())
@@ -216,14 +218,27 @@ internal class ControlServer(private val token: ByteArray, private val build: St
      * Grants or revokes this daemon's own app's `WRITE_SECURE_SETTINGS` with the fixed `pm` command,
      * which hides the permission API's differences between Android versions. Idempotent.
      */
-    private fun setSecureSettings(grant: Boolean): Boolean = runCatching {
+    private fun setSecureSettings(grant: Boolean): Boolean = setPermission(SECURE_SETTINGS, grant)
+
+    /**
+     * Grants or revokes the app's `ACCESS_LOCAL_NETWORK` (Android 17 and later), with which it finds
+     * wireless debugging's port through mDNS without the system's device picker. Revoking a
+     * runtime permission ends the app's process, so the app asks for that only while it is out of
+     * sight. On older Android the permission doesn't exist and this fails.
+     */
+    private fun setLocalNetwork(grant: Boolean): Boolean = setPermission(LOCAL_NETWORK, grant)
+
+    private fun setPermission(permission: String, grant: Boolean): Boolean = runCatching {
         val app = HandoffRequest.packageOf(System.getProperty("java.class.path").orEmpty().substringBefore(':'))
             ?: return false
-        val process = ProcessBuilder("pm", if (grant) "grant" else "revoke", app, SECURE_SETTINGS)
-            .redirectErrorStream(true).start()
-        process.inputStream.readBytes()
-        process.waitFor() == 0
+        pm(if (grant) "grant" else "revoke", app, permission)
     }.getOrDefault(false)
+
+    private fun pm(vararg args: String): Boolean {
+        val process = ProcessBuilder("pm", *args).redirectErrorStream(true).start()
+        process.inputStream.readBytes()
+        return process.waitFor() == 0
+    }
 
     private fun shell(vararg command: String): String {
         val process = ProcessBuilder(*command).redirectErrorStream(true).start()
@@ -243,6 +258,7 @@ internal class ControlServer(private val token: ByteArray, private val build: St
 
     private companion object {
         const val SECURE_SETTINGS = "android.permission.WRITE_SECURE_SETTINGS"
+        const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
         const val BACKLOG = 8
         const val BIND_WAIT_MILLIS = 15_000L
         const val BIND_RETRY_MILLIS = 100L

@@ -175,8 +175,63 @@
     <string name="feature_recorder_ready_restart_wireless_per_call">Keep Wireless debugging on. Parlo starts the recorder at the beginning of each call, on Wi-Fi.</string>
     <string name="feature_recorder_ready_restart_by_itself">Nothing to do. On Wi-Fi, Parlo briefly turns Wireless debugging on, starts the recorder, and switches Wireless debugging off again straight after.</string>
     <string name="feature_recorder_restart_by_itself">Restart recording by itself</string>
-    <string name="feature_recorder_restart_by_itself_summary">After a restart, Parlo briefly turns on Wireless debugging (only on Wi-Fi) to start the recorder, then switches it off again. Needs USB debugging left on. To do this, Parlo asks for a special permission; it is taken back when you switch this off.</string>
+    <string name="feature_recorder_restart_by_itself_summary">After a restart, Parlo briefly turns on Wireless debugging (only on Wi-Fi) to start the recorder, then switches it off again. Needs USB debugging left on. To do this, Parlo gives itself two permissions: changing system settings, and on Android 17 and later, local network access (listed under Nearby devices), to find Wireless debugging. Both are taken back when you switch this off.</string>
     <string name="feature_recorder_restart_by_itself_needs_pairing">Pair this phone with Wireless debugging first (choose Wireless debugging as the method). Then Parlo can restart the recorder by itself.</string>
     <string name="feature_recorder_ready_restart_computer">Connect the computer and run the command again. Keep USB debugging on, so the recorder keeps running in between.</string>
     <string name="feature_recorder_ready_usb_off">USB debugging is off, so the recorder stops when Wireless debugging does. Turn USB debugging on to keep it running.</string>
+    <!-- Automatic pairing: Parlo's pairing helper (an accessibility service) and its guide. -->
+    <string name="feature_recorder_step_pair_auto_text">Parlo can do this for you: it opens Wireless debugging, reads the pairing code and pairs while you watch. Or enter the code yourself through Parlo\'s notification.</string>
+    <string name="feature_recorder_step_pair_auto_action">Pair for me</string>
+    <string name="feature_recorder_step_pair_by_hand">Enter the code myself</string>
+    <string name="feature_recorder_step_wireless_auto_text">Wireless debugging lets apps on this phone reach its system, and only works on Wi-Fi. Parlo can turn it on and pair in one go, or you can turn it on yourself in Developer options.</string>
+    <string name="feature_recorder_step_wireless_auto_action">Turn on and pair for me</string>
+
+    <string name="feature_recorder_autopair_service_label">Parlo pairing</string>
+    <string name="feature_recorder_autopair_service_description">Pairs Parlo with Wireless debugging for you. It opens Wireless debugging in Settings, turns it on, reads the pairing code and pairs, so you don\'t type anything.\n\nIt only sees the Settings app and the \"Allow wireless debugging on this network?\" prompt. It only acts while a pairing you started is under way, and it turns itself off when it\'s done.</string>
+    <string name="feature_recorder_autopair_overlay_title">Parlo is pairing</string>
+    <string name="feature_recorder_autopair_overlay_done">Paired</string>
+    <string name="feature_recorder_autopair_overlay_done_text">Taking you back to Parlo…</string>
+    <string name="feature_recorder_autopair_overlay_failed">Pairing stopped</string>
+    <string name="feature_recorder_autopair_stop">Stop</string>
+    <string name="feature_recorder_autopair_stage_opening">Opening Wireless debugging…</string>
+    <string name="feature_recorder_autopair_stage_turning_on">Turning on Wireless debugging…</string>
+    <string name="feature_recorder_autopair_stage_network">Allowing wireless debugging on this Wi-Fi…</string>
+    <string name="feature_recorder_autopair_stage_pairing_dialog">Opening Pair device with pairing code…</string>
+    <string name="feature_recorder_autopair_stage_reading">Reading the pairing code…</string>
+    <string name="feature_recorder_autopair_stage_pairing">Pairing…</string>
+    <string name="feature_recorder_autopair_stage_starting">Starting the recorder…</string>
+    <string name="feature_recorder_autopair_failed_settings">Parlo couldn\'t find its way through Settings on this phone. Enter the code yourself instead. It takes a minute.</string>
+    <string name="feature_recorder_autopair_failed_code">Parlo couldn\'t read the pairing code. Enter the code yourself instead.</string>
+    <string name="feature_recorder_autopair_failed_pairing">Pairing with the code didn\'t work. Try again.</string>
+    <string name="feature_recorder_autopair_failed_start">Paired, but the recorder didn\'t start. Try again.</string>
+    <string name="feature_recorder_autopair_failed_stopped">Pairing stopped before it finished.</string>
+
+    <string name="feature_recorder_helper_title">Let Parlo pair for you</string>
+    <string name="feature_recorder_helper_text">Parlo pairing is a small helper that opens Wireless debugging, reads the pairing code and pairs, so you type nothing. It only sees the Settings app, only works while you\'re pairing, and turns itself off when it\'s done. Android lists it under Accessibility, so you turn it on there once.</string>
+    <string name="feature_recorder_helper_restricted_note">Parlo was installed from a file, so Android may block the helper until you allow it. These steps take about a minute.</string>
+    <string name="feature_recorder_helper_try">Try turning it on</string>
+    <string name="feature_recorder_helper_try_text">Open Accessibility and tap Parlo pairing (under Downloaded apps or Installed apps). Android says it\'s a restricted setting: tap OK and come back here. This makes the option in the next step appear.</string>
+    <string name="feature_recorder_helper_allow">Allow restricted settings</string>
+    <string name="feature_recorder_helper_allow_text">Open App info, tap ⋮ at the top right, then Allow restricted settings, and confirm with your screen lock. Then come back here.</string>
+    <string name="feature_recorder_helper_turn_on">Turn on Parlo pairing</string>
+    <string name="feature_recorder_helper_turn_on_text">Open Accessibility, tap Parlo pairing, turn it on and tap Allow. Pairing starts by itself right away.</string>
+    <string name="feature_recorder_helper_open_accessibility">Open Accessibility</string>
+    <string name="feature_recorder_helper_open_app_info">Open App info</string>
+    <string name="feature_recorder_helper_by_hand">Enter the code myself instead</string>
+
+    <string name="feature_recorder_autopair_mock_restricted_description">Picture: in Accessibility, tapping Parlo pairing shows a Restricted setting message. Tap OK.</string>
+    <string name="feature_recorder_autopair_mock_restricted_title">Restricted setting</string>
+    <string name="feature_recorder_autopair_mock_ok">OK</string>
+    <string name="feature_recorder_autopair_mock_allow_description">Picture: in App info, tap the three dots at the top right, then Allow restricted settings, and confirm with your screen lock.</string>
+    <string name="feature_recorder_autopair_mock_app_info">App info</string>
+    <string name="feature_recorder_autopair_mock_allow_restricted">Allow restricted settings</string>
+    <string name="feature_recorder_autopair_mock_pin">Confirm with your screen lock</string>
+    <string name="feature_recorder_autopair_mock_turn_on_description">Picture: in Accessibility, tap Parlo pairing, turn on its switch, then tap Allow.</string>
+    <string name="feature_recorder_autopair_mock_full_control">Allow Parlo pairing to have full control of your device?</string>
+    <string name="feature_recorder_autopair_mock_allow">Allow</string>
+    <string name="feature_recorder_autopair_mock_deny">Deny</string>
+    <string name="feature_recorder_autopair_mock_accessibility">Accessibility</string>
+    <string name="feature_recorder_autopair_mock_downloaded_apps">Downloaded apps</string>
+    <string name="feature_recorder_autopair_mock_off">Off</string>
+    <string name="feature_recorder_autopair_mock_use_helper">Use Parlo pairing</string>
 </resources>
