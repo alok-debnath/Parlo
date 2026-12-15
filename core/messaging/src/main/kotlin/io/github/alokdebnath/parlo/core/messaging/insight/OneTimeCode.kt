@@ -7,11 +7,11 @@ private const val MAX_YEAR_CUE_GAP = 8
 
 /** Words that say a code follows: English, Hindi, Spanish, Portuguese, French, German, Indonesian, Arabic. */
 private val CUES = Regex(
-    """(?iU)(?<!promo )(?<!coupon )(?<!voucher )(?<!zip )(?<!area )(?<!country )(?<!ifsc )(?<!postal )(?<!pin )""" +
+    """(?i)(?<!promo )(?<!coupon )(?<!voucher )(?<!zip )(?<!area )(?<!country )(?<!ifsc )(?<!postal )(?<!pin )""" +
         """\b(?:otp|one[- ]?time[- ]?(?:password|pin|code|passcode)|verification|confirmation|passcode|""" +
         """auth\w*|log-?in|sign-?in|is your|pin(?!\s*code)|use(?=[^.!?\n]{0,40}\bto\b)|""" +
         """(?!(?:pin|zip|post|promo|area|country|ifsc|dial|bar|qr|en|de)code)""" +
-        """\w*(?:code|kode|codigo|código|clave))\b""" +
+        """[\p{L}\p{N}_]*(?:code|kode|codigo|código|clave))\b""" +
         """|ओटीपी|कोड|رمز|كود|\bes tu\b|\best votre\b|\bist (?:ihr|dein)""",
 )
 
@@ -37,7 +37,7 @@ private val NOT_A_CODE_AFTER = Regex(
     """(?i)^(?:\.\d|,\d|/-|\s*/-|%|[:/-]\d|\s*(?:am|pm|hrs?|hours?|mins?|minutes?|secs?|seconds?|days?|years?|km|kg)\b)""",
 )
 private val LABELLED = Regex(
-    """(?iU)(?<!promo )(?<!coupon )(?<!voucher )\b(?:otp|code|kode|codigo|código|pin|passcode|password)\s*(?:is|es|est|ist|:|-|=)\s*:?\s*([A-Z0-9]{5,8})\b""",
+    """(?i)(?<!promo )(?<!coupon )(?<!voucher )\b(?:otp|code|kode|codigo|código|pin|passcode|password)\s*(?:is|es|est|ist|:|-|=)\s*:?\s*([A-Z0-9]{5,8})\b""",
 )
 private val PROMO_WORDS = Regex("""(?i)\b(?:off|discount|save|sale|coupon|promo|offer)\b""")
 
