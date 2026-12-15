@@ -270,12 +270,10 @@
     </plurals>
     <string name="feature_messages_starred_empty">No starred messages</string>
     <string name="feature_messages_starred_empty_message">Select a message and tap Star to keep it here.</string>
-    <string name="feature_messages_spending">Spending</string>
-    <string name="feature_messages_spending_about">Read on this phone from your bank and wallet messages; nothing leaves it. Totals are only as complete as those messages.</string>
-    <string name="feature_messages_spending_empty">No payment messages in the last year</string>
-    <string name="feature_messages_spent">Spent</string>
-    <string name="feature_messages_received">Received</string>
     <string name="feature_messages_reminders">Reminders</string>
+    <string name="feature_messages_reminder_cancel_for">Cancel reminder: %1$s</string>
+    <string name="feature_messages_reminders_empty">No reminders</string>
+    <string name="feature_messages_reminders_empty_message">Tap “Remind me” on a bill or due-date message to get a reminder the morning before.</string>
     <string name="feature_messages_quick_replies">Quick replies</string>
     <string name="feature_messages_quick_replies_summary">Ready-made replies above the keyboard</string>
     <string name="feature_messages_quick_reply_hint">A reply you send often</string>
@@ -283,10 +281,6 @@
     <string name="feature_messages_delete_offers">Delete offers</string>
     <string name="feature_messages_keep">Keep them</string>
     <string name="feature_messages_delete_note">Deleted for good, once a day. Only from businesses not in your contacts, and never a starred message.</string>
-    <plurals name="feature_messages_payments">
-        <item quantity="one">%1$d payment</item>
-        <item quantity="other">%1$d payments</item>
-    </plurals>
     <plurals name="feature_messages_after_hours">
         <item quantity="one">After %1$d hour</item>
         <item quantity="other">After %1$d hours</item>

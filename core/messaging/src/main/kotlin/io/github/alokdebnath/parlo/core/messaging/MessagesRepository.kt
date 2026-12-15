@@ -26,9 +26,6 @@ interface MessagesRepository {
     /** Messages whose text contains [query], newest first, from every conversation. */
     suspend fun search(query: String, limit: Int = SEARCH_LIMIT): List<MessageHit>
 
-    /** Incoming texts received since [fromMillis], newest first: for summaries such as spending. */
-    suspend fun incomingTextsSince(fromMillis: Long): List<Message>
-
     /** The conversation with exactly these people, created if there is none yet. */
     suspend fun threadIdFor(addresses: Collection<String>): Long
 

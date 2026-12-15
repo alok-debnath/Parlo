@@ -41,8 +41,8 @@ import io.github.alokdebnath.parlo.feature.messages.NewConversationKey
 import io.github.alokdebnath.parlo.feature.messages.NewConversationScreen
 import io.github.alokdebnath.parlo.feature.messages.QuickRepliesKey
 import io.github.alokdebnath.parlo.feature.messages.QuickRepliesScreen
-import io.github.alokdebnath.parlo.feature.messages.SpendingKey
-import io.github.alokdebnath.parlo.feature.messages.SpendingScreen
+import io.github.alokdebnath.parlo.feature.messages.RemindersKey
+import io.github.alokdebnath.parlo.feature.messages.RemindersScreen
 import io.github.alokdebnath.parlo.feature.messages.StarredMessagesKey
 import io.github.alokdebnath.parlo.feature.messages.StarredMessagesScreen
 import io.github.alokdebnath.parlo.feature.onboarding.OnboardingKey
@@ -149,7 +149,7 @@ internal fun EntryProviderScope<NavKey>.parloEntries(
             onOpenSettings = { backStack.add(MessagesSettingsKey) },
             onOpenFolder = openFolder,
             onOpenStarred = { backStack.add(StarredMessagesKey) },
-            onOpenSpending = { backStack.add(SpendingKey) },
+            onOpenReminders = { backStack.add(RemindersKey) },
         )
     }
     entry<StarredMessagesKey> {
@@ -157,8 +157,8 @@ internal fun EntryProviderScope<NavKey>.parloEntries(
             backStack.add(ConversationKey(threadId))
         })
     }
-    entry<SpendingKey> {
-        SpendingScreen(onBack = goBack, onOpenConversation = { threadId -> backStack.add(ConversationKey(threadId)) })
+    entry<RemindersKey> {
+        RemindersScreen(onBack = goBack, onOpenConversation = { threadId -> backStack.add(ConversationKey(threadId)) })
     }
     entry<QuickRepliesKey> { QuickRepliesScreen(onBack = goBack) }
     entry<ArchivedConversationsKey> {

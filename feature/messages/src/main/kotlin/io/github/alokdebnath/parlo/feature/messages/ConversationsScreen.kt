@@ -119,7 +119,7 @@ fun ConversationsScreen(
     folder: ConversationFolder = ConversationFolder.Inbox,
     onOpenFolder: (ConversationFolder) -> Unit = {},
     onOpenStarred: () -> Unit = {},
-    onOpenSpending: () -> Unit = {},
+    onOpenReminders: () -> Unit = {},
     onBack: () -> Unit = {},
     viewModel: ConversationsViewModel = hiltViewModel<ConversationsViewModel, ConversationsViewModel.Factory>(
         key = "conversations-$folder",
@@ -166,7 +166,7 @@ fun ConversationsScreen(
                     onOpenSettings = onOpenSettings,
                     onOpenFolder = onOpenFolder,
                     onOpenStarred = onOpenStarred,
-                    onOpenSpending = onOpenSpending,
+                    onOpenReminders = onOpenReminders,
                     onBack = onBack,
                     onSetUp = askForRole,
                     onEmptyTrash = { confirmEmptyTrash = true },
@@ -315,7 +315,7 @@ private fun ConversationList(
     onOpenSettings: () -> Unit,
     onOpenFolder: (ConversationFolder) -> Unit,
     onOpenStarred: () -> Unit,
-    onOpenSpending: () -> Unit,
+    onOpenReminders: () -> Unit,
     onBack: () -> Unit,
     onSetUp: () -> Unit,
     onEmptyTrash: () -> Unit,
@@ -336,7 +336,7 @@ private fun ConversationList(
     val menu = when (folder) {
         ConversationFolder.Inbox -> listOf(
             MenuEntry(stringResource(R.string.feature_messages_starred), onClick = onOpenStarred),
-            MenuEntry(stringResource(R.string.feature_messages_spending), onClick = onOpenSpending),
+            MenuEntry(stringResource(R.string.feature_messages_reminders), onClick = onOpenReminders),
             MenuEntry(archivedLabel, onClick = { onOpenFolder(ConversationFolder.Archived) }),
             MenuEntry(
                 stringResource(R.string.feature_messages_trash_title),

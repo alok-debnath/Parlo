@@ -19,7 +19,6 @@ class TransactionTest {
         tail: String? = null,
         party: String? = null,
         balance: String? = null,
-        ref: String? = null,
     ) {
         val t = tx(body)
         assertEquals(body, BigDecimal(amount), t.amount)
@@ -28,7 +27,6 @@ class TransactionTest {
         assertEquals(body, tail, t.accountTail)
         assertEquals(body, party, t.counterparty)
         assertEquals(body, balance?.let(::BigDecimal), t.availableBalance)
-        assertEquals(body, ref, t.reference)
     }
 
     @Test
@@ -40,7 +38,6 @@ class TransactionTest {
             TransactionDirection.Debit,
             "1234",
             "ZOMATO",
-            ref = "412345678901",
         )
         check(
             "Rs. 1,250.00 credited to a/c **1234 on 12-12-25 by VPA ravi.k@okaxis (UPI Ref No 412345678902)",
@@ -49,7 +46,6 @@ class TransactionTest {
             TransactionDirection.Credit,
             "1234",
             "ravi.k@okaxis",
-            ref = "412345678902",
         )
     }
 
@@ -62,7 +58,6 @@ class TransactionTest {
             TransactionDirection.Debit,
             "1234",
             "RAMESH KUMAR",
-            ref = "412345678903",
         )
         check(
             "Your A/C XXXXX123456 Credited INR 1,00,000.00 on 12/12/25 -Deposit. Avl Bal INR 1,25,000.50. -SBI",
@@ -82,7 +77,6 @@ class TransactionTest {
             "INR",
             TransactionDirection.Debit,
             "123",
-            ref = "412345678904",
         )
         check(
             "Dear Customer, Acct XX123 is credited with Rs 1,000.00 on 12-Dec-25 from JOHN DOE. UPI:412345678905",
@@ -91,7 +85,6 @@ class TransactionTest {
             TransactionDirection.Credit,
             "123",
             "JOHN DOE",
-            ref = "412345678905",
         )
         check(
             "Rs 1,200.00 spent on ICICI Bank Card XX1234 on 12-Dec-25 at AMAZON. Avl Limit: Rs 50,000.00",
@@ -112,7 +105,6 @@ class TransactionTest {
             TransactionDirection.Debit,
             "1234",
             "ZOMATO",
-            ref = "412345678906",
         )
         check(
             "Sent Rs.250.00 from Kotak Bank AC X1234 to sunil@ybl on 12-12-25.UPI Ref 412345678907.",
@@ -121,7 +113,6 @@ class TransactionTest {
             TransactionDirection.Debit,
             "1234",
             "sunil@ybl",
-            ref = "412345678907",
         )
         check(
             "Paid ₹200 to Swiggy. UPI Ref 412345678908. Avl Bal: ₹1,400.50",
@@ -130,7 +121,6 @@ class TransactionTest {
             TransactionDirection.Debit,
             party = "Swiggy",
             balance = "1400.50",
-            ref = "412345678908",
         )
         check("Received ₹500 from John Doe on PhonePe", "500", "INR", TransactionDirection.Credit, party = "John Doe")
         check(
@@ -237,7 +227,6 @@ class TransactionTest {
             TransactionDirection.Debit,
             party = "JOHN DOE",
             balance = "1234.00",
-            ref = "QK12ABC4DE",
         )
         check(
             "QK12ABC4DF Confirmed. You have received Ksh1,500.00 from MARY WANJIKU 0722000000 on 12/12/25. New M-PESA balance is Ksh2,734.00.",
@@ -246,7 +235,6 @@ class TransactionTest {
             TransactionDirection.Credit,
             party = "MARY WANJIKU",
             balance = "2734.00",
-            ref = "QK12ABC4DF",
         )
     }
 

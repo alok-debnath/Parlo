@@ -221,17 +221,6 @@ internal class TelephonyMessagesRepository @Inject constructor(
         }
     }
 
-    override suspend fun incomingTextsSince(fromMillis: Long): List<Message> = withContext(Dispatchers.IO) {
-        if (!canRead()) return@withContext emptyList()
-        resolver.queryList(
-            Sms.CONTENT_URI,
-            SMS_PROJECTION,
-            "${TextBasedSmsColumns.TYPE} = ${TextBasedSmsColumns.MESSAGE_TYPE_INBOX} AND ${TextBasedSmsColumns.DATE} >= ?",
-            arrayOf("$fromMillis"),
-            "${TextBasedSmsColumns.DATE} DESC",
-        ) { it.toSms() }.filterNotNull()
-    }
-
     override suspend fun search(query: String, limit: Int): List<MessageHit> = withContext(Dispatchers.IO) {
         val text = query.trim()
         if (text.length < MIN_SEARCH_LENGTH || !canRead()) return@withContext emptyList()

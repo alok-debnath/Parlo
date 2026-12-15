@@ -20,7 +20,6 @@ data class Transaction(
     val accountTail: String? = null,
     val counterparty: String? = null,
     val availableBalance: BigDecimal? = null,
-    val reference: String? = null,
 )
 
 private val STRONG_DEBIT = Regex(
@@ -51,15 +50,6 @@ private val ACCOUNT = Regex(
 private val MASKED_TAIL = Regex(
     """(?i)(?:\bending(?:\s+(?:with|in))?\s*[x*.…•]*\s*|(?<![A-Za-z0-9])(?:x+|\*+|•+))(\d{3,4})\b""",
 )
-private val REFERENCES = listOf(
-    Regex(
-        """(?i)\b(?:upi\s*)?(?:ref(?:erence)?|rrn|utr|txn\s*id|imps\s*ref)\.?(?:\s*(?:no\.?|number|id))?\s*[:#\-]?\s*""" +
-            """(?=[A-Za-z0-9]*\d)([A-Za-z0-9]{6,})""",
-    ),
-    Regex("""(?i)\bupi\s*[:/]\s*(?:[a-z0-9]+/)?(\d{9,})"""),
-    Regex("""^([A-Z0-9]{10})\s+Confirmed"""),
-)
-
 private const val NAME = """([A-Za-z][A-Za-z0-9 &'_*-]{1,40}?)"""
 private const val END_OF_NAME =
     """(?=\s+(?:on|ref\w*|via|using|upi|from|to|was|were|is|txn|avl|avail\w*|bal\w*|for|dt|dated|if|not|call|thank\w*|info|utr|rrn)\b|[.,;(\n/]|\s*$)"""
@@ -102,7 +92,6 @@ fun parseTransaction(body: String): Transaction? {
         accountTail = accountTail(body),
         counterparty = counterparty(body, direction),
         availableBalance = balance?.let { Currencies.parseAmount(it.groupValues[1]) },
-        reference = REFERENCES.firstNotNullOfOrNull { it.find(body)?.groupValues?.get(1) },
     )
 }
 
