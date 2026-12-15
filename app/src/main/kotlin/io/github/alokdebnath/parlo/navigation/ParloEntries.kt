@@ -186,10 +186,13 @@ internal fun EntryProviderScope<NavKey>.parloEntries(
             onBack = goBack,
             onOpenContact = contactsNavigator::openContact,
             onAddContact = addContact,
+            onForward = { draft, attachments -> backStack.add(NewConversationKey(draft, attachments)) },
         )
     }
     entry<NewConversationKey> { key ->
         NewConversationScreen(
+            draft = key.draft,
+            attachmentCount = key.attachments.size,
             onBack = goBack,
             // The conversation takes the new-message page's place, so Back goes to the list.
             onStart = { threadId ->

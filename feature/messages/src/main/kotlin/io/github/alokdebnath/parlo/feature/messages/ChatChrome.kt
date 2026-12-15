@@ -58,6 +58,7 @@ internal fun ChatTopBar(
     onAddContact: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleBlock: () -> Unit,
+    onChatTheme: () -> Unit,
     onDeleteAll: () -> Unit,
 ) {
     val person = state.people.singleOrNull()
@@ -134,6 +135,7 @@ internal fun ChatTopBar(
                     person?.takeIf { it.contactId == null && isDialable(it.number) }?.let {
                         MenuEntry(stringResource(R.string.feature_messages_add_contact), onClick = onAddContact)
                     },
+                    MenuEntry(stringResource(R.string.feature_messages_chat_theme), onClick = onChatTheme),
                     MenuEntry(
                         stringResource(
                             if (state.muted) R.string.feature_messages_unmute else R.string.feature_messages_mute,

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_messages_forward">Forward</string>
+    <string name="feature_messages_select_more">Select more</string>
+    <string name="feature_messages_message_actions">Message actions</string>
+    <string name="feature_messages_close_menu">Close menu</string>
+
+    <string name="feature_messages_chat_theme">Chat theme</string>
+    <string name="feature_messages_theme_default">Default</string>
+    <string name="feature_messages_theme_blue">Blue</string>
+    <string name="feature_messages_theme_green">Green</string>
+    <string name="feature_messages_theme_orange">Orange</string>
+    <string name="feature_messages_theme_rose">Rose</string>
+    <string name="feature_messages_theme_purple">Purple</string>
+    <string name="feature_messages_theme_teal">Teal</string>
+    <string name="feature_messages_theme_graphite">Graphite</string>
+
+    <string name="feature_messages_forward_title">Message to send</string>
+    <plurals name="feature_messages_forward_attachments">
+        <item quantity="one">%1$d attachment</item>
+        <item quantity="other">%1$d attachments</item>
+    </plurals>
+</resources>

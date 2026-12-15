@@ -79,6 +79,8 @@ data class ConversationUiState(
     val notSpam: Boolean = false,
     val starred: Set<MessageKey> = emptySet(),
     val quickReplies: List<QuickReply> = emptyList(),
+    /** The chat theme chosen for this conversation (a [ChatThemes] position); null is the default. */
+    val theme: Int? = null,
 ) {
     val isGroup: Boolean get() = people.size > 1
     val title: String get() = people.joinToString(", ") { it.name ?: displayAddress(it.number) }
@@ -151,17 +153,20 @@ class ConversationViewModel @AssistedInject constructor(
     private val blockedNumbers = people.flatMapLatest { list -> blocking.observeBlockedAmong(list.map { it.number }) }
 
     private val extras = combine(
-        messages.observeConversations().map { all -> all.firstOrNull { it.threadId == threadId }?.notSpam == true },
+        messages.observeConversations().map { all -> all.firstOrNull { it.threadId == threadId } },
         starred.observeKeys(),
         quickReplies.observe(),
         blockedNumbers.onStart { emit(emptySet()) },
-    ) { notSpam, starredKeys, replies, blocked -> Extras(notSpam, starredKeys, replies, blocked) }
+    ) { conversation, starredKeys, replies, blocked ->
+        Extras(conversation?.notSpam == true, starredKeys, replies, blocked, conversation?.theme)
+    }
 
     private data class Extras(
         val notSpam: Boolean = false,
         val starred: Set<MessageKey> = emptySet(),
         val quickReplies: List<QuickReply> = emptyList(),
         val blocked: Set<String> = emptySet(),
+        val theme: Int? = null,
     )
 
     val uiState: StateFlow<ConversationUiState> = combine(
@@ -192,6 +197,7 @@ class ConversationViewModel @AssistedInject constructor(
             notSpam = extras.notSpam,
             starred = extras.starred,
             quickReplies = extras.quickReplies,
+            theme = extras.theme,
         )
     }.stateIn(
         viewModelScope,
@@ -201,6 +207,20 @@ class ConversationViewModel @AssistedInject constructor(
 
     private val sendDelay = settings.messagingSettings.map { it.sendDelaySeconds }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    /** How large the chat's text is, as a multiple of the normal size. */
+    val textScale: StateFlow<Float> = settings.messagingSettings.map { it.textScale }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1f)
+
+    /** Keeps the text size the user pinched to; called when the pinch ends. */
+    fun setTextScale(scale: Float) {
+        appScope.launch { settings.updateMessagingSettings { it.copy(textScale = scale) } }
+    }
+
+    /** Colours this conversation's sent bubbles with [theme] (a [ChatThemes] position); null for the default. */
+    fun setTheme(theme: Int?) {
+        appScope.launch { messages.setTheme(threadId, theme) }
+    }
 
     /** Whether Send sends at once, rather than holding the message a few seconds to be taken back. */
     fun sendsAtOnce(): Boolean = sendDelay.value == 0
@@ -367,6 +387,12 @@ class ConversationViewModel @AssistedInject constructor(
         val state = uiState.value
         val chosen = state.messages.filter { it.key in state.selected }
         clearSelection()
+        toggleStar(chosen)
+    }
+
+    /** Stars [chosen], or unstars them when all of them are starred. */
+    fun toggleStar(chosen: List<Message>) {
+        val state = uiState.value
         viewModelScope.launch {
             if (chosen.all { it.key in state.starred }) starred.unstar(chosen.map { it.key }) else starred.star(chosen)
         }
@@ -404,11 +430,16 @@ class ConversationViewModel @AssistedInject constructor(
     /** Deletes the selected messages (undoable for a few seconds) and returns how many. */
     fun deleteSelected(): Int {
         val keys = uiState.value.selected
+        delete(keys)
+        clearSelection()
+        return keys.size
+    }
+
+    /** Deletes [keys], undoable for a few seconds. */
+    fun delete(keys: Set<MessageKey>) {
         messages.deleteMessages(keys)
         // A deleted message takes its star with it, rather than lingering on the Starred page.
         viewModelScope.launch { starred.unstar(keys.filter { it in uiState.value.starred }) }
-        clearSelection()
-        return keys.size
     }
 
     fun undoDelete() = messages.undoDeleteMessages()
