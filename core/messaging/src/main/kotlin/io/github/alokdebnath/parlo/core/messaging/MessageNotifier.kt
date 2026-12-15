@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.first
 
 /**
  * Message notifications: one per conversation, in Android's conversation style, with Reply and
- * Mark as read. Each conversation also gets a sharing shortcut, which is what lets Android show it
+ * Mark as read and Remind in 1 hr. Each conversation also gets a sharing shortcut, which is what lets Android show it
  * in the Conversations section and let the user make it a priority conversation.
  */
 @Singleton
@@ -99,9 +99,17 @@ internal class MessageNotifier @Inject constructor(
             .setAutoCancel(true)
             .setNumber(unread.size)
             .setWhen(unread.last().dateMillis)
-            .apply { code?.let { addAction(copyCodeAction(threadId, it)) } }
-            .apply { if (addresses.all(::canReplyTo)) addAction(replyAction(threadId)) }
+            // Android shows three actions. A code's Copy takes the place of Reply; Mark as read and
+            // Remind in 1 hr stay either way.
+            .apply {
+                if (code != null) {
+                    addAction(copyCodeAction(threadId, code))
+                } else if (addresses.all(::canReplyTo)) {
+                    addAction(replyAction(threadId))
+                }
+            }
             .addAction(markReadAction(threadId))
+            .addAction(remindAction(threadId, title, previewText(latest)))
             .build()
         post(MessageNotifications.TAG_MESSAGE, threadId, notification)
     }
@@ -281,6 +289,24 @@ internal class MessageNotifier @Inject constructor(
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
             .setShowsUserInterface(false)
             .build()
+    }
+
+    private fun remindAction(threadId: Long, title: String, snippet: CharSequence): NotificationCompat.Action {
+        val intent = PendingIntent.getBroadcast(
+            context,
+            threadId.toInt(),
+            Intent(context, RemindLaterReceiver::class.java)
+                .setAction(RemindLaterReceiver.ACTION_REMIND_LATER)
+                .putExtra(MessagingLaunch.EXTRA_THREAD_ID, threadId)
+                .putExtra(RemindLaterReceiver.EXTRA_TITLE, title)
+                .putExtra(RemindLaterReceiver.EXTRA_DETAIL, snippet.take(RemindLaterReceiver.MAX_DETAIL).toString()),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Action.Builder(
+            R.drawable.core_messaging_ic_notification,
+            context.getString(R.string.core_messaging_remind_later),
+            intent,
+        ).setShowsUserInterface(false).build()
     }
 
     private fun actionIntent(action: String, threadId: Long) = Intent(context, MessageActionReceiver::class.java)

@@ -50,6 +50,11 @@
             android:name=".MessageActionReceiver"
             android:exported="false" />
 
+        <!-- "Remind in 1 hr" on a message notification: Parlo's own PendingIntents only. -->
+        <receiver
+            android:name=".RemindLaterReceiver"
+            android:exported="false" />
+
         <!-- Reminders set from messages: Parlo's own alarms only. -->
         <receiver
             android:name=".ReminderReceiver"
