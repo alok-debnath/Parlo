@@ -10,7 +10,7 @@ class LinkTargetsTest {
     // A Sunday.
     private val today = LocalDate.of(2026, 12, 13)
 
-    private fun links(text: String) = findLinks(text, today)
+    private fun links(text: String, monthFirst: Boolean = false) = findLinks(text, today, monthFirst)
 
     private fun targets(text: String) = links(text).map { it.target }
 
@@ -93,6 +93,43 @@ class LinkTargetsTest {
         assertEquals(listOf(date(2026, 12, 13)), targets("on 13-12-26"))
         // Month 13 isn't a month.
         assertTrue(targets("on 12/13/2026").isEmpty())
+    }
+
+    @Test
+    fun `numeric dates follow the locale order`() {
+        assertEquals(listOf(date(2026, 12, 13)), links("on 12/13/2026", monthFirst = true).map { it.target })
+        assertEquals(listOf(date(2026, 3, 4)), links("on 3/4/2026", monthFirst = true).map { it.target })
+        assertEquals(listOf(date(2026, 4, 3)), links("on 3/4/2026").map { it.target })
+        assertTrue(localeIsMonthFirst(java.util.Locale.US))
+        assertTrue(!localeIsMonthFirst(java.util.Locale.UK))
+        assertTrue(!localeIsMonthFirst(java.util.Locale("en", "IN")))
+    }
+
+    @Test
+    fun `a lowercase may is a word unless a time or year follows`() {
+        assertTrue(targets("you may 10 times").isEmpty())
+        assertTrue(targets("10 may be late").isEmpty())
+        assertEquals(listOf(date(2027, 5, 10)), targets("May 10"))
+        assertEquals(listOf(date(2027, 5, 10, 17)), targets("may 10 at 5pm"))
+        assertEquals(listOf(date(2027, 5, 10)), targets("may 10 2027"))
+    }
+
+    @Test
+    fun `bare hosts that end like words need a path or www`() {
+        for (text in listOf("Thanks.me", "please log.in", "ok.co", "try this.app")) {
+            assertTrue("$text -> ${targets(text)}", targets(text).isEmpty())
+        }
+        assertEquals(listOf(LinkTarget.Web("https://example.in/x")), targets("see example.in/x"))
+        assertEquals(listOf(LinkTarget.Web("https://www.x.in")), targets("see www.x.in"))
+        assertEquals(listOf(LinkTarget.Web("https://example.com")), targets("see example.com"))
+    }
+
+    @Test
+    fun `an account cue only counts as a whole word`() {
+        assertEquals(listOf(LinkTarget.Phone("9876543210")), targets("paid 9876543210"))
+        assertEquals(listOf(LinkTarget.Phone("9876543210")), targets("valid 9876543210"))
+        assertEquals(listOf(LinkTarget.Phone("9876543210")), targets("Mac 9876543210"))
+        assertTrue(targets("ID: 9876543210").isEmpty())
     }
 
     @Test

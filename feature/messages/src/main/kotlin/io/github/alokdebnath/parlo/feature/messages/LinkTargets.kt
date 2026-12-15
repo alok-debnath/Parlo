@@ -3,6 +3,9 @@ package io.github.alokdebnath.parlo.feature.messages
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.chrono.IsoChronology
+import java.time.format.DateTimeFormatterBuilder
+import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.regex.Matcher
 import java.util.regex.Pattern
@@ -28,9 +31,14 @@ internal data class LinkSpan(val start: Int, val end: Int, val target: LinkTarge
  * times, and phone numbers. [reference] is the day the text was written, for "tomorrow 5pm" and
  * for a date that names no year. One-time codes, amounts and account numbers are left alone: a
  * phone number needs a shape only phone numbers have (a plus, a Indian mobile's ten digits, a
- * toll-free 1800 number, a separated group of digits).
+ * toll-free 1800 number, a separated group of digits). A numeric date such as 3/4/2026 reads day
+ * first unless [monthFirst] (the device's own order, by default).
  */
-internal fun findLinks(text: String, reference: LocalDate): List<LinkSpan> {
+internal fun findLinks(
+    text: String,
+    reference: LocalDate,
+    monthFirst: Boolean = localeIsMonthFirst(),
+): List<LinkSpan> {
     val spans = ArrayList<LinkSpan>()
     fun add(start: Int, end: Int, target: LinkTarget) {
         if (end <= start || spans.any { it.start < end && start < it.end }) return
@@ -39,9 +47,10 @@ internal fun findLinks(text: String, reference: LocalDate): List<LinkSpan> {
     for (m in EMAIL.matcher(text).hits()) add(m.start(), m.end(), LinkTarget.Email(m.group()))
     for (m in WEB.matcher(text).hits()) {
         val url = trimTrailingPunctuation(m.group())
+        if (isBareAmbiguousHost(url)) continue
         add(m.start(), m.start() + url.length, LinkTarget.Web(if (url.contains("://")) url else "https://$url"))
     }
-    for (span in findDates(text, reference)) add(span.start, span.end, span.target)
+    for (span in findDates(text, reference, monthFirst)) add(span.start, span.end, span.target)
     for (m in PHONE.matcher(text).hits()) {
         val before = text.substring(maxOf(0, m.start() - CUE_WINDOW), m.start())
         // Digits that follow the number ("9876543210 2 times") are not part of it.
@@ -81,7 +90,7 @@ private const val CUE_WINDOW = 24
 private val PHONE = Pattern.compile("""(?<![\w.,/+:-])\+?\d[\d \-()]{5,20}\d(?!\w)""")
 private val MONEY_CUE = Regex("""(?:rs|inr|usd|eur|₹|\$|€|£)\.?\s*$""", RegexOption.IGNORE_CASE)
 private val ACCOUNT_CUE = Regex(
-    """(?:a/?c|acct|account|ref|txn|utr|card|order|id)(?:\s*(?:no|number|num|#))?\W*$""",
+    """(?<![A-Za-z])(?:a/?c|acct|account|ref|txn|utr|card|order|id)(?:\s*(?:no|number|num|#))?\W*$""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -103,6 +112,17 @@ internal fun isPhoneNumber(found: String, before: String): Boolean {
 // endregion
 
 // region Web and email
+
+private val AMBIGUOUS_TLDS = setOf("me", "in", "co", "app")
+
+/**
+ * A bare "Thanks.me", "log.in" or "ok.co": these endings are also ordinary words after a full stop, so
+ * they only count as addresses with a scheme, "www.", or a path.
+ */
+private fun isBareAmbiguousHost(url: String): Boolean {
+    if ("://" in url || url.startsWith("www.", ignoreCase = true) || url.any { it in "/?#" }) return false
+    return url.substringBefore(':').substringAfterLast('.').lowercase(Locale.ROOT) in AMBIGUOUS_TLDS
+}
 
 private val EMAIL = Pattern.compile("""[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+""")
 private const val TLDS = "com|org|net|edu|gov|in|io|co|app|dev|me|info|biz|ly|link|xyz|online|site|store|shop|page|uk"
@@ -144,7 +164,7 @@ private val TIME = Pattern.compile(
     IGNORE,
 )
 
-private fun findDates(text: String, reference: LocalDate): List<LinkSpan> {
+private fun findDates(text: String, reference: LocalDate, monthFirst: Boolean): List<LinkSpan> {
     val spans = ArrayList<LinkSpan>()
     fun add(m: Matcher, date: LocalDate?, timeRequired: Boolean = false) {
         if (date == null) return
@@ -158,19 +178,44 @@ private fun findDates(text: String, reference: LocalDate): List<LinkSpan> {
     }
     NUMERIC_DATE.matcher(text).hits().forEach { m ->
         val year = m.group(3).toInt().let { if (it < 100) 2000 + it else it }
-        add(m, dateOf(year, m.group(2).toInt(), m.group(1).toInt()))
+        val (first, second) = m.group(1).toInt() to m.group(2).toInt()
+        add(m, if (monthFirst) dateOf(year, first, second) else dateOf(year, second, first))
     }
     DAY_MONTH.matcher(text).hits().forEach { m ->
-        add(m, namedDate(reference, m.group(3), m.group(2), m.group(1)))
+        add(
+            m,
+            namedDate(reference, m.group(3), m.group(2), m.group(1)),
+            timeRequired = isLoneMay(m.group(2), m.group(3)),
+        )
     }
     MONTH_DAY.matcher(text).hits().forEach { m ->
-        add(m, namedDate(reference, m.group(3), m.group(1), m.group(2)))
+        add(
+            m,
+            namedDate(reference, m.group(3), m.group(1), m.group(2)),
+            timeRequired = isLoneMay(m.group(1), m.group(3)),
+        )
     }
     RELATIVE_DAY.matcher(text).hits().forEach { m ->
         // "tomorrow" or "Friday" alone is just a word; with a time it is an appointment.
         add(m, relativeDate(reference, m.group(1).lowercase(Locale.ROOT), m.group(2), m.group(3)), timeRequired = true)
     }
     return spans
+}
+
+/** "may 10" is as likely the verb; "May 10" or "may 10 2027" is a date. */
+private fun isLoneMay(month: String, year: String?) = month == "may" && year == null
+
+/** Whether the device writes 12/31/2026 (month first, as in the US) rather than 31/12/2026. */
+internal fun localeIsMonthFirst(locale: Locale = Locale.getDefault()): Boolean {
+    val pattern = DateTimeFormatterBuilder.getLocalizedDateTimePattern(
+        FormatStyle.SHORT,
+        null,
+        IsoChronology.INSTANCE,
+        locale,
+    )
+    val month = pattern.indexOf('M')
+    val day = pattern.indexOf('d')
+    return month in 0 until (if (day < 0) Int.MAX_VALUE else day)
 }
 
 private class TimeMatch(val value: LocalTime, val end: Int)

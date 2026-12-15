@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -42,7 +43,12 @@ internal fun Modifier.pinchToZoomText(scale: () -> Float, onScale: (Float) -> Un
             var atLimit = false
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.changes.count { it.pressed } >= 2) {
+                val fingers = event.changes.count { it.pressed }
+                if (fingers >= 2 && !pinching) {
+                    // A second finger ends any long-press waiting underneath, which cancels when it sees consumption.
+                    event.changes.forEach { if (it.changedToDown()) it.consume() }
+                }
+                if (fingers >= 2) {
                     zoom *= event.calculateZoom()
                     if (!pinching && abs(zoom - 1f) > PINCH_START) {
                         // The size follows from the moment the pinch is clear, so it starts without a jump.
@@ -56,10 +62,10 @@ internal fun Modifier.pinchToZoomText(scale: () -> Float, onScale: (Float) -> Un
                             last == MessagingSettings.TEXT_SCALES.endInclusive
                         if (limit && !atLimit) haptics.tick()
                         atLimit = limit
-                        // The list underneath must not scroll or select while the fingers pinch.
-                        event.changes.forEach { if (it.positionChanged() || it.changedToUp()) it.consume() }
                     }
                 }
+                // The list underneath must not scroll or select until every finger is up, even a lone one left.
+                if (pinching) event.changes.forEach { if (it.positionChanged() || it.changedToUp()) it.consume() }
             } while (event.changes.any { it.pressed })
             if (pinching) ended.value(last)
         }

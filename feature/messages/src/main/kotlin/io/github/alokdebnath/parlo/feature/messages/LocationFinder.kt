@@ -18,32 +18,39 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the phone is right now, from the system's own location service (no Google Play Services). */
 internal object LocationFinder {
-    fun hasPermission(context: Context): Boolean = listOf(
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_COARSE_LOCATION,
-    ).any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    private fun granted(context: Context, permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    fun hasPermission(context: Context): Boolean = granted(context, Manifest.permission.ACCESS_FINE_LOCATION) ||
+        granted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
 
     /** The current location, or null when no provider is on or none answers within a short wait. */
     @SuppressLint("MissingPermission") // Checked by [hasPermission] before this is called.
     suspend fun current(context: Context): Location? {
         val manager = context.getSystemService<LocationManager>() ?: return null
+        // GPS needs the precise permission; with only approximate location it throws.
+        val precise = granted(context, Manifest.permission.ACCESS_FINE_LOCATION)
         val providers = buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add("fused")
-            add(LocationManager.GPS_PROVIDER)
+            if (precise) add(LocationManager.GPS_PROVIDER)
             add(LocationManager.NETWORK_PROVIDER)
         }.filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
         for (provider in providers) {
-            val found = withTimeoutOrNull(WAIT_MILLIS) {
-                suspendCancellableCoroutine<Location?> { continuation ->
-                    val signal = CancellationSignal()
-                    continuation.invokeOnCancellation { signal.cancel() }
-                    LocationManagerCompat.getCurrentLocation(
-                        manager,
-                        provider,
-                        signal,
-                        ContextCompat.getMainExecutor(context),
-                    ) { continuation.resume(it) }
+            val found = try {
+                withTimeoutOrNull(WAIT_MILLIS) {
+                    suspendCancellableCoroutine<Location?> { continuation ->
+                        val signal = CancellationSignal()
+                        continuation.invokeOnCancellation { signal.cancel() }
+                        LocationManagerCompat.getCurrentLocation(
+                            manager,
+                            provider,
+                            signal,
+                            ContextCompat.getMainExecutor(context),
+                        ) { continuation.resume(it) }
+                    }
                 }
+            } catch (_: SecurityException) {
+                null
             }
             if (found != null) return found
         }

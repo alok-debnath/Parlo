@@ -1,7 +1,10 @@
 package io.github.alokdebnath.parlo.feature.messages
 
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.input.TextFieldState
@@ -43,6 +46,7 @@ internal fun rememberAttachActions(draft: TextFieldState, onAttach: (List<Uri>) 
     val locationFinding = stringResource(R.string.feature_messages_location_finding)
     val locationFailed = stringResource(R.string.feature_messages_location_failed)
     val locationDenied = stringResource(R.string.feature_messages_location_denied)
+    val settingsLabel = stringResource(R.string.feature_messages_permission_open_settings)
     val cameraUnavailable = stringResource(R.string.feature_messages_attach_camera_unavailable)
 
     // Survives the camera app taking the screen, and the phone ending the process meanwhile.
@@ -72,8 +76,11 @@ internal fun rememberAttachActions(draft: TextFieldState, onAttach: (List<Uri>) 
         finding = true
         messenger.show(locationFinding)
         scope.launch {
-            val found = LocationFinder.current(context)
-            finding = false
+            val found = try {
+                LocationFinder.current(context)
+            } finally {
+                finding = false
+            }
             if (found == null) {
                 messenger.show(locationFailed)
             } else {
@@ -89,7 +96,7 @@ internal fun rememberAttachActions(draft: TextFieldState, onAttach: (List<Uri>) 
             if (result.values.any { it }) {
                 findLocation()
             } else {
-                messenger.show(locationDenied)
+                messenger.show(locationDenied, settingsLabel) { openAppSettings(context) }
             }
         }
 
@@ -131,5 +138,19 @@ internal fun rememberAttachActions(draft: TextFieldState, onAttach: (List<Uri>) 
             },
             location = { if (LocationFinder.hasPermission(context)) findLocation() else explaining = true },
         )
+    }
+}
+
+/** Opens this app's page in the phone's settings, where a refused permission can be turned on. */
+internal fun openAppSettings(context: Context) {
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", context.packageName, null),
+    )
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // No settings app to open; the message already says where to look.
     }
 }

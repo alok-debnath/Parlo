@@ -238,7 +238,7 @@ internal fun MessageBubble(
                 .padding(start = startPad, end = endPad),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            message.attachments.forEach { Attachment(it, onFill) }
+            message.attachments.forEach { Attachment(it, onFill, mine) }
             if (message.awaitingDownload) {
                 Text(
                     stringResource(R.string.feature_messages_tap_to_download),
@@ -483,9 +483,18 @@ private fun MessageStatus(message: Message, show: Boolean, starred: Boolean) {
 }
 
 @Composable
-private fun Attachment(attachment: MessageAttachment, onFill: Color) {
+private fun Attachment(attachment: MessageAttachment, onFill: Color, mine: Boolean) {
     val context = LocalContext.current
     val open = { openAttachment(context, attachment) }
+    // A voice message plays in place; a contact card shows the person, with Add to contacts.
+    if (attachment.mimeType.startsWith("audio/")) {
+        AudioMessage(attachment.uri.toUri(), attachment.mimeType, mine)
+        return
+    }
+    if (attachment.mimeType.contains("vcard")) {
+        ContactCardPart(attachment.uri.toUri())
+        return
+    }
     if (attachment.mimeType.startsWith("image/")) {
         val label = stringResource(R.string.feature_messages_photo)
         AsyncImage(
@@ -509,8 +518,6 @@ private fun Attachment(attachment: MessageAttachment, onFill: Color) {
             Icon(
                 when {
                     attachment.mimeType.startsWith("video/") -> ParloIcons.PlayFill
-                    attachment.mimeType.startsWith("audio/") -> ParloIcons.Waveform
-                    attachment.mimeType.contains("vcard") -> ParloIcons.User
                     else -> ParloIcons.TrayArrowDown
                 },
                 contentDescription = null,

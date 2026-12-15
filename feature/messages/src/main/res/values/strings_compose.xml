@@ -21,6 +21,7 @@
     <string name="feature_messages_voice_cancel">Delete recording</string>
     <string name="feature_messages_voice_send">Add voice message</string>
     <string name="feature_messages_voice_denied">Parlo needs the microphone to record a voice message. You can allow it in the phone’s settings.</string>
+    <string name="feature_messages_permission_open_settings">Settings</string>
     <string name="feature_messages_voice_failed">Couldn’t record. Another app may be using the microphone.</string>
     <string name="feature_messages_voice_limit">Voice messages stop at %1$s so they fit in a picture message.</string>
 

@@ -20,6 +20,9 @@ internal class VoiceRecorder(private val context: Context) {
     private var file: File? = null
     private var startedAt = 0L
 
+    /** Called on the main thread when the recorder stops itself at [MAX_MILLIS]; call [finish] from it. */
+    var onLimitReached: (() -> Unit)? = null
+
     val active: Boolean get() = recorder != null
 
     /** Milliseconds recorded so far. */
@@ -43,6 +46,9 @@ internal class VoiceRecorder(private val context: Context) {
                 setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB)
                 setAudioSamplingRate(SAMPLE_RATE)
                 setMaxDuration(MAX_MILLIS)
+                setOnInfoListener { _, what, _ ->
+                    if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onLimitReached?.invoke()
+                }
                 setOutputFile(target.absolutePath)
                 prepare()
                 start()

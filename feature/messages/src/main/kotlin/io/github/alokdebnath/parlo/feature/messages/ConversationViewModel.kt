@@ -19,6 +19,7 @@ import io.github.alokdebnath.parlo.core.messaging.MessageNotSent
 import io.github.alokdebnath.parlo.core.messaging.MessageReminders
 import io.github.alokdebnath.parlo.core.messaging.MessageScheduler
 import io.github.alokdebnath.parlo.core.messaging.MessageSending
+import io.github.alokdebnath.parlo.core.messaging.MessageSounds
 import io.github.alokdebnath.parlo.core.messaging.MessagesRepository
 import io.github.alokdebnath.parlo.core.messaging.MessagingSim
 import io.github.alokdebnath.parlo.core.messaging.MessagingSims
@@ -42,6 +43,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -118,6 +122,7 @@ class ConversationViewModel @AssistedInject constructor(
     private val starred: StarredMessages,
     private val reminders: MessageReminders,
     private val quickReplies: QuickReplies,
+    private val sounds: MessageSounds,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : AndroidViewModel(application) {
     private val local = MutableStateFlow(Local(isDefault = SmsRole.isHeld(application)))
@@ -222,11 +227,37 @@ class ConversationViewModel @AssistedInject constructor(
         appScope.launch { messages.setTheme(threadId, theme) }
     }
 
+    /** Whether texts go out with plain letters in place of accented ones, so the counter counts those. */
+    val simpleCharacters: StateFlow<Boolean> = settings.messagingSettings.map { it.simpleCharacters }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private var shown = false
+
+    init {
+        // A message arriving while the chat is on screen raises no notification; a soft sound says it came.
+        viewModelScope.launch {
+            // The first loaded state sets the baseline; only a newer incoming message than any seen makes a sound,
+            // so deleting or undoing the newest one, or opening the chat, stays quiet.
+            var newestSeen: Long? = null
+            var baselined = false
+            uiState.filter { !it.loading }.collect { state ->
+                val newest = state.messages.lastOrNull { it.isIncoming }?.dateMillis
+                val previous = newestSeen
+                if (newest != null && (previous == null || newest > previous)) newestSeen = newest
+                if (baselined && newest != null && (previous == null || newest > previous) && shown) {
+                    sounds.playReceived()
+                }
+                baselined = true
+            }
+        }
+    }
+
     /** Whether Send sends at once, rather than holding the message a few seconds to be taken back. */
     fun sendsAtOnce(): Boolean = sendDelay.value == 0
 
     /** The screen is in view: its messages count as read, and new ones don't raise a notification. */
     fun onShown() {
+        shown = true
         active.enter(threadId)
         local.update { it.copy(isDefault = SmsRole.isHeld(application), sims = sims.active()) }
         viewModelScope.launch {
@@ -236,7 +267,10 @@ class ConversationViewModel @AssistedInject constructor(
         }
     }
 
-    fun onHidden() = active.leave(threadId)
+    fun onHidden() {
+        shown = false
+        active.leave(threadId)
+    }
 
     /** Loads the next page of older messages; called when the chat is scrolled to its top. */
     fun loadOlder() {
@@ -265,41 +299,55 @@ class ConversationViewModel @AssistedInject constructor(
         val state = uiState.value
         val body = text.trim()
         if (body.isEmpty() && state.attachments.isEmpty()) return false
-        val addresses = state.people.map { it.number }
-        if (addresses.isEmpty()) return false
+        if (state.people.isEmpty()) return false
         local.update { it.copy(attachments = emptyList()) }
         saveDraft("")
+        dispatch(state, body, state.attachments)
+        return true
+    }
+
+    /**
+     * Sends a voice message the moment its recording ends, apart from anything typed or attached.
+     * With nobody to send to yet it waits among the attachments, so the recording isn't lost.
+     */
+    fun sendVoice(recording: Uri) {
+        val state = uiState.value
+        if (state.people.isNotEmpty()) dispatch(state, "", listOf(recording)) else addAttachments(listOf(recording))
+    }
+
+    private fun dispatch(state: ConversationUiState, body: String, attachments: List<Uri>) {
+        val addresses = state.people.map { it.number }
+        sounds.playSent()
         // In the app's scope: leaving the screen right after Send must not stop the message.
         appScope.launch {
             val wait = settings.messagingSettings.first().sendDelaySeconds
             if (wait > 0) {
                 // Kept in the database while it waits, so it still goes if the app is closed meanwhile.
                 val id = try {
-                    scheduler.hold(threadId, addresses, body, state.attachments, state.sim, wait)
+                    scheduler.hold(threadId, addresses, body, attachments, state.sim, wait)
                 } catch (e: MessageNotSent) {
-                    failures.emit(SendFailure(e.reason, body, state.attachments))
+                    failures.emit(SendFailure(e.reason, body, attachments))
                     return@launch
                 } catch (e: Exception) {
                     Log.w(TAG, "Could not hold the message", e)
-                    failures.emit(SendFailure(MessageNotSent.Reason.Failed, body, state.attachments))
+                    failures.emit(SendFailure(MessageNotSent.Reason.Failed, body, attachments))
                     return@launch
                 }
-                held.emit(HeldMessage(id, body, state.attachments, wait))
+                held.emit(HeldMessage(id, body, attachments, wait))
                 delay(wait * MILLIS_PER_SECOND)
                 scheduler.sendNow(id)
                 return@launch
             }
             try {
-                sending.send(threadId, addresses, body, state.attachments, state.sim)
+                sending.send(threadId, addresses, body, attachments, state.sim)
             } catch (e: MessageNotSent) {
                 Log.w(TAG, "Could not send", e)
-                failures.emit(SendFailure(e.reason, body, state.attachments))
+                failures.emit(SendFailure(e.reason, body, attachments))
             } catch (e: Exception) {
                 Log.w(TAG, "Could not send", e)
-                failures.emit(SendFailure(MessageNotSent.Reason.Failed, body, state.attachments))
+                failures.emit(SendFailure(MessageNotSent.Reason.Failed, body, attachments))
             }
         }
-        return true
     }
 
     /** Takes back a message still held after Send; true if it hadn't started going yet. */

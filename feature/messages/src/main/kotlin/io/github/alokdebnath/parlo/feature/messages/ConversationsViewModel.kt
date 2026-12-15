@@ -238,11 +238,15 @@ class ConversationsViewModel @AssistedInject constructor(
             isDefault = access.second,
             items = inFolder,
             shown = shown,
-            hits = if (searchFilters.any { it.messageFilter == null }) {
-                val threads = chosen.mapTo(HashSet()) { it.key }
-                hits.filter { it.threadId in threads }
-            } else {
-                hits
+            hits = when {
+                folder != ConversationFolder.Inbox -> emptyList()
+
+                searchFilters.any { it.messageFilter == null } -> {
+                    val threads = chosen.mapTo(HashSet()) { it.key }
+                    hits.filter { it.threadId in threads }
+                }
+
+                else -> hits
             },
             filter = filter,
             filters = filters,

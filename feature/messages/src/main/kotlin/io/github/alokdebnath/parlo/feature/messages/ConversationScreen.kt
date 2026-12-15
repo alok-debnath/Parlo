@@ -441,6 +441,7 @@ private fun ChatComposer(
     onSetUp: () -> Unit,
     viewModel: ConversationViewModel,
 ) {
+    val simpleCharacters by viewModel.simpleCharacters.collectAsStateWithLifecycle()
     AnimatedContent(
         targetState = when {
             !state.isDefault -> ComposerMode.NotDefault
@@ -462,6 +463,9 @@ private fun ChatComposer(
                 onRemoveAttachment = viewModel::removeAttachment,
                 onSend = onSend,
                 onSchedule = onSchedule,
+                onAttach = viewModel::addAttachments,
+                onVoiceMessage = viewModel::sendVoice,
+                simpleCharacters = simpleCharacters,
                 quickReplies = state.quickReplies,
                 onQuickReply = { reply -> draft.edit { replace(0, length, reply) } },
             )
@@ -746,6 +750,10 @@ private const val NEAR_BOTTOM = 2
 internal class ChatTextScale(private val save: (Float) -> Unit, initial: Float) {
     val live = mutableFloatStateOf(initial)
     private var pinching = false
+    private var lastSaved = initial
+
+    /** A size sent to be saved that has not come back yet; echoes of older sizes must not pull the text back. */
+    private var pendingSave: Float? = null
 
     fun pinch(scale: Float) {
         pinching = true
@@ -755,10 +763,17 @@ internal class ChatTextScale(private val save: (Float) -> Unit, initial: Float) 
     fun pinchEnded(scale: Float) {
         pinching = false
         live.floatValue = scale
+        // Saving the size already stored changes nothing, so nothing would ever echo to clear it.
+        pendingSave = scale.takeIf { it != lastSaved }
         save(scale)
     }
 
     suspend fun follow(saved: Float) {
+        lastSaved = saved
+        pendingSave?.let { pending ->
+            if (saved == pending) pendingSave = null
+            return
+        }
         if (!pinching) {
             animate(live.floatValue, saved, animationSpec = ParloMotion.gentle()) { value, _ ->
                 if (!pinching) live.floatValue = value

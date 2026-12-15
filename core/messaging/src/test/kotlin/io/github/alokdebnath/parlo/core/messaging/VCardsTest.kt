@@ -30,4 +30,12 @@ class VCardsTest {
     fun `text that is no card reads as nothing`() {
         assertNull(VCards.parse("hello there"))
     }
+
+    @Test
+    fun `quoted-printable values are decoded`() {
+        val card = "BEGIN:VCARD\nVERSION:2.1\n" +
+            "FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Ren=C3=A9 =\n=C3=89mile\n" +
+            "TEL;CELL:12345\nEND:VCARD"
+        assertEquals(VCardContact("Ren\u00e9 \u00c9mile", listOf("12345"), emptyList()), VCards.parse(card))
+    }
 }

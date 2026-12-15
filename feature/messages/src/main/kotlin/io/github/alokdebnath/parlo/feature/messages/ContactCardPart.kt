@@ -38,6 +38,8 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 import io.github.alokdebnath.parlo.core.messaging.VCardContact
 import io.github.alokdebnath.parlo.core.messaging.VCards
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -52,7 +54,9 @@ internal fun ContactCardPart(uri: Uri, modifier: Modifier = Modifier) {
     val contact by produceState<VCardContact?>(null, uri) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                context.contentResolver.openInputStream(uri)?.use {
+                    it.readUpTo(MAX_CARD_BYTES).toString(Charsets.UTF_8)
+                }
             }.getOrNull()?.let(VCards::parse)
         }
     }
@@ -122,3 +126,19 @@ private fun addToContacts(context: android.content.Context, card: VCardContact) 
         // No contacts app to receive it.
     }
 }
+
+private fun InputStream.readUpTo(max: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val chunk = ByteArray(CHUNK_BYTES)
+    while (out.size() < max) {
+        val read = read(chunk, 0, minOf(chunk.size, max - out.size()))
+        if (read < 0) break
+        out.write(chunk, 0, read)
+    }
+    return out.toByteArray()
+}
+
+private const val CHUNK_BYTES = 8192
+
+/** A contact card is a few hundred bytes; anything much larger isn't one worth reading whole. */
+private const val MAX_CARD_BYTES = 256 * 1024

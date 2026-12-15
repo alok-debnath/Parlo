@@ -28,8 +28,8 @@ class MessageSounds @Inject internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ready = ConcurrentHashMap.newKeySet<Int>()
 
-    /** A clip asked for while it was still loading, played the moment it is ready. */
-    @Volatile private var waiting = 0
+    /** Clips asked for while still loading, played the moment each is ready. */
+    private val waiting = ConcurrentHashMap.newKeySet<Int>()
     private var pool: SoundPool? = null
     private var sent = 0
     private var received = 0
@@ -45,7 +45,7 @@ class MessageSounds @Inject internal constructor(
             if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return@launch
             val pool = poolOrNull() ?: return@launch
             val id = sound()
-            if (id in ready) pool.play(id, VOLUME, VOLUME, 1, 0, 1f) else waiting = id
+            if (id in ready) pool.play(id, VOLUME, VOLUME, 1, 0, 1f) else waiting += id
         }
     }
 
@@ -66,8 +66,7 @@ class MessageSounds @Inject internal constructor(
                     created.setOnLoadCompleteListener { _, id, status ->
                         if (status != 0) return@setOnLoadCompleteListener
                         ready += id
-                        if (waiting == id) {
-                            waiting = 0
+                        if (waiting.remove(id)) {
                             created.play(id, VOLUME, VOLUME, 1, 0, 1f)
                         }
                     }

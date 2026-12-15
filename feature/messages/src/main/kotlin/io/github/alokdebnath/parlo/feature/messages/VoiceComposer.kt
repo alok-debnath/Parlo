@@ -70,6 +70,11 @@ internal class VoiceState(
     private val onFailure: (String) -> Unit,
     private val failedText: String,
 ) {
+    init {
+        // The recorder stops itself at the limit; end the message then, keeping what was said.
+        recorder.onLimitReached = ::finish
+    }
+
     var recording by mutableStateOf(false)
         private set
 
@@ -147,8 +152,9 @@ internal fun rememberStartRecording(state: VoiceState): () -> Unit {
     val context = LocalContext.current
     val messenger = rememberMessenger()
     val denied = stringResource(R.string.feature_messages_voice_denied)
+    val settingsLabel = stringResource(R.string.feature_messages_permission_open_settings)
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) state.begin() else messenger.show(denied)
+        if (granted) state.begin() else messenger.show(denied, settingsLabel) { openAppSettings(context) }
     }
     return {
         val held = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
