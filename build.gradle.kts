@@ -12,17 +12,17 @@ plugins {
 spotless {
     kotlin {
         target("**/*.kt")
-        targetExclude("**/build/**")
+        targetExclude("**/build/**", ".claude/**")
         ktlint(libs.versions.ktlint.get())
     }
     kotlinGradle {
         target("**/*.kts")
-        targetExclude("**/build/**")
+        targetExclude("**/build/**", ".claude/**")
         ktlint(libs.versions.ktlint.get())
     }
     format("misc") {
         target("**/*.md", "**/*.xml", "**/*.toml", ".gitignore", ".editorconfig")
-        targetExclude("**/build/**", "**/schemas/**")
+        targetExclude("**/build/**", "**/schemas/**", ".claude/**")
         trimTrailingWhitespace()
         endWithNewline()
     }

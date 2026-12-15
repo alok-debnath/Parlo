@@ -191,7 +191,6 @@ internal class DataStoreSettingsRepository @Inject constructor(
             prefs[Keys.deleteOffersAfter] = next.deleteOffersAfterDays
             prefs[Keys.messageSounds] = next.sounds
             prefs[Keys.simpleCharacters] = next.simpleCharacters
-            prefs[Keys.linkPreviews] = next.linkPreviews
             prefs[Keys.textScale] = next.textScale.coerceIn(MessagingSettings.TEXT_SCALES)
         }
     }
@@ -211,7 +210,6 @@ internal class DataStoreSettingsRepository @Inject constructor(
                 (this[Keys.deleteOffersAfter] ?: 0).takeIf { it in MessagingSettings.OFFER_LIFETIMES } ?: 0,
             sounds = this[Keys.messageSounds] ?: defaults.sounds,
             simpleCharacters = this[Keys.simpleCharacters] ?: defaults.simpleCharacters,
-            linkPreviews = this[Keys.linkPreviews] ?: defaults.linkPreviews,
             textScale = (this[Keys.textScale] ?: defaults.textScale).coerceIn(MessagingSettings.TEXT_SCALES),
         )
     }
@@ -396,7 +394,6 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val deleteOffersAfter = intPreferencesKey("messages_delete_offers_after_days")
         val messageSounds = booleanPreferencesKey("messages_sounds")
         val simpleCharacters = booleanPreferencesKey("messages_simple_characters")
-        val linkPreviews = booleanPreferencesKey("messages_link_previews")
         val textScale = floatPreferencesKey("messages_text_scale")
     }
 

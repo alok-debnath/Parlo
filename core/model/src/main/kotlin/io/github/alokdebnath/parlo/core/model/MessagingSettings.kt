@@ -20,8 +20,6 @@ data class MessagingSettings(
     val sounds: Boolean = true,
     /** Accented and special letters are sent as plain ones, so more fit in one text. */
     val simpleCharacters: Boolean = false,
-    /** Links show a preview (title and picture), fetched from the linked site. Off by default: it visits the site. */
-    val linkPreviews: Boolean = false,
     /** How large the chat's text is, as a multiple of the normal size; pinching the chat changes it. */
     val textScale: Float = 1f,
 ) {
