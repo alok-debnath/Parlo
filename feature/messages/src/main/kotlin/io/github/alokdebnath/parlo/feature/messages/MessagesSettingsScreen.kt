@@ -5,8 +5,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,6 +43,7 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.messaging.SmsRole
 import io.github.alokdebnath.parlo.core.model.MessagingSettings
 import java.time.LocalDate
+import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -72,6 +76,7 @@ fun MessagesSettingsScreen(
     val sendingHeader = stringResource(R.string.feature_messages_settings_sending)
     val receivingHeader = stringResource(R.string.feature_messages_settings_receiving)
     val protectionHeader = stringResource(R.string.feature_messages_settings_protection)
+    val chatHeader = stringResource(R.string.feature_messages_settings_chat)
     val backupHeader = stringResource(R.string.feature_messages_settings_backup)
     val delayHeader = stringResource(R.string.feature_messages_send_delay)
     val codesHeader = stringResource(R.string.feature_messages_delete_codes)
@@ -183,6 +188,49 @@ fun MessagesSettingsScreen(
                     onClick = onOpenQuickReplies,
                 )
             },
+        )
+        cardGroup(
+            key = "chat",
+            header = chatHeader,
+            rows = listOf<@Composable () -> Unit>(
+                {
+                    SwitchRow(
+                        title = stringResource(R.string.feature_messages_sounds),
+                        subtitle = stringResource(R.string.feature_messages_sounds_summary),
+                        checked = settings.sounds,
+                        onCheckedChange = { on -> viewModel.update { it.copy(sounds = on) } },
+                    )
+                },
+                {
+                    SwitchRow(
+                        title = stringResource(R.string.feature_messages_simple_characters),
+                        subtitle = stringResource(R.string.feature_messages_simple_characters_summary),
+                        checked = settings.simpleCharacters,
+                        onCheckedChange = { on -> viewModel.update { it.copy(simpleCharacters = on) } },
+                    )
+                },
+                {
+                    val percent = (settings.textScale * 100).roundToInt()
+                    ParloRow(
+                        title = stringResource(R.string.feature_messages_text_size),
+                        subtitle = stringResource(R.string.feature_messages_text_size_summary),
+                        value = stringResource(R.string.feature_messages_text_size_value, percent),
+                        trailing = {
+                            AnimatedVisibility(
+                                visible = percent != 100,
+                                enter = fadeIn(ParloMotion.standard()) + expandHorizontally(),
+                                exit = fadeOut(ParloMotion.standard()) + shrinkHorizontally(),
+                            ) {
+                                ParloButton(
+                                    text = stringResource(R.string.feature_messages_text_size_reset),
+                                    onClick = { viewModel.update { it.copy(textScale = 1f) } },
+                                    style = ButtonStyle.Text,
+                                )
+                            }
+                        },
+                    )
+                },
+            ),
         )
         cardGroup(
             key = "delete-codes",

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_messages_settings_chat">Chats</string>
+    <string name="feature_messages_sounds">Sounds</string>
+    <string name="feature_messages_sounds_summary">A soft sound as a message goes, and as one arrives in the open chat</string>
+    <string name="feature_messages_simple_characters">Use simple characters</string>
+    <string name="feature_messages_simple_characters_summary">Sends accented letters as plain ones, so more fit in one text</string>
+    <string name="feature_messages_text_size">Chat text size</string>
+    <string name="feature_messages_text_size_summary">Pinch a chat to change it</string>
+    <string name="feature_messages_text_size_value">%1$d%%</string>
+    <string name="feature_messages_text_size_reset">Reset to 100%%</string>
+</resources>
