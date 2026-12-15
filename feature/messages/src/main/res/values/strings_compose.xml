@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_messages_attach_camera">Camera</string>
+    <string name="feature_messages_attach_contact">Contact</string>
+    <string name="feature_messages_attach_location">Location</string>
+    <string name="feature_messages_attach_camera_unavailable">There is no camera app to take a photo with.</string>
+    <string name="feature_messages_attach_contact_unreadable">Couldn’t read that contact.</string>
+    <string name="feature_messages_attachment_audio">Voice message</string>
+    <string name="feature_messages_attachment_contact">Contact card</string>
+    <string name="feature_messages_attachment_file">File</string>
+
+    <string name="feature_messages_location_title">Send your location?</string>
+    <string name="feature_messages_location_message">Parlo needs to know where you are right now to put a map link in your message. It uses your location once and doesn’t keep it.</string>
+    <string name="feature_messages_location_allow">Continue</string>
+    <string name="feature_messages_location_denied">Location access is off, so Parlo can’t add where you are. You can turn it on in the phone’s settings.</string>
+    <string name="feature_messages_location_finding">Finding your location…</string>
+    <string name="feature_messages_location_failed">Couldn’t find your location. Check that location is on and try again.</string>
+
+    <string name="feature_messages_voice_record">Record a voice message</string>
+    <string name="feature_messages_voice_recording">Recording, %1$s</string>
+    <string name="feature_messages_voice_cancel">Delete recording</string>
+    <string name="feature_messages_voice_send">Add voice message</string>
+    <string name="feature_messages_voice_denied">Parlo needs the microphone to record a voice message. You can allow it in the phone’s settings.</string>
+    <string name="feature_messages_voice_failed">Couldn’t record. Another app may be using the microphone.</string>
+    <string name="feature_messages_voice_limit">Voice messages stop at %1$s so they fit in a picture message.</string>
+
+    <string name="feature_messages_audio_play">Play voice message</string>
+    <string name="feature_messages_audio_pause">Pause voice message</string>
+    <string name="feature_messages_audio_unavailable">Can’t play this voice message</string>
+    <string name="feature_messages_audio_position">Position in the voice message</string>
+
+    <string name="feature_messages_contact_card_add">Add to contacts</string>
+    <string name="feature_messages_contact_card_unreadable">Contact card</string>
+</resources>

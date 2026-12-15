@@ -10,9 +10,11 @@ import android.provider.Telephony.TextBasedSmsColumns
 import android.provider.Telephony.Threads
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -20,11 +22,20 @@ import kotlinx.coroutines.withContext
  * "Sending", and [SmsStatusReceiver] moves it to Sent or Failed when the network answers.
  */
 @Singleton
-internal class SmsSender @Inject constructor(@ApplicationContext private val context: Context) {
+internal class SmsSender @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settings: SettingsRepository,
+) {
 
-    /** Sends [text] to [address] and returns the stored message; throws [MessageNotSent] if the store refused it. */
-    suspend fun send(address: String, text: String, subscriptionId: Int?, deliveryReport: Boolean): Uri =
+    /** Sends [message] to [address] and returns the stored message; throws [MessageNotSent] if the store refused it. */
+    suspend fun send(address: String, message: String, subscriptionId: Int?, deliveryReport: Boolean): Uri =
         withContext(Dispatchers.IO) {
+            // With "simple characters" on, what is stored and sent is the plain version.
+            val text = if (settings.messagingSettings.first().simpleCharacters) {
+                SimpleCharacters.simplify(message)
+            } else {
+                message
+            }
             val thread = runCatching { Threads.getOrCreateThreadId(context, address) }
                 .getOrElse { throw MessageNotSent(MessageNotSent.Reason.NotDefaultApp, it) }
             val values = ContentValues().apply {
