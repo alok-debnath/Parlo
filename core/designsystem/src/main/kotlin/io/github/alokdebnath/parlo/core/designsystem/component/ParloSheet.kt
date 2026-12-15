@@ -24,9 +24,9 @@ private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
 /**
  * A One UI bottom sheet: 28dp top corners on an opaque surface and a drag handle. [content]
- * gets a `close` that slides the sheet away first, then runs [onHidden] and the chosen action, so
- * picking an option never snaps the sheet off. It takes the overlay colour ([Backdrop.Overlay]),
- * which the call screen's colours make opaque.
+ * gets a `close` that runs the chosen action at once while the sheet slides away, then calls
+ * [onHidden], so picking an option takes effect without a wait and never snaps the sheet off. It takes the overlay
+ * colour ([Backdrop.Overlay]), which the call screen's colours make opaque.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,12 +41,11 @@ fun ParloSheet(
     val close: (() -> Unit) -> Unit = { action ->
         if (!closing) {
             closing = true
-            scope.launch { sheet.hide() }.invokeOnCompletion { cause ->
-                // Cancelled (the sheet left the screen first): nothing was chosen.
-                if (cause == null) {
-                    onHidden()
-                    action()
-                }
+            action()
+            scope.launch { sheet.hide() }.invokeOnCompletion {
+                // Also when the sheet left the screen first (the action navigated away), so the
+                // caller's "showing" state is cleared and the sheet doesn't come back with the screen.
+                onHidden()
                 // Ready for the next opening, should the caller keep the sheet composed.
                 closing = false
             }

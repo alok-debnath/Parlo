@@ -240,7 +240,8 @@ class ContactsViewModel @Inject constructor(
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
-            lastShown?.takeIf { hasPermission() } ?: ContactsUiState(),
+            lastShown?.takeIf { hasPermission() }
+                ?: hasPermission().let { ContactsUiState(loading = it, hasPermission = it) },
         )
 
     fun refreshPermission() {

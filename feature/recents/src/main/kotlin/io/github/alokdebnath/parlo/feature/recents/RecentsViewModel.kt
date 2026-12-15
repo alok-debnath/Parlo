@@ -369,7 +369,8 @@ class RecentsViewModel @Inject constructor(
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
-            lastShown?.takeIf { hasPermission() } ?: RecentsUiState(),
+            lastShown?.takeIf { hasPermission() }
+                ?: hasPermission().let { RecentsUiState(loading = it, hasPermission = it) },
         )
 
     private data class ViewOptions(

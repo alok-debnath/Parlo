@@ -385,7 +385,7 @@ private fun NumberDisplay(number: String, name: String?, matchCount: Int, scroll
         AnimatedVisibility(
             visible = scrollable && matchCount > 0,
             enter = expandVertically(ParloMotion.gentle()) + fadeIn(ParloMotion.standard()),
-            exit = shrinkVertically(ParloMotion.gentle()) + fadeOut(ParloMotion.standard()),
+            exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
         ) {
             Text(
                 matchesText,

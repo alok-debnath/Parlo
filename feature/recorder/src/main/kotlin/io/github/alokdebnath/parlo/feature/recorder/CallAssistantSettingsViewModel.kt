@@ -106,7 +106,15 @@ class CallAssistantSettingsViewModel @Inject constructor(
             defaultTexts = texts,
             message = notice,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallAssistantUiState())
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        // What is already in memory, so the first frame shows the real toggles and set-up state.
+        CallAssistantUiState(
+            settings = settings.snapshot.value?.assistant ?: CallAssistantSettings(),
+            recorderSetUp = recorder.state.value.availability != RecorderAvailability.NotSetUp,
+        ),
+    )
 
     init {
         viewModelScope.launch {

@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,8 +78,8 @@ internal class MessageAction(
  * The menu of a long-pressed message, as in iMessage: the chat behind blurs and dims, a copy of the
  * bubble lifts off it with a shadow, and a card of actions opens beside it, under the bubble or over
  * it, on the bubble's side. [progress] (0 hidden, 1 open) is driven here: it opens when this enters
- * and closes when the menu is dismissed or an action is chosen, which runs once the menu has
- * closed; [onClosed] then ends the hold. The caller reads the same [progress] to blur the chat.
+ * and closes when the menu is dismissed or an action is chosen, which runs at once while the
+ * menu closes; [onClosed] then ends the hold. The caller reads the same [progress] to blur the chat.
  * [bubble] draws the message, given how far it is lifted.
  */
 @Composable
@@ -92,18 +93,35 @@ internal fun MessageActionOverlay(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var closing by remember { mutableStateOf(false) }
-    val close: (() -> Unit) -> Unit = { then ->
+    // Set when the message is being deleted: the lifted copy shrinks away instead of settling back.
+    var vanishing by remember { mutableStateOf(false) }
+    // How far the copy had lifted when the delete began, so choosing mid-opening doesn't make it jump.
+    var liftAtVanish by remember { mutableFloatStateOf(1f) }
+    val close: () -> Unit = {
         if (!closing) {
             closing = true
             scope.launch {
-                progress.animateTo(0f, ParloMotion.standard())
-                then()
-                onClosed()
+                // Ended even when the screen goes first (Forward leaves it), so the held message
+                // isn't left hidden for when the chat comes back.
+                try {
+                    progress.animateTo(0f, ParloMotion.standard())
+                } finally {
+                    onClosed()
+                }
             }
         }
     }
+    // Every choice acts at once, while the menu closes; a deleted message shrinks away meanwhile.
+    val choose: (MessageAction) -> Unit = { action ->
+        if (!closing) {
+            liftAtVanish = progress.value.coerceIn(0f, 1f)
+            vanishing = action.destructive
+            action.onClick()
+            close()
+        }
+    }
     LaunchedEffect(Unit) { progress.animateTo(1f, ParloMotion.standard()) }
-    BackHandler(enabled = !closing) { close {} }
+    BackHandler(enabled = !closing) { close() }
 
     val scrim = MaterialTheme.colorScheme.scrim
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -142,15 +160,28 @@ internal fun MessageActionOverlay(
                 indication = null,
                 onClickLabel = closeLabel,
                 role = Role.Button,
-            ) { close {} },
+            ) { close() },
     ) {
         // The bubble rises from where it was to where the menu has room for it.
         Box(
             Modifier
                 .offset {
-                    IntOffset(bounds.left.roundToInt(), lerp(bounds.top, placement.rowTop, progress.value).roundToInt())
+                    IntOffset(
+                        bounds.left.roundToInt(),
+                        // A deleted message fades where it was lifted to, rather than drifting back.
+                        lerp(bounds.top, placement.rowTop, if (vanishing) liftAtVanish else progress.value)
+                            .roundToInt(),
+                    )
                 }
                 .width(with(density) { bounds.width.toDp() })
+                .graphicsLayer {
+                    if (vanishing) {
+                        val p = progress.value.coerceIn(0f, 1f)
+                        alpha = p
+                        scaleX = VANISH_SCALE + (1f - VANISH_SCALE) * p
+                        scaleY = scaleX
+                    }
+                }
                 // The real bubble is still in the chat, to TalkBack; this one is only its picture.
                 .clearAndSetSemantics {},
         ) {
@@ -173,7 +204,7 @@ internal fun MessageActionOverlay(
                 .semantics { paneTitle = menuLabel }
                 .padding(vertical = CARD_PADDING),
         ) {
-            actions.forEach { action -> ActionRow(action, onClick = { close(action.onClick) }) }
+            actions.forEach { action -> ActionRow(action, onClick = { choose(action) }) }
         }
     }
 }
@@ -231,3 +262,6 @@ private val GAP = 10.dp
 private val EDGE = 12.dp
 private const val SCRIM_ALPHA = 0.32f
 private const val CARD_FROM_SCALE = 0.8f
+
+/** How small a deleted message shrinks as it fades away. */
+private const val VANISH_SCALE = 0.8f

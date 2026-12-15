@@ -172,7 +172,7 @@ internal fun NoticeCard(
             AnimatedVisibility(
                 visible = busy,
                 enter = fadeIn(ParloMotion.standard()) + expandHorizontally(ParloMotion.gentle()),
-                exit = fadeOut(ParloMotion.standard()) + shrinkHorizontally(ParloMotion.gentle()),
+                exit = fadeOut(ParloMotion.standard()) + shrinkHorizontally(ParloMotion.standard()),
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.padding(end = 8.dp).size(18.dp),

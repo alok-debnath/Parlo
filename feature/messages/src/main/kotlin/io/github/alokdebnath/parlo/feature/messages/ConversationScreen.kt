@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -253,14 +254,16 @@ fun ConversationScreen(
                 },
                 onLoadOlder = viewModel::loadOlder,
                 textScale = textScale,
-                modifier = Modifier.fillMaxSize().frostSource(),
+                // An opaque page inside the blurred source: the frosted bars then blur the chat over
+                // the page, and nothing sharp shows through them.
+                modifier = Modifier.fillMaxSize().frostSource().background(MaterialTheme.colorScheme.background),
             )
             Column(
                 Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .onSizeChanged { topHeight = it.height }
-                    .then(rememberFrostedSurface(MaterialTheme.colorScheme.background, FrostedSurface.Bar)),
+                    .then(rememberFrostedSurface(MaterialTheme.colorScheme.background, FrostedSurface.Popup)),
             ) {
                 ChatTopBar(
                     state = state,
@@ -299,7 +302,7 @@ fun ConversationScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .onSizeChanged { bottomHeight = it.height }
-                    .then(rememberFrostedSurface(MaterialTheme.colorScheme.background, FrostedSurface.Bar))
+                    .then(rememberFrostedSurface(MaterialTheme.colorScheme.background, FrostedSurface.Popup))
                     .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
             ) {
                 WithBubbleAccent(bubbleColors) {
@@ -623,7 +626,11 @@ private fun MessageList(
                             newestMine = message.key == newestMine,
                             entering = entering,
                             flight = flight,
-                            modifier = Modifier.animateItem(),
+                            // A deleted message fades and its gap closes briskly, not at a drift.
+                            modifier = Modifier.animateItem(
+                                fadeOutSpec = ParloMotion.press(),
+                                placementSpec = ParloMotion.standard(),
+                            ),
                         )
                     }
                 }

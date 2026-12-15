@@ -1,11 +1,8 @@
 package io.github.alokdebnath.parlo.feature.messages
 
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -13,53 +10,64 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
- * A chat bubble: a rounded body and, on the last bubble of a run, a small tail curling out of the
- * bottom corner on the sender's side, as in iMessage. The tail sits inside the shape's bounds, in a
- * [TAIL] wide strip on that side, so content needs that much extra padding there.
- * Bubbles in the middle of a run tuck their sender-side corners in, so the run reads as one.
+ * A chat bubble: a rounded body and, on the last bubble of a run, a tail sweeping out of the
+ * bottom corner on the sender's side, as in iMessage. Body and tail are one continuous outline, so
+ * there is no seam between them. The tail sits inside the shape's bounds, in a [TAIL] wide strip on
+ * that side, so content needs that much extra padding there. Bubbles in the middle of a run tuck
+ * their sender-side corners in, so the run reads as one.
  */
 internal class BubbleShape(private val mine: Boolean, private val tail: Boolean, private val first: Boolean) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val right = mine == (layoutDirection == LayoutDirection.Ltr)
-        val t = with(density) { TAIL.toPx() }
-        val big = with(density) { RADIUS.toPx() }
-        val small = with(density) { TUCK.toPx() }
-        val left = if (right) 0f else t
-        val end = if (right) size.width - t else size.width
-        // The sender-side corners: tucked in between bubbles of one run, round at its ends.
-        val senderTop = if (first) big else small
-        val senderBottom = if (tail) big else small
-        val body = RoundRect(
-            left = left,
-            top = 0f,
-            right = end,
-            bottom = size.height,
-            topLeftCornerRadius = CornerRadius(if (right) big else senderTop),
-            topRightCornerRadius = CornerRadius(if (right) senderTop else big),
-            bottomRightCornerRadius = CornerRadius(if (right) senderBottom else big),
-            bottomLeftCornerRadius = CornerRadius(if (right) big else senderBottom),
-        )
-        val path = Path().apply { addRoundRect(body) }
-        if (!tail) return Outline.Generic(path)
+        val w = size.width
         val h = size.height
-        val lift = minOf(big, h / 2)
-        val tailPath = Path().apply {
-            if (right) {
-                moveTo(end - lift, h)
-                quadraticTo(end, h, end, h - lift)
-                lineTo(end, h - lift * 1.4f)
-                quadraticTo(end + t * 0.15f, h - lift * 0.2f, size.width, h)
-                quadraticTo(end - t * 0.4f, h, end - lift, h)
+        val t = with(density) { TAIL.toPx() }
+        val r = minOf(with(density) { RADIUS.toPx() }, h / 2, (w - t) / 2).coerceAtLeast(0f)
+        val tuck = minOf(with(density) { TUCK.toPx() }, r)
+
+        // Drawn for a bubble on the right; mirrored for the left.
+        fun x(value: Float) = if (right) value else w - value
+        val end = w - t
+        val senderTop = if (first) r else tuck
+        val senderBottom = if (tail) r else tuck
+        val path = Path().apply {
+            moveTo(x(r), 0f)
+            lineTo(x(end - senderTop), 0f)
+            corner(::x, end - senderTop, 0f, end, senderTop, clockwiseFromTop = true)
+            if (tail) {
+                lineTo(x(end), h - senderBottom)
+                // The side sweeps down and out to a point at the bottom of the strip; the bottom runs
+                // straight back from it.
+                cubicTo(x(end), h - senderBottom * 0.35f, x(end + t * 0.35f), h - t * 0.12f, x(w), h)
             } else {
-                moveTo(left + lift, h)
-                quadraticTo(left, h, left, h - lift)
-                lineTo(left, h - lift * 1.4f)
-                quadraticTo(left - t * 0.15f, h - lift * 0.2f, 0f, h)
-                quadraticTo(left + t * 0.4f, h, left + lift, h)
+                lineTo(x(end), h - senderBottom)
+                corner(::x, end, h - senderBottom, end - senderBottom, h, clockwiseFromTop = false)
             }
+            lineTo(x(r), h)
+            cubicTo(x(r * (1 - K)), h, x(0f), h - r * (1 - K), x(0f), h - r)
+            lineTo(x(0f), r)
+            cubicTo(x(0f), r * (1 - K), x(r * (1 - K)), 0f, x(r), 0f)
             close()
         }
-        return Outline.Generic(Path.combine(PathOperation.Union, path, tailPath))
+        return Outline.Generic(path)
+    }
+
+    /** A quarter circle from ([x0], [y0]) to ([x1], [y1]), as a cubic, in the mirrored space of [x]. */
+    private fun Path.corner(
+        x: (Float) -> Float,
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        clockwiseFromTop: Boolean,
+    ) {
+        if (clockwiseFromTop) {
+            // Along the top, turning down the side.
+            cubicTo(x(x0 + (x1 - x0) * K), y0, x(x1), y1 - (y1 - y0) * K, x(x1), y1)
+        } else {
+            // Down the side, turning along the bottom.
+            cubicTo(x(x0), y0 + (y1 - y0) * K, x(x1 + (x0 - x1) * K), y1, x(x1), y1)
+        }
     }
 
     override fun equals(other: Any?): Boolean =
@@ -71,5 +79,8 @@ internal class BubbleShape(private val mine: Boolean, private val tail: Boolean,
         val TAIL: Dp = 6.dp
         val RADIUS: Dp = 20.dp
         private val TUCK: Dp = 6.dp
+
+        /** How far along a quarter circle's tangents its cubic's control points sit. */
+        private const val K = 0.5523f
     }
 }

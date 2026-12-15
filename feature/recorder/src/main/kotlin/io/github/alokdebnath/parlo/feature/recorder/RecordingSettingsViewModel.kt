@@ -142,7 +142,17 @@ class RecordingSettingsViewModel @Inject constructor(
                 helperGuide = guideState.helperGuide,
             )
         }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordingSettingsUiState())
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                // What is already in memory, so the first frame is not a "not set up" page that then flips.
+                RecordingSettingsUiState(
+                    recorder = recorder.state.value,
+                    autoPair = autoPair.status.value,
+                    assistantEnabled = settings.snapshot.value?.assistant?.enabled ?: false,
+                    assistantRingSeconds = settings.snapshot.value?.assistant?.ringSeconds ?: 0,
+                ),
+            )
 
     init {
         // A problem belongs to the step it happened on: once that step is behind the user, it goes.
