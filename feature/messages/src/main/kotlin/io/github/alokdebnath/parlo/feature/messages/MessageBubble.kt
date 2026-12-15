@@ -61,10 +61,12 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
 import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
+import io.github.alokdebnath.parlo.core.messaging.insight.Due
 import io.github.alokdebnath.parlo.core.messaging.insight.Sender
 import io.github.alokdebnath.parlo.core.messaging.insight.Transaction
 import io.github.alokdebnath.parlo.core.messaging.insight.TransactionDirection
 import io.github.alokdebnath.parlo.core.messaging.insight.findOneTimeCode
+import io.github.alokdebnath.parlo.core.messaging.insight.parseDue
 import io.github.alokdebnath.parlo.core.messaging.insight.parseSender
 import io.github.alokdebnath.parlo.core.messaging.insight.parseTransaction
 import io.github.alokdebnath.parlo.core.model.DeliveryState
@@ -82,6 +84,8 @@ internal fun MessageBubble(
     onRetry: () -> Unit,
     onDownload: () -> Unit,
     modifier: Modifier = Modifier,
+    starred: Boolean = false,
+    onRemind: (Due) -> Unit = {},
 ) {
     val message = row.message
     val mine = !message.isIncoming
@@ -198,7 +202,23 @@ internal fun MessageBubble(
         Reactions(row.reactions)
         val code = remember(message.body) { if (mine) null else findOneTimeCode(message.body) }
         code?.let { CopyCodeChip(it) }
-        MessageStatus(message, show = row.lastInGroup || message.failed || message.isSending)
+        // A bill or a pack about to run out: one tap sets a reminder for the day before.
+        val due = remember(message.body, message.dateMillis) {
+            if (mine || parseSender(message.address) is Sender.Phone) {
+                null
+            } else {
+                parseDue(message.body, message.dateMillis.toLocalDate())?.takeIf {
+                    reminderTime(it.dueDate, java.time.LocalDateTime.now()) !=
+                        null
+                }
+            }
+        }
+        due?.let { RemindChip(it, onClick = { onRemind(it) }) }
+        MessageStatus(
+            message,
+            show = row.lastInGroup || message.failed || message.isSending || starred,
+            starred = starred,
+        )
     }
 }
 
@@ -226,6 +246,37 @@ private fun Reactions(reactions: List<String>) {
                 Text(if (count > 1) "$emoji$count" else emoji, style = MaterialTheme.typography.labelMedium)
             }
         }
+    }
+}
+
+/** Offers a reminder for what a message says is due, naming the date. */
+@Composable
+private fun RemindChip(due: Due, onClick: () -> Unit) {
+    val date = remember(due.dueDate) {
+        due.dueDate.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM))
+    }
+    Row(
+        Modifier
+            .padding(top = 4.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page))
+            .pressable(onClick = onClick, pressedScale = PressScale.Button)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            ParloIcons.ClockCircle,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            stringResource(R.string.feature_messages_remind_me, date),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
@@ -312,7 +363,7 @@ internal fun formatMoney(amount: java.math.BigDecimal, currency: String?): Strin
 }
 
 @Composable
-private fun MessageStatus(message: Message, show: Boolean) {
+private fun MessageStatus(message: Message, show: Boolean, starred: Boolean) {
     val time = rememberTimeOfDay(message.dateMillis)
     val text = when {
         message.failed && !message.isIncoming -> stringResource(R.string.feature_messages_status_failed)
@@ -329,16 +380,30 @@ private fun MessageStatus(message: Message, show: Boolean) {
         enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
         exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
     ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (message.failed && !message.isIncoming) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AnimatedVisibility(
+                visible = starred,
+                enter = scaleIn(ParloMotion.bouncy()) + fadeIn(ParloMotion.standard()),
+                exit = scaleOut(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+            ) {
+                Icon(
+                    ParloIcons.StarFill,
+                    contentDescription = stringResource(R.string.feature_messages_starred),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 14.dp).size(12.dp),
+                )
+            }
+            Text(
+                text,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (message.failed && !message.isIncoming) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp),
+            )
+        }
     }
 }
 

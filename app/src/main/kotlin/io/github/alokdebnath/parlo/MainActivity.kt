@@ -30,6 +30,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.LocalContentReady
 import io.github.alokdebnath.parlo.core.designsystem.component.ProvideBlurEffects
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
 import io.github.alokdebnath.parlo.core.messaging.MessageAddresses
+import io.github.alokdebnath.parlo.core.messaging.MessageScheduler
 import io.github.alokdebnath.parlo.core.messaging.MessagesRepository
 import io.github.alokdebnath.parlo.core.messaging.SmsRole
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
@@ -56,6 +57,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var permissionsChanged: PermissionsChanged
 
     @Inject lateinit var messages: MessagesRepository
+
+    @Inject lateinit var scheduler: MessageScheduler
 
     /** The permissions the shared readers depend on, as last seen; a change restarts them. */
     private var seenReadPermissions: List<Boolean>? = null
@@ -202,6 +205,15 @@ class MainActivity : ComponentActivity() {
                     StartDestination.ViewContact(id)
                 }
             }
+        } else if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            // Shared from another app: a new message with the text and files, once someone is chosen. The
+            // files are copied at once: the sharing app's permission to read them may not last that long.
+            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            val shared = sharedFiles(intent)
+            lifecycleScope.launch {
+                val kept = withContext(Dispatchers.IO) { shared.mapNotNull { scheduler.keepCopy(it) } }
+                pendingDestination.value = StartDestination.NewMessage(draft = text, attachments = kept)
+            }
         } else if (uri?.scheme?.lowercase() in MESSAGE_SCHEMES) {
             // An sms: link from another app: its conversation is looked up (or started) first.
             val addresses = MessageAddresses.fromUri(uri!!)
@@ -225,6 +237,16 @@ class MainActivity : ComponentActivity() {
             intent.toStartDestination()?.let { pendingDestination.value = it }
         }
     }
+
+    /** The files an ACTION_SEND or ACTION_SEND_MULTIPLE intent carries. */
+    private fun sharedFiles(intent: Intent): List<Uri> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            ?: listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+    } else {
+        @Suppress("DEPRECATION")
+        intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+            ?: listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+    }.orEmpty()
 
     /** The contact id behind a contacts URI: a contact, lookup or raw contact URI. */
     private fun contactIdOf(uri: Uri): Long? = runCatching {

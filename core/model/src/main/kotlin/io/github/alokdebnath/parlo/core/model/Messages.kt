@@ -22,6 +22,8 @@ data class Conversation(
     val draft: String? = null,
     /** When it went to the trash, in epoch millis; null when it isn't there. */
     val trashedAtMillis: Long? = null,
+    /** The user said it isn't spam, so it never gets a scam warning. */
+    val notSpam: Boolean = false,
 ) {
     val isGroup: Boolean get() = addresses.size > 1
 }

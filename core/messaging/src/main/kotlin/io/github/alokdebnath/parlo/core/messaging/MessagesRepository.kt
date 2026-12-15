@@ -26,6 +26,9 @@ interface MessagesRepository {
     /** Messages whose text contains [query], newest first, from every conversation. */
     suspend fun search(query: String, limit: Int = SEARCH_LIMIT): List<MessageHit>
 
+    /** Incoming texts received since [fromMillis], newest first: for summaries such as spending. */
+    suspend fun incomingTextsSince(fromMillis: Long): List<Message>
+
     /** The conversation with exactly these people, created if there is none yet. */
     suspend fun threadIdFor(addresses: Collection<String>): Long
 
@@ -41,6 +44,9 @@ interface MessagesRepository {
 
     /** Silences a conversation's notifications until [untilMillis] (Long.MAX_VALUE: for good); null unmutes. */
     suspend fun setMuted(threadId: Long, untilMillis: Long?)
+
+    /** Marks a conversation as not spam (or takes the mark back): no scam warning, never filed as likely spam. */
+    suspend fun setNotSpam(threadId: Long, notSpam: Boolean)
 
     /** Whether a conversation is muted right now. */
     suspend fun isMuted(threadId: Long): Boolean

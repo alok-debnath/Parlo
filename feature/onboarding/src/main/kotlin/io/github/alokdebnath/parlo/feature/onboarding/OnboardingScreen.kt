@@ -80,6 +80,7 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloSpacing
 import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
+import io.github.alokdebnath.parlo.core.messaging.SmsRole
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
 
 /**
@@ -113,6 +114,9 @@ fun OnboardingScreen(
     val next = { if (index == steps.lastIndex) finish(false) else viewModel.goTo(index + 1) }
     val roleRequest = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         viewModel.onRoleResult(steps)
+    }
+    val smsRoleRequest = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        viewModel.onSmsRoleResult(steps)
     }
     val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         viewModel.onPermissionsResult(steps)
@@ -191,6 +195,41 @@ fun OnboardingScreen(
                                 },
                             ),
                             onMain = { if (done || request == null) next() else roleRequest.launch(request) },
+                            quiet = if (done) null else stringResource(R.string.feature_onboarding_not_now),
+                            onQuiet = next,
+                        )
+                    }
+
+                    SetupStep.MessagesApp -> {
+                        val done = state.isDefaultSms
+                        val request = remember(context) { SmsRole.requestIntent(context) }
+                        SetupPage(
+                            icon = ParloIcons.ChatCircleDots,
+                            done = done,
+                            title = stringResource(
+                                pick(
+                                    done,
+                                    R.string.feature_onboarding_messages_done,
+                                    R.string.feature_onboarding_messages_title,
+                                ),
+                            ),
+                            body = stringResource(
+                                pick(
+                                    done,
+                                    R.string.feature_onboarding_messages_done_body,
+                                    R.string.feature_onboarding_messages_body,
+                                ),
+                            ),
+                            main = stringResource(
+                                if (done ||
+                                    request == null
+                                ) {
+                                    R.string.feature_onboarding_next
+                                } else {
+                                    R.string.feature_onboarding_messages_action
+                                },
+                            ),
+                            onMain = { if (done || request == null) next() else smsRoleRequest.launch(request) },
                             quiet = if (done) null else stringResource(R.string.feature_onboarding_not_now),
                             onQuiet = next,
                         )

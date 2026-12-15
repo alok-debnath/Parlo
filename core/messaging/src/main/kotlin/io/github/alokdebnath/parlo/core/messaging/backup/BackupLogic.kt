@@ -122,22 +122,50 @@ internal object BackupLogic {
         return trimmed.filter { it.isDigit() }.takeLast(DIGIT_TAIL)
     }
 
-    data class SmsKey(val address: String, val date: Long, val body: String, val type: Int)
+    /** An SMS is identified by sender, time, direction and a hash of its text (so 50k keys stay small). */
+    data class SmsKey(val address: String, val date: Long, val type: Int, val bodyHash: Int)
 
-    fun smsKey(sms: SmsRecord) = SmsKey(addressKey(sms.address), sms.date, sms.body, sms.type)
+    fun smsKey(address: String, date: Long, type: Int, body: String) =
+        SmsKey(addressKey(address), date, type, body.hashCode())
 
-    /** A picture message is already there when one has the same second, box and, when known, message id. */
+    fun smsKey(sms: SmsRecord) = smsKey(sms.address, sms.date, sms.type, sms.body)
+
+    /** A picture message is identified by its second, box and, when it has one, message id. */
     data class MmsKey(val dateSeconds: Long, val box: Int, val messageId: String?)
 
-    fun mmsKey(mms: MmsRecord) = MmsKey(mms.date / 1000, mms.msgBox, mms.messageId?.takeIf { it.isNotBlank() })
+    fun mmsKey(mms: MmsRecord) = mmsKey(mms.date / 1000, mms.msgBox, mms.messageId)
 
-    /** The provider query (selection, args) that finds a stored message matching [key]. */
-    fun mmsDedupeQuery(key: MmsKey): Pair<String, Array<String>> = if (key.messageId == null) {
-        "date = ? AND msg_box = ?" to arrayOf(key.dateSeconds.toString(), key.box.toString())
-    } else {
-        "date = ? AND msg_box = ? AND m_id = ?" to
-            arrayOf(key.dateSeconds.toString(), key.box.toString(), key.messageId)
+    fun mmsKey(dateSeconds: Long, box: Int, messageId: String?) =
+        MmsKey(dateSeconds, box, messageId?.takeIf { it.isNotBlank() })
+
+    /**
+     * The messages already on the phone, loaded once, plus every message added since, so a file's own
+     * duplicates are skipped too. An MMS with a message id matches only the same id; one without matches
+     * any message of the same second and box.
+     */
+    class DedupeIndex {
+        private val sms = HashSet<SmsKey>()
+        private val mmsIds = HashSet<MmsKey>()
+        private val mmsTimes = HashSet<Pair<Long, Int>>()
+
+        fun add(key: SmsKey) {
+            sms.add(key)
+        }
+
+        fun add(key: MmsKey) {
+            mmsTimes.add(key.dateSeconds to key.box)
+            if (key.messageId != null) mmsIds.add(key)
+        }
+
+        operator fun contains(key: SmsKey) = key in sms
+
+        operator fun contains(key: MmsKey) =
+            if (key.messageId == null) (key.dateSeconds to key.box) in mmsTimes else key in mmsIds
     }
+
+    /** Largest part kept in memory as Base64 (about 10 MB of data); bigger parts are not exported or restored. */
+    const val MAX_PART_BYTES = 10 * 1024 * 1024
+    const val MAX_PART_BASE64 = MAX_PART_BYTES / 3 * 4 + 4
 
     // ---- Thread addresses ----
 
@@ -154,5 +182,19 @@ internal object BackupLogic {
         val wanted = if (box == BOX_INBOX) from + others.filterNot(isOwn) else others
         return (wanted.ifEmpty { from + others })
             .distinctBy { addressKey(it) }
+    }
+}
+
+/** Reads a Base64 string as bytes without copying it. */
+internal class AsciiInputStream(private val text: String) : java.io.InputStream() {
+    private var index = 0
+
+    override fun read(): Int = if (index < text.length) text[index++].code and 0xFF else -1
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (index >= text.length) return -1
+        val count = minOf(length, text.length - index)
+        for (i in 0 until count) buffer[offset + i] = text[index++].code.toByte()
+        return count
     }
 }

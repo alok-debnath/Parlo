@@ -16,13 +16,18 @@ import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.messaging.ActiveConversation
 import io.github.alokdebnath.parlo.core.messaging.MessageNotSent
+import io.github.alokdebnath.parlo.core.messaging.MessageReminders
 import io.github.alokdebnath.parlo.core.messaging.MessageScheduler
 import io.github.alokdebnath.parlo.core.messaging.MessageSending
 import io.github.alokdebnath.parlo.core.messaging.MessagesRepository
 import io.github.alokdebnath.parlo.core.messaging.MessagingSim
 import io.github.alokdebnath.parlo.core.messaging.MessagingSims
+import io.github.alokdebnath.parlo.core.messaging.QuickReplies
+import io.github.alokdebnath.parlo.core.messaging.QuickReply
 import io.github.alokdebnath.parlo.core.messaging.ScheduledMessage
 import io.github.alokdebnath.parlo.core.messaging.SmsRole
+import io.github.alokdebnath.parlo.core.messaging.StarredMessages
+import io.github.alokdebnath.parlo.core.messaging.insight.Due
 import io.github.alokdebnath.parlo.core.messaging.insight.spamVerdict
 import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.Message
@@ -30,7 +35,6 @@ import io.github.alokdebnath.parlo.core.model.MessageKey
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +55,7 @@ import kotlinx.coroutines.launch
 /** A message that didn't go: why, and what it held, to put back in the composer. */
 data class SendFailure(val reason: MessageNotSent.Reason, val text: String, val attachments: List<Uri>)
 
-/** A message held for a few seconds after Send, so it can still be taken back. */
+/** A message held for a few seconds after Send, so it can still be taken back; [id] is its scheduled row. */
 data class HeldMessage(val id: Long, val text: String, val attachments: List<Uri>, val seconds: Int)
 
 data class ConversationUiState(
@@ -71,6 +75,10 @@ data class ConversationUiState(
     val selected: Set<MessageKey> = emptySet(),
     val muted: Boolean = false,
     val blocked: Boolean = false,
+    /** The user said this conversation isn't spam. */
+    val notSpam: Boolean = false,
+    val starred: Set<MessageKey> = emptySet(),
+    val quickReplies: List<QuickReply> = emptyList(),
 ) {
     val isGroup: Boolean get() = people.size > 1
     val title: String get() = people.joinToString(", ") { it.name ?: displayAddress(it.number) }
@@ -81,7 +89,7 @@ data class ConversationUiState(
 
     /** The newest incoming message, from someone not in contacts, reads like a scam. */
     val looksLikeScam: Boolean
-        get() = people.size == 1 && people[0].contactId == null &&
+        get() = !notSpam && people.size == 1 && people[0].contactId == null &&
             messages.lastOrNull {
                 it.isIncoming
             }?.let { spamVerdict(it.address, it.body, fromContact = false).likelySpam } ==
@@ -105,15 +113,14 @@ class ConversationViewModel @AssistedInject constructor(
     private val callPlacer: CallPlacer,
     private val blocking: BlockedNumbersRepository,
     private val settings: SettingsRepository,
+    private val starred: StarredMessages,
+    private val reminders: MessageReminders,
+    private val quickReplies: QuickReplies,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : AndroidViewModel(application) {
     private val local = MutableStateFlow(Local(isDefault = SmsRole.isHeld(application)))
     private val failures = MutableSharedFlow<SendFailure>(extraBufferCapacity = 4)
     private val held = MutableSharedFlow<HeldMessage>(extraBufferCapacity = 4)
-
-    /** Messages held after Send and not yet gone, by their [HeldMessage.id]; leaving the map commits them. */
-    private val holding = java.util.concurrent.ConcurrentHashMap<Long, Job>()
-    private val nextHeld = java.util.concurrent.atomic.AtomicLong()
 
     /** Messages that could not be sent: the screen puts the text back and says why. */
     val sendFailures: SharedFlow<SendFailure> = failures
@@ -143,13 +150,28 @@ class ConversationViewModel @AssistedInject constructor(
 
     private val blockedNumbers = people.flatMapLatest { list -> blocking.observeBlockedAmong(list.map { it.number }) }
 
+    private val extras = combine(
+        messages.observeConversations().map { all -> all.firstOrNull { it.threadId == threadId }?.notSpam == true },
+        starred.observeKeys(),
+        quickReplies.observe(),
+        blockedNumbers.onStart { emit(emptySet()) },
+    ) { notSpam, starredKeys, replies, blocked -> Extras(notSpam, starredKeys, replies, blocked) }
+
+    private data class Extras(
+        val notSpam: Boolean = false,
+        val starred: Set<MessageKey> = emptySet(),
+        val quickReplies: List<QuickReply> = emptyList(),
+        val blocked: Set<String> = emptySet(),
+    )
+
     val uiState: StateFlow<ConversationUiState> = combine(
         people,
         loaded,
         scheduler.observe().map { all -> all.filter { it.threadId == threadId } },
         local,
-        blockedNumbers.onStart { emit(emptySet()) },
-    ) { people, (list, limit), scheduled, local, blocked ->
+        extras.onStart { emit(Extras()) },
+    ) { people, (list, limit), scheduled, local, extras ->
+        val blocked = extras.blocked
         ConversationUiState(
             threadId = threadId,
             people = people,
@@ -167,6 +189,9 @@ class ConversationViewModel @AssistedInject constructor(
             selected = local.selected.filterTo(HashSet()) { key -> list.any { it.key == key } },
             muted = local.muted,
             blocked = people.isNotEmpty() && people.all { it.number in blocked },
+            notSpam = extras.notSpam,
+            starred = extras.starred,
+            quickReplies = extras.quickReplies,
         )
     }.stateIn(
         viewModelScope,
@@ -219,15 +244,25 @@ class ConversationViewModel @AssistedInject constructor(
         local.update { it.copy(attachments = emptyList()) }
         saveDraft("")
         // In the app's scope: leaving the screen right after Send must not stop the message.
-        val id = nextHeld.incrementAndGet()
-        val job = appScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        appScope.launch {
             val wait = settings.messagingSettings.first().sendDelaySeconds
             if (wait > 0) {
+                // Kept in the database while it waits, so it still goes if the app is closed meanwhile.
+                val id = try {
+                    scheduler.hold(threadId, addresses, body, state.attachments, state.sim, wait)
+                } catch (e: MessageNotSent) {
+                    failures.emit(SendFailure(e.reason, body, state.attachments))
+                    return@launch
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not hold the message", e)
+                    failures.emit(SendFailure(MessageNotSent.Reason.Failed, body, state.attachments))
+                    return@launch
+                }
                 held.emit(HeldMessage(id, body, state.attachments, wait))
                 delay(wait * MILLIS_PER_SECOND)
+                scheduler.sendNow(id)
+                return@launch
             }
-            // From here on it is going: Undo no longer applies.
-            if (holding.remove(id) == null) return@launch
             try {
                 sending.send(threadId, addresses, body, state.attachments, state.sim)
             } catch (e: MessageNotSent) {
@@ -238,17 +273,21 @@ class ConversationViewModel @AssistedInject constructor(
                 failures.emit(SendFailure(MessageNotSent.Reason.Failed, body, state.attachments))
             }
         }
-        holding[id] = job
-        job.start()
         return true
     }
 
     /** Takes back a message still held after Send; true if it hadn't started going yet. */
-    fun undoSend(message: HeldMessage): Boolean {
-        val job = holding.remove(message.id) ?: return false
-        job.cancel()
+    suspend fun undoSend(message: HeldMessage): Boolean {
+        if (!scheduler.cancel(message.id)) return false
         addAttachments(message.attachments)
         return true
+    }
+
+    /** Takes back a held or scheduled message, with its attachments; its text, or null if it had already gone. */
+    suspend fun takeBack(id: Long): String? {
+        val message = scheduler.takeBack(id) ?: return null
+        addAttachments(message.attachments)
+        return message.text
     }
 
     /** Sets [text] with the pending attachments to go at [sendAtMillis]. */
@@ -294,6 +333,39 @@ class ConversationViewModel @AssistedInject constructor(
         appScope.launch { messages.restoreConversations(listOf(threadId)) }
     }
 
+    /**
+     * Sets a reminder for what a message says is due; returns when it will ring (also when it was
+     * set already), or null when it's too late.
+     */
+    suspend fun remind(due: Due): Long? {
+        val at = reminderTime(due.dueDate, java.time.LocalDateTime.now())?.toMillis() ?: return null
+        if (reminders.exists(threadId, at)) return at
+        val date = due.dueDate.format(
+            java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM),
+        )
+        val detail = listOfNotNull(
+            due.amount?.let { formatMoney(it, due.currency) },
+            application.getString(R.string.feature_messages_reminder_due, date),
+        ).joinToString(" · ")
+        reminders.add(threadId, uiState.value.title, detail, at)
+        return at
+    }
+
+    /** "It's fine": the scam warning goes, and stays gone for this conversation. */
+    fun markNotSpam() {
+        viewModelScope.launch { messages.setNotSpam(threadId, true) }
+    }
+
+    /** Stars the selected messages, or unstars them when all of them are starred. */
+    fun toggleStarSelected() {
+        val state = uiState.value
+        val chosen = state.messages.filter { it.key in state.selected }
+        clearSelection()
+        viewModelScope.launch {
+            if (chosen.all { it.key in state.starred }) starred.unstar(chosen.map { it.key }) else starred.star(chosen)
+        }
+    }
+
     fun setMuted(muted: Boolean) {
         local.update { it.copy(muted = muted) }
         viewModelScope.launch { messages.setMuted(threadId, if (muted) Long.MAX_VALUE else null) }
@@ -327,6 +399,8 @@ class ConversationViewModel @AssistedInject constructor(
     fun deleteSelected(): Int {
         val keys = uiState.value.selected
         messages.deleteMessages(keys)
+        // A deleted message takes its star with it, rather than lingering on the Starred page.
+        viewModelScope.launch { starred.unstar(keys.filter { it in uiState.value.starred }) }
         clearSelection()
         return keys.size
     }

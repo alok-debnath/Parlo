@@ -172,6 +172,14 @@
     <string name="feature_messages_schedule_pick">Pick a date and time</string>
     <string name="feature_messages_scheduled_for">Scheduled for %1$s. Tap for options.</string>
     <string name="feature_messages_send_now">Send now</string>
+    <string name="feature_messages_held">Sending in a moment. Tap to take it back.</string>
+    <string name="feature_messages_remind_me">Remind me · due %1$s</string>
+    <string name="feature_messages_reminder_set">Reminder set for %1$s</string>
+    <string name="feature_messages_reminder_too_late">That date has passed</string>
+    <string name="feature_messages_reminder_due">Due %1$s</string>
+    <string name="feature_messages_star">Star</string>
+    <string name="feature_messages_unstar">Unstar</string>
+    <string name="feature_messages_starred">Starred</string>
 
     <!-- Message details -->
     <string name="feature_messages_details">Details</string>
@@ -258,5 +266,32 @@
     <plurals name="feature_messages_backup_failed">
         <item quantity="one">%1$d couldn\u2019t be read.</item>
         <item quantity="other">%1$d couldn\u2019t be read.</item>
+    </plurals>
+    <string name="feature_messages_starred_empty">No starred messages</string>
+    <string name="feature_messages_starred_empty_message">Select a message and tap Star to keep it here.</string>
+    <string name="feature_messages_spending">Spending</string>
+    <string name="feature_messages_spending_about">Read on this phone from your bank and wallet messages; nothing leaves it. Totals are only as complete as those messages.</string>
+    <string name="feature_messages_spending_empty">No payment messages in the last year</string>
+    <string name="feature_messages_spent">Spent</string>
+    <string name="feature_messages_received">Received</string>
+    <string name="feature_messages_reminders">Reminders</string>
+    <string name="feature_messages_quick_replies">Quick replies</string>
+    <string name="feature_messages_quick_replies_summary">Ready-made replies above the keyboard</string>
+    <string name="feature_messages_quick_reply_hint">A reply you send often</string>
+    <string name="feature_messages_delete_codes">Delete one-time codes</string>
+    <string name="feature_messages_delete_offers">Delete offers</string>
+    <string name="feature_messages_keep">Keep them</string>
+    <string name="feature_messages_delete_note">Deleted for good, once a day. Only from businesses not in your contacts, and never a starred message.</string>
+    <plurals name="feature_messages_payments">
+        <item quantity="one">%1$d payment</item>
+        <item quantity="other">%1$d payments</item>
+    </plurals>
+    <plurals name="feature_messages_after_hours">
+        <item quantity="one">After %1$d hour</item>
+        <item quantity="other">After %1$d hours</item>
+    </plurals>
+    <plurals name="feature_messages_after_days">
+        <item quantity="one">After %1$d day</item>
+        <item quantity="other">After %1$d days</item>
     </plurals>
 </resources>

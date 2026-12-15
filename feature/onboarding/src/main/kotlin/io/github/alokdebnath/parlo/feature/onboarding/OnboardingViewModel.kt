@@ -13,6 +13,7 @@ import io.github.alokdebnath.parlo.core.data.appicon.AppIconSwitcher
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.data.util.isGranted
+import io.github.alokdebnath.parlo.core.messaging.SmsRole
 import io.github.alokdebnath.parlo.core.model.LauncherLook
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
 import javax.inject.Inject
@@ -31,6 +32,7 @@ data class OnboardingUiState(
     /** The page shown, an index into the setup's steps. Kept through rotation and process death. */
     val stepIndex: Int = 0,
     val isDefaultDialer: Boolean = false,
+    val isDefaultSms: Boolean = false,
     /** The permission groups that are fully allowed. */
     val granted: Set<SetupPermission> = emptySet(),
     /** The permissions were asked for and some refused: the page then offers app settings. */
@@ -49,23 +51,25 @@ class OnboardingViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val isDefault = MutableStateFlow(DialerRole.isHeld(context))
+    private val isDefaultSms = MutableStateFlow(SmsRole.isHeld(context))
     private val granted = MutableStateFlow(grantedGroups())
     private val look = MutableStateFlow(LauncherLook())
 
     val uiState: StateFlow<OnboardingUiState> = combine(
         savedState.getStateFlow(KEY_STEP, 0),
-        isDefault,
+        combine(isDefault, isDefaultSms, ::Pair),
         granted,
         savedState.getStateFlow(KEY_ASKED, false),
         look,
-    ) { step, default, granted, asked, look ->
-        OnboardingUiState(step, default, granted, asked, look)
+    ) { step, (dialer, sms), granted, asked, look ->
+        OnboardingUiState(step, dialer, sms, granted, asked, look)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         OnboardingUiState(
             stepIndex = savedState[KEY_STEP] ?: 0,
             isDefaultDialer = isDefault.value,
+            isDefaultSms = isDefaultSms.value,
             granted = granted.value,
         ),
     )
@@ -81,7 +85,14 @@ class OnboardingViewModel @Inject constructor(
     /** Re-reads what the system allows: after a system dialog, and whenever the setup comes back into view. */
     fun refresh() {
         isDefault.value = DialerRole.isHeld(context)
+        isDefaultSms.value = SmsRole.isHeld(context)
         granted.value = grantedGroups()
+    }
+
+    /** After the "default SMS app" dialog: moves on by itself if it was allowed. */
+    fun onSmsRoleResult(steps: List<SetupStep>) {
+        refresh()
+        if (isDefaultSms.value) advanceSoon(SetupStep.MessagesApp, steps)
     }
 
     /** After the "default phone app" dialog: moves on by itself, after a beat to see the tick, if it was allowed. */

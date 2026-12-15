@@ -95,6 +95,7 @@ internal class TelephonyMessagesRepository @Inject constructor(
                     muted = (m?.mutedUntilMillis ?: 0) > now,
                     draft = draft[conversation.threadId],
                     trashedAtMillis = m?.trashedAtMillis,
+                    notSpam = m?.notSpam == true,
                 )
             }.sortedWith(
                 compareByDescending<Conversation> {
@@ -173,6 +174,10 @@ internal class TelephonyMessagesRepository @Inject constructor(
         if (untilMillis != null) MessageNotifications.cancel(context, threadId)
     }
 
+    override suspend fun setNotSpam(threadId: Long, notSpam: Boolean) = dao.updateMeta(threadId) {
+        it.copy(notSpam = notSpam)
+    }
+
     override suspend fun isMuted(threadId: Long): Boolean =
         (dao.meta(threadId)?.mutedUntilMillis ?: 0) > System.currentTimeMillis()
 
@@ -197,6 +202,7 @@ internal class TelephonyMessagesRepository @Inject constructor(
                 dao.deleteDraft(id)
             }
             dao.deleteMeta(threadIds.toList())
+            dao.unstarThreads(threadIds.toList())
         }
     }
 
@@ -213,6 +219,17 @@ internal class TelephonyMessagesRepository @Inject constructor(
         } else {
             dao.saveDraft(MessageDraftEntity(threadId, text, System.currentTimeMillis()))
         }
+    }
+
+    override suspend fun incomingTextsSince(fromMillis: Long): List<Message> = withContext(Dispatchers.IO) {
+        if (!canRead()) return@withContext emptyList()
+        resolver.queryList(
+            Sms.CONTENT_URI,
+            SMS_PROJECTION,
+            "${TextBasedSmsColumns.TYPE} = ${TextBasedSmsColumns.MESSAGE_TYPE_INBOX} AND ${TextBasedSmsColumns.DATE} >= ?",
+            arrayOf("$fromMillis"),
+            "${TextBasedSmsColumns.DATE} DESC",
+        ) { it.toSms() }.filterNotNull()
     }
 
     override suspend fun search(query: String, limit: Int): List<MessageHit> = withContext(Dispatchers.IO) {

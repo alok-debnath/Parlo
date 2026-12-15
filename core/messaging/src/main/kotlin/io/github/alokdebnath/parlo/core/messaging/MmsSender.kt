@@ -11,6 +11,7 @@ import android.provider.Telephony.BaseMmsColumns
 import android.provider.Telephony.Mms
 import android.telephony.SubscriptionManager
 import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.alokdebnath.parlo.core.mms.MmsBox
@@ -193,7 +194,7 @@ internal class MmsSender @Inject constructor(@ApplicationContext private val con
 
     /** A file as a part, read whole: refused before reading when the file is bigger than the carrier takes. */
     private fun fileAttachment(uri: Uri, index: Int, limits: MmsLimits): PduPart {
-        val type = resolver.getType(uri) ?: "application/octet-stream"
+        val type = typeOf(uri) ?: "application/octet-stream"
         val (shownName, size) = resolver.query(
             uri,
             arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
@@ -215,10 +216,15 @@ internal class MmsSender @Inject constructor(@ApplicationContext private val con
     }
 
     private fun isImage(uri: Uri): Boolean {
-        val type = resolver.getType(uri).orEmpty()
+        val type = typeOf(uri).orEmpty()
         // Animated GIFs would lose their animation as JPEG; they go as files.
         return type.startsWith("image/") && type != "image/gif"
     }
+
+    /** A file's type: from its provider, or from its extension for Parlo's own kept copies. */
+    private fun typeOf(uri: Uri): String? = resolver.getType(uri)
+        ?: MimeTypeMap.getFileExtensionFromUrl(uri.toString()).takeIf { it.isNotEmpty() }
+            ?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.lowercase()) }
 
     /** A one-page SMIL layout listing every part in order. */
     private fun smil(parts: List<PduPart>): PduPart {

@@ -19,8 +19,8 @@ sealed interface StartDestination {
     /** A conversation, from a notification or an sms: link; [draft] fills the text field. */
     data class Conversation(val threadId: Long, val draft: String? = null) : StartDestination
 
-    /** A new message with no one chosen yet: an sms: link without a number. */
-    data class NewMessage(val draft: String? = null) : StartDestination
+    /** A new message with no one chosen yet: an sms: link without a number, or something shared into Parlo. */
+    data class NewMessage(val draft: String? = null, val attachments: List<String> = emptyList()) : StartDestination
 
     /** Record calls settings, from the "Voicemail is paused" notification (full build only). */
     data object RecorderSettings : StartDestination

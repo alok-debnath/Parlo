@@ -50,6 +50,11 @@
             android:name=".MessageActionReceiver"
             android:exported="false" />
 
+        <!-- Reminders set from messages: Parlo's own alarms only. -->
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
+
         <!-- Scheduled messages' alarms: Parlo's own PendingIntents only. -->
         <receiver
             android:name=".ScheduledSendReceiver"

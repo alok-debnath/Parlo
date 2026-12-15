@@ -13,8 +13,11 @@ import io.github.alokdebnath.parlo.core.database.model.CallNoteEntity
 import io.github.alokdebnath.parlo.core.database.model.ConversationMetaEntity
 import io.github.alokdebnath.parlo.core.database.model.MessageBlockRuleEntity
 import io.github.alokdebnath.parlo.core.database.model.MessageDraftEntity
+import io.github.alokdebnath.parlo.core.database.model.MessageReminderEntity
+import io.github.alokdebnath.parlo.core.database.model.QuickReplyEntity
 import io.github.alokdebnath.parlo.core.database.model.RecordingEntity
 import io.github.alokdebnath.parlo.core.database.model.ScheduledMessageEntity
+import io.github.alokdebnath.parlo.core.database.model.StarredMessageEntity
 import io.github.alokdebnath.parlo.core.database.model.TrashedContactEntity
 import io.github.alokdebnath.parlo.core.database.model.TypedDigitsEntity
 import io.github.alokdebnath.parlo.core.database.model.VoiceMessageEntity
@@ -30,8 +33,11 @@ import io.github.alokdebnath.parlo.core.database.model.VoiceMessageEntity
         MessageDraftEntity::class,
         ScheduledMessageEntity::class,
         MessageBlockRuleEntity::class,
+        StarredMessageEntity::class,
+        QuickReplyEntity::class,
+        MessageReminderEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -39,6 +45,7 @@ import io.github.alokdebnath.parlo.core.database.model.VoiceMessageEntity
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7),
     ],
 )
 abstract class ParloDatabase : RoomDatabase() {

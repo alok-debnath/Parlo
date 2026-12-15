@@ -186,6 +186,8 @@ internal class DataStoreSettingsRepository @Inject constructor(
             prefs[Keys.autoDownloadMms] = next.autoDownloadMms
             prefs[Keys.sendDelay] = next.sendDelaySeconds
             prefs[Keys.copyCodes] = next.copyCodes
+            prefs[Keys.deleteCodesAfter] = next.deleteCodesAfterHours
+            prefs[Keys.deleteOffersAfter] = next.deleteOffersAfterDays
         }
     }
 
@@ -198,6 +200,10 @@ internal class DataStoreSettingsRepository @Inject constructor(
             sendDelaySeconds = (this[Keys.sendDelay] ?: defaults.sendDelaySeconds)
                 .takeIf { it in MessagingSettings.SEND_DELAYS } ?: defaults.sendDelaySeconds,
             copyCodes = this[Keys.copyCodes] ?: defaults.copyCodes,
+            deleteCodesAfterHours =
+                (this[Keys.deleteCodesAfter] ?: 0).takeIf { it in MessagingSettings.CODE_LIFETIMES } ?: 0,
+            deleteOffersAfterDays =
+                (this[Keys.deleteOffersAfter] ?: 0).takeIf { it in MessagingSettings.OFFER_LIFETIMES } ?: 0,
         )
     }
 
@@ -377,6 +383,8 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val autoDownloadMms = booleanPreferencesKey("messages_auto_download_mms")
         val sendDelay = intPreferencesKey("messages_send_delay_seconds")
         val copyCodes = booleanPreferencesKey("messages_copy_codes")
+        val deleteCodesAfter = intPreferencesKey("messages_delete_codes_after_hours")
+        val deleteOffersAfter = intPreferencesKey("messages_delete_offers_after_days")
     }
 
     private companion object {

@@ -49,6 +49,7 @@ data object MessagesSettingsKey : NavKey
 fun MessagesSettingsScreen(
     onBack: () -> Unit,
     onOpenBlockRules: () -> Unit,
+    onOpenQuickReplies: () -> Unit,
     viewModel: MessagesSettingsViewModel = hiltViewModel(),
 ) {
     HideTabBar()
@@ -73,6 +74,8 @@ fun MessagesSettingsScreen(
     val protectionHeader = stringResource(R.string.feature_messages_settings_protection)
     val backupHeader = stringResource(R.string.feature_messages_settings_backup)
     val delayHeader = stringResource(R.string.feature_messages_send_delay)
+    val codesHeader = stringResource(R.string.feature_messages_delete_codes)
+    val offersHeader = stringResource(R.string.feature_messages_delete_offers)
     val defaultYes = stringResource(R.string.feature_messages_default_yes)
     val defaultNo = stringResource(R.string.feature_messages_default_no)
     val backupName = stringResource(R.string.feature_messages_backup_file, LocalDate.now().toString())
@@ -171,6 +174,56 @@ fun MessagesSettingsScreen(
                 },
             ),
         )
+        cardGroup(
+            key = "quick-replies",
+            rows = listOf<@Composable () -> Unit> {
+                ParloRow(
+                    title = stringResource(R.string.feature_messages_quick_replies),
+                    subtitle = stringResource(R.string.feature_messages_quick_replies_summary),
+                    onClick = onOpenQuickReplies,
+                )
+            },
+        )
+        cardGroup(
+            key = "delete-codes",
+            header = codesHeader,
+            rows = MessagingSettings.CODE_LIFETIMES.map { hours ->
+                {
+                    RadioRow(
+                        title = when (hours) {
+                            0 -> stringResource(R.string.feature_messages_keep)
+                            else -> pluralStringResource(R.plurals.feature_messages_after_hours, hours, hours)
+                        },
+                        selected = settings.deleteCodesAfterHours == hours,
+                        onSelect = { viewModel.update { it.copy(deleteCodesAfterHours = hours) } },
+                    )
+                }
+            },
+        )
+        cardGroup(
+            key = "delete-offers",
+            header = offersHeader,
+            rows = MessagingSettings.OFFER_LIFETIMES.map { days ->
+                {
+                    RadioRow(
+                        title = when (days) {
+                            0 -> stringResource(R.string.feature_messages_keep)
+                            else -> pluralStringResource(R.plurals.feature_messages_after_days, days, days)
+                        },
+                        selected = settings.deleteOffersAfterDays == days,
+                        onSelect = { viewModel.update { it.copy(deleteOffersAfterDays = days) } },
+                    )
+                }
+            },
+        )
+        item(key = "delete-note", contentType = "note") {
+            Text(
+                stringResource(R.string.feature_messages_delete_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp).animateItem(),
+            )
+        }
         cardGroup(
             key = "protection",
             header = protectionHeader,

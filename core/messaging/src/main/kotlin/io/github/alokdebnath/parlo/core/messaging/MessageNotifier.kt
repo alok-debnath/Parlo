@@ -124,6 +124,57 @@ internal class MessageNotifier @Inject constructor(
         post(MessageNotifications.TAG_FAILED, threadId, notification)
     }
 
+    /** Whether a notification can be shown right now. */
+    fun canShowNotifications(): Boolean = canNotify()
+
+    /** A reminder set from a message is due. */
+    fun notifyReminder(reminder: MessageReminder) {
+        if (!canNotify()) return
+        val channel = MessageNotifications.CHANNEL_REMINDERS.also {
+            if (channelCreated.compareAndSet(false, true)) MessageNotifications.createChannel(context)
+        }
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.core_messaging_ic_notification)
+            .setContentTitle(reminder.title)
+            .setContentText(reminder.detail)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.detail))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(openConversation(reminder.threadId))
+            .setAutoCancel(true)
+            .build()
+        post(MessageNotifications.TAG_REMINDER, reminder.id, notification)
+    }
+
+    /**
+     * A flash (class 0) message: meant to show at once rather than wait in an inbox. It is kept like
+     * any other, and shown in full, at the top, straight away.
+     */
+    suspend fun notifyFlash(message: Uri, sender: String, text: String) {
+        val threadId = messages.threadOf(message) ?: return
+        // A muted conversation, or one that reads like spam, gets the ordinary (quiet) treatment.
+        val from = callers.lookup(sender)
+        if (messages.isMuted(threadId) || spamVerdict(sender, text, from.contactId != null).likelySpam) {
+            notifyIncoming(message)
+            return
+        }
+        messages.restoreConversations(listOf(threadId))
+        messages.setArchived(listOf(threadId), false)
+        if (!canNotify()) return
+        val notification = NotificationCompat.Builder(context, channel(MessageNotifications.CHANNEL))
+            .setSmallIcon(R.drawable.core_messaging_ic_notification)
+            .setContentTitle(
+                context.getString(R.string.core_messaging_flash) + " · " + from.displayName(),
+            )
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setContentIntent(openConversation(threadId))
+            .setAutoCancel(true)
+            .build()
+        post(MessageNotifications.TAG_MESSAGE, threadId, notification)
+    }
+
     /** A scheduled message couldn't be sent; its text waits as the conversation's draft. */
     suspend fun notifyScheduledFailed(threadId: Long) {
         if (!canNotify()) return

@@ -9,7 +9,8 @@ class SetupStepsTest {
     @Test
     fun `the full build ends on the call recording hint`() {
         assertEquals(SetupStep.Recording, setupSteps(offerRecording = true).last())
-        assertEquals(5, setupSteps(offerRecording = true).size)
+        assertEquals(6, setupSteps(offerRecording = true).size)
+        assertEquals(SetupStep.MessagesApp, setupSteps(offerRecording = true)[2])
     }
 
     @Test

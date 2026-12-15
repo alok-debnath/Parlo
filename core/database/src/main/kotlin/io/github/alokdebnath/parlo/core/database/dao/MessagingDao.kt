@@ -9,7 +9,10 @@ import androidx.room.Upsert
 import io.github.alokdebnath.parlo.core.database.model.ConversationMetaEntity
 import io.github.alokdebnath.parlo.core.database.model.MessageBlockRuleEntity
 import io.github.alokdebnath.parlo.core.database.model.MessageDraftEntity
+import io.github.alokdebnath.parlo.core.database.model.MessageReminderEntity
+import io.github.alokdebnath.parlo.core.database.model.QuickReplyEntity
 import io.github.alokdebnath.parlo.core.database.model.ScheduledMessageEntity
+import io.github.alokdebnath.parlo.core.database.model.StarredMessageEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -83,4 +86,58 @@ abstract class MessagingDao {
 
     @Query("DELETE FROM message_block_rules WHERE id = :id")
     abstract suspend fun deleteBlockRule(id: Long)
+
+    // Starred
+
+    @Query("SELECT * FROM starred_messages ORDER BY starred_at DESC")
+    abstract fun observeStarred(): Flow<List<StarredMessageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun star(message: StarredMessageEntity)
+
+    @Query("DELETE FROM starred_messages WHERE kind = :kind AND message_id = :messageId")
+    abstract suspend fun unstar(kind: String, messageId: Long)
+
+    @Query("SELECT message_id FROM starred_messages WHERE kind = 'sms'")
+    abstract suspend fun starredSmsIds(): List<Long>
+
+    @Query("DELETE FROM starred_messages WHERE thread_id IN (:threadIds)")
+    abstract suspend fun unstarThreads(threadIds: List<Long>)
+
+    // Quick replies
+
+    @Query("SELECT * FROM quick_replies ORDER BY position, id")
+    abstract fun observeQuickReplies(): Flow<List<QuickReplyEntity>>
+
+    @Query("SELECT * FROM quick_replies")
+    abstract suspend fun quickReplies(): List<QuickReplyEntity>
+
+    @Query("SELECT COUNT(*) FROM quick_replies")
+    abstract suspend fun quickReplyCount(): Int
+
+    @Insert
+    abstract suspend fun insertQuickReply(reply: QuickReplyEntity): Long
+
+    @Insert
+    abstract suspend fun insertQuickReplies(replies: List<QuickReplyEntity>)
+
+    @Query("DELETE FROM quick_replies WHERE id = :id")
+    abstract suspend fun deleteQuickReply(id: Long)
+
+    // Reminders
+
+    @Query("SELECT * FROM message_reminders ORDER BY remind_at")
+    abstract fun observeReminders(): Flow<List<MessageReminderEntity>>
+
+    @Query("SELECT * FROM message_reminders ORDER BY remind_at")
+    abstract suspend fun reminders(): List<MessageReminderEntity>
+
+    @Query("SELECT * FROM message_reminders WHERE id = :id")
+    abstract suspend fun reminder(id: Long): MessageReminderEntity?
+
+    @Insert
+    abstract suspend fun insertReminder(reminder: MessageReminderEntity): Long
+
+    @Query("DELETE FROM message_reminders WHERE id = :id")
+    abstract suspend fun deleteReminder(id: Long): Int
 }

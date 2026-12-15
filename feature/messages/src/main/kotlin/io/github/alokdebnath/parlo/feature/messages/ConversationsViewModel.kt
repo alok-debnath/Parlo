@@ -154,7 +154,8 @@ class ConversationsViewModel @AssistedInject constructor(
                     )
                 }
                 val blocked = !fromContact && rules.any { it.matches(address, body) }
-                val spam = !fromContact && !conversation.isGroup && spamVerdict(address, body, fromContact).likelySpam
+                val spam = !fromContact && !conversation.isGroup && !conversation.notSpam &&
+                    spamVerdict(address, body, fromContact).likelySpam
                 ConversationItem(conversation, people, category, blocked, spam)
             }
         }

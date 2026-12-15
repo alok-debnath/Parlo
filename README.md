@@ -25,7 +25,7 @@ The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 | Automatic recording rules | Works |
 | Call recordings library with waveform player | Works |
 | Call assistant: answers and takes a voice message | Works; needs testing on more phones |
-| Messages: default SMS app with texts, picture messages (MMS) and group MMS, dual SIM, notifications with reply and Copy code, search through every message, pin, archive, mute, trash, drafts, scheduled send, undo send, filters for people, codes, transactions, updates and offers, payment cards, iPhone reactions, offline scam warnings, blocked words and senders, backup and restore (also from SMS Backup & Restore). No RCS: Android offers it to no app but Google Messages | New; needs testing on phones |
+| Messages: default SMS app with texts, picture messages (MMS) and group MMS, dual SIM, notifications with reply and Copy code, search through every message, pin, archive, mute, trash, drafts, starred messages, quick replies, scheduled send, undo send, filters for people, codes, transactions, updates and offers, payment cards, a monthly spending summary, bill reminders, iPhone reactions, offline scam warnings, blocked words and senders, auto-delete of old codes and offers, sharing into Parlo, backup and restore (also from SMS Backup & Restore). No RCS: Android offers it to no app but Google Messages | New; needs testing on phones |
 | Fluid motion, haptics, Material You accents, light and dark | Works |
 | Four app icon styles, each with matching Contacts and Messages icons | Works |
 

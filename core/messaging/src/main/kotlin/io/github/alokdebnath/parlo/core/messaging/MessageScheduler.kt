@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -29,6 +30,8 @@ data class ScheduledMessage(
     val attachments: List<Uri>,
     val subscriptionId: Int?,
     val sendAtMillis: Long,
+    /** Held for a few seconds after Send, to be taken back, rather than scheduled by the user. */
+    val held: Boolean = false,
 )
 
 /**
@@ -54,8 +57,12 @@ class MessageScheduler @Inject internal constructor(
         attachments: List<Uri>,
         subscriptionId: Int?,
         sendAtMillis: Long,
+        held: Boolean = false,
     ): Long = withContext(Dispatchers.IO) {
-        val kept = attachments.mapIndexedNotNull { index, uri -> keep(uri, "${System.nanoTime()}-$index") }
+        // Every attachment is copied now; one that can't be read stops the message rather than going without it.
+        val kept = attachments.mapIndexed { index, uri ->
+            keep(uri, "${System.nanoTime()}-$index") ?: throw MessageNotSent(MessageNotSent.Reason.AttachmentUnreadable)
+        }
         val id = dao.insertScheduled(
             ScheduledMessageEntity(
                 threadId = threadId,
@@ -64,17 +71,61 @@ class MessageScheduler @Inject internal constructor(
                 attachments = kept.joinToString(ScheduledMessageEntity.SEPARATOR),
                 subscriptionId = subscriptionId,
                 sendAtMillis = sendAtMillis,
+                held = held,
             ),
         )
         arm(id, sendAtMillis)
         id
     }
 
-    /** Drops a scheduled message without sending it. */
-    suspend fun cancel(id: Long) {
-        val message = dao.scheduled(id) ?: return
+    /**
+     * Holds a message for [seconds] after Send, so [cancel] can still take it back, then sends it.
+     * It waits in the database like a scheduled message, so it still goes if the app is closed meanwhile.
+     */
+    suspend fun hold(
+        threadId: Long,
+        addresses: List<String>,
+        text: String,
+        attachments: List<Uri>,
+        subscriptionId: Int?,
+        seconds: Int,
+    ): Long = schedule(
+        threadId,
+        addresses,
+        text,
+        attachments,
+        subscriptionId,
+        System.currentTimeMillis() + seconds * MILLIS_PER_SECOND,
+        held = true,
+    )
+
+    /** Drops a scheduled message without sending it; false when it had already gone. */
+    suspend fun cancel(id: Long): Boolean {
+        val message = dao.scheduled(id) ?: return false
         alarms()?.cancel(alarm(id))
-        if (dao.deleteScheduled(id) == 1) forgetFiles(message)
+        if (dao.deleteScheduled(id) == 0) return false
+        forgetFiles(message)
+        return true
+    }
+
+    /**
+     * Takes back a message before it goes, and returns it with its attachments still on disk, to be
+     * put back in the composer; null when it had already gone. Its copies are cleared by [sweepFiles].
+     */
+    suspend fun takeBack(id: Long): ScheduledMessage? {
+        val message = dao.scheduled(id) ?: return null
+        alarms()?.cancel(alarm(id))
+        return if (dao.deleteScheduled(id) == 1) message.toModel() else null
+    }
+
+    /** Deletes kept attachment copies no scheduled message refers to any more, once they are a day old. */
+    suspend fun sweepFiles() = withContext(Dispatchers.IO) {
+        val folder = File(context.filesDir, "scheduled")
+        val inUse = dao.scheduled().flatMap { row ->
+            row.attachments.split(ScheduledMessageEntity.SEPARATOR).mapNotNull { it.toUri().path }
+        }.toSet()
+        val before = System.currentTimeMillis() - DAY_MILLIS
+        folder.listFiles().orEmpty().filter { it.path !in inUse && it.lastModified() < before }.forEach { it.delete() }
     }
 
     /**
@@ -132,9 +183,16 @@ class MessageScheduler @Inject internal constructor(
     )
 
     /** A private copy of an attachment, readable later; null if it can't be read now. */
-    private fun keep(uri: Uri, name: String): String? = runCatching {
+    private fun keep(uri: Uri, name: String): String? = keepCopy(uri, name)
+
+    /** Copies [uri] into Parlo's own storage, so it stays readable after the sharing app's permission lapses. */
+    fun keepCopy(uri: Uri, name: String = "shared-${System.nanoTime()}"): String? = runCatching {
         val folder = File(context.filesDir, "scheduled").apply { mkdirs() }
-        val file = File(folder, name)
+        // The copy keeps the file's extension, which is how its type is known later.
+        val extension = context.contentResolver.getType(uri)?.let {
+            MimeTypeMap.getSingleton().getExtensionFromMimeType(it)
+        }
+        val file = File(folder, if (extension == null) name else "$name.$extension")
         context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use(input::copyTo) }
             ?: return null
         file.toUri().toString()
@@ -153,9 +211,12 @@ class MessageScheduler @Inject internal constructor(
         attachments = attachments.split(ScheduledMessageEntity.SEPARATOR).filter { it.isNotBlank() }.map { it.toUri() },
         subscriptionId = subscriptionId,
         sendAtMillis = sendAtMillis,
+        held = held,
     )
 
     private companion object {
         const val TAG = "MessageScheduler"
+        const val MILLIS_PER_SECOND = 1000L
+        const val DAY_MILLIS = 24 * 60 * 60 * 1000L
     }
 }

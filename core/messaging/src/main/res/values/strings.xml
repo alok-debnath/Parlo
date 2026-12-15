@@ -22,4 +22,14 @@
     <string name="core_messaging_audio">Audio</string>
     <string name="core_messaging_attachment">Attachment</string>
     <string name="core_messaging_mms_waiting">Picture message, not downloaded yet</string>
+    <string name="core_messaging_flash">Flash message</string>
+    <string name="core_messaging_reminder_channel">Reminders</string>
+    <string name="core_messaging_reminder_channel_description">Bills and due dates you asked to be reminded of</string>
+    <string-array name="core_messaging_quick_replies">
+        <item>On my way</item>
+        <item>Can\u2019t talk now, I\u2019ll call you back</item>
+        <item>Okay, thanks!</item>
+        <item>Running late, be there soon</item>
+        <item>In a meeting</item>
+    </string-array>
 </resources>

@@ -55,7 +55,7 @@ import kotlinx.serialization.Serializable
 
 /** A new message; [draft] (from an sms: link) goes into the conversation once someone is chosen. */
 @Serializable
-data class NewConversationKey(val draft: String? = null) : NavKey
+data class NewConversationKey(val draft: String? = null, val attachments: List<String> = emptyList()) : NavKey
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

@@ -29,7 +29,9 @@ import kotlinx.coroutines.withContext
 /**
  * Saves every text and picture message to a file and puts them back. The file is Parlo's JSON backup
  * ([BackupJson] documents it); "SMS Backup & Restore" XML files can be restored too. Messages are streamed,
- * so a big backup does not need big memory (one message, with its pictures, is held at a time).
+ * so a big backup does not need big memory (one message, with its pictures, is held at a time). A part over
+ * 10 MB is not exported (the message is written without it and counted as failed) and a message holding one
+ * is not restored (counted as failed): the JSON and XML readers hand over a part as one string.
  */
 @Singleton
 class MessageBackup @Inject constructor(@ApplicationContext private val context: Context) {
@@ -218,9 +220,19 @@ class MessageBackup @Inject constructor(@ApplicationContext private val context:
         return record to broken
     }
 
+    /** The part as Base64, or null when it is unreadable or over [BackupLogic.MAX_PART_BYTES]. */
     private fun readPartData(partId: Long): String? = try {
-        resolver.openInputStream(ContentUris.withAppendedId(PART_URI, partId))?.use {
-            Base64.getEncoder().encodeToString(it.readBytes())
+        resolver.openInputStream(ContentUris.withAppendedId(PART_URI, partId))?.use { input ->
+            val bytes = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(BUFFER_BYTES)
+            var tooBig = false
+            while (!tooBig) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                bytes.write(buffer, 0, n)
+                tooBig = bytes.size() > BackupLogic.MAX_PART_BYTES
+            }
+            if (tooBig) null else Base64.getEncoder().encodeToString(bytes.toByteArray())
         }
     } catch (e: IOException) {
         Log.w(TAG, "Part $partId unreadable", e)
@@ -259,9 +271,11 @@ class MessageBackup @Inject constructor(@ApplicationContext private val context:
         fun sms(record: SmsRecord) {
             job.ensureActive()
             runGuarded({ failed++ }) {
-                if (smsExists(record)) {
+                val key = BackupLogic.smsKey(record)
+                if (key in existing) {
                     skipped++
                 } else if (insertSms(record)) {
+                    existing.add(key)
                     sms++
                 } else {
                     failed++
@@ -273,10 +287,17 @@ class MessageBackup @Inject constructor(@ApplicationContext private val context:
         fun mms(record: MmsRecord) {
             job.ensureActive()
             runGuarded({ failed++ }) {
+                val key = BackupLogic.mmsKey(record)
                 when {
                     record.messageType == BackupLogic.MESSAGE_TYPE_NOTIFICATION_IND -> skipped++
-                    mmsExists(record) -> skipped++
-                    insertMms(record) -> mms++
+
+                    key in existing -> skipped++
+
+                    insertMms(record) -> {
+                        existing.add(key)
+                        mms++
+                    }
+
                     else -> failed++
                 }
             }
@@ -285,22 +306,25 @@ class MessageBackup @Inject constructor(@ApplicationContext private val context:
 
         private fun tick() = everyFew(sms + mms + skipped + failed) { onProgress(sms + mms + skipped + failed, total) }
 
-        private fun smsExists(r: SmsRecord): Boolean {
-            val key = BackupLogic.smsKey(r)
-            return resolver.query(
-                Sms.CONTENT_URI,
-                arrayOf(Sms.ADDRESS, Sms.BODY),
-                "${Sms.DATE} = ? AND ${Sms.TYPE} = ?",
-                arrayOf("${r.date}", "${r.type}"),
-                null,
-            )?.use { c ->
-                var found = false
-                while (!found && c.moveToNext()) {
-                    found = c.getString(1).orEmpty() == key.body &&
-                        BackupLogic.addressKey(c.getString(0).orEmpty()) == key.address
+        /** Every SMS and MMS already on the phone, read once up front. */
+        private val existing = BackupLogic.DedupeIndex().also { index ->
+            resolver.query(Sms.CONTENT_URI, arrayOf(Sms.ADDRESS, Sms.DATE, Sms.TYPE, Sms.BODY), null, null, null)
+                ?.use { c ->
+                    while (c.moveToNext()) {
+                        index.add(
+                            BackupLogic.smsKey(
+                                c.getString(0).orEmpty(),
+                                c.getLong(1),
+                                c.getInt(2),
+                                c.getString(3).orEmpty(),
+                            ),
+                        )
+                    }
                 }
-                found
-            } ?: false
+            val columns = arrayOf(Mms.DATE, Mms.MESSAGE_BOX, Mms.MESSAGE_ID)
+            resolver.query(Mms.CONTENT_URI, columns, null, null, null)?.use { c ->
+                while (c.moveToNext()) index.add(BackupLogic.mmsKey(c.getLong(0), c.getInt(1), c.getString(2)))
+            }
         }
 
         private fun insertSms(r: SmsRecord): Boolean {
@@ -324,17 +348,12 @@ class MessageBackup @Inject constructor(@ApplicationContext private val context:
             return resolver.insert(Sms.CONTENT_URI, values) != null
         }
 
-        private fun mmsExists(r: MmsRecord): Boolean {
-            val (selection, args) = BackupLogic.mmsDedupeQuery(BackupLogic.mmsKey(r))
-            val found = resolver.query(Mms.CONTENT_URI, arrayOf(Mms._ID), selection, args, null)
-            return found?.use { it.moveToFirst() } ?: false
-        }
-
         private fun insertMms(r: MmsRecord): Boolean {
             val recipients = BackupLogic.threadAddresses(r.msgBox, r.addresses) {
                 BackupLogic.addressKey(it) in ownKeys
             }
             if (recipients.isEmpty()) return false
+            check(r.parts.none { (it.dataBase64?.length ?: 0) > BackupLogic.MAX_PART_BASE64 }) { "Part too large" }
             val incoming = r.msgBox == BackupLogic.BOX_INBOX
             val values = ContentValues().apply {
                 put(Mms.THREAD_ID, Threads.getOrCreateThreadId(context, recipients.toSet()))
@@ -405,7 +424,7 @@ class MessageBackup @Inject constructor(@ApplicationContext private val context:
             val uri = resolver.insert("content://mms/$id/part".toUri(), values) ?: throw IOException("Part not stored")
             val data = p.dataBase64 ?: return
             val output = resolver.openOutputStream(uri) ?: throw IOException("Cannot write $uri")
-            output.use { Base64.getMimeDecoder().wrap(data.byteInputStream(Charsets.ISO_8859_1)).copyTo(it) }
+            output.use { Base64.getMimeDecoder().wrap(AsciiInputStream(data)).copyTo(it) }
         }
 
         /** A subscription id means nothing on another phone; keep it only when it is one of this phone's SIMs. */
@@ -416,6 +435,7 @@ class MessageBackup @Inject constructor(@ApplicationContext private val context:
         private val RESTORABLE_TYPES = setOf(Sms.MESSAGE_TYPE_INBOX, Sms.MESSAGE_TYPE_SENT, Sms.MESSAGE_TYPE_FAILED)
         const val TAG = "MessageBackup"
         const val HEAD_BYTES = 256
+        const val BUFFER_BYTES = 64 * 1024
         const val PROGRESS_STEP = 25
         const val MULTIPART = "application/vnd.wap.multipart.related"
         const val UTF_8_MIB = 106

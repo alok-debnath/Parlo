@@ -4,5 +4,6 @@ plugins {
 
 dependencies {
     implementation(projects.core.telecom)
+    implementation(projects.core.messaging)
     implementation(libs.androidx.core.ktx)
 }

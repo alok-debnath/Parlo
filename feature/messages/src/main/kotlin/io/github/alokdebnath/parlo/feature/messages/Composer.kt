@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +55,7 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.rememberHaptics
 import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.messaging.MessagingSim
+import io.github.alokdebnath.parlo.core.messaging.QuickReply
 
 /** The bottom of a chat: attachments waiting to go, the SIM, the text field and Send. */
 @Composable
@@ -68,6 +71,8 @@ internal fun Composer(
     onSend: () -> Unit,
     /** Long-press on Send: pick a time for the message to go. */
     onSchedule: () -> Unit,
+    quickReplies: List<QuickReply> = emptyList(),
+    onQuickReply: (String) -> Unit = {},
 ) {
     val haptics = rememberHaptics()
     val canSend by remember(attachments) {
@@ -85,7 +90,41 @@ internal fun Composer(
             }
         }
     }
+    val empty by remember(attachments) { derivedStateOf { draft.text.isEmpty() && attachments.isEmpty() } }
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 6.dp)) {
+        // Ready-made replies, while nothing is typed yet.
+        AnimatedVisibility(
+            visible = empty && quickReplies.isNotEmpty(),
+            enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
+            exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+        ) {
+            LazyRow(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+            ) {
+                items(quickReplies, key = { it.id }) { reply ->
+                    Box(
+                        Modifier
+                            .animateItem()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page))
+                            .pressable(onClick = { onQuickReply(reply.text) }, pressedScale = PressScale.Button)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            reply.text,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 220.dp),
+                        )
+                    }
+                }
+            }
+        }
         AnimatedVisibility(
             visible = attachments.isNotEmpty(),
             enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),

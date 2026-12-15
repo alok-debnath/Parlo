@@ -114,7 +114,11 @@ internal fun ScheduleSheet(onDismiss: () -> Unit, onPick: (Long) -> Unit) {
 /** A message waiting for its time, shown at the end of the chat; tapping it offers Send now and Delete. */
 @Composable
 internal fun ScheduledBubble(message: ScheduledMessage, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.feature_messages_scheduled_for, rememberDateAndTime(message.sendAtMillis))
+    val label = if (message.held) {
+        stringResource(R.string.feature_messages_held)
+    } else {
+        stringResource(R.string.feature_messages_scheduled_for, rememberDateAndTime(message.sendAtMillis))
+    }
     Column(modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.End) {
         Column(
             Modifier

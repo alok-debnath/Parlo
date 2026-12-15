@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony.Sms
 import android.provider.Telephony.TextBasedSmsColumns
+import android.telephony.SmsMessage
 import android.telephony.SubscriptionManager
 import android.util.Log
 import dagger.hilt.android.AndroidEntryPoint
@@ -34,6 +35,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
         val first = parts.first()
         val address = first.displayOriginatingAddress ?: first.originatingAddress ?: return
         val body = parts.joinToString("") { it.displayMessageBody.orEmpty() }
+        val flash = first.messageClass == SmsMessage.MessageClass.CLASS_0
         val subscriptionId = intent.getIntExtra(
             SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
             intent.getIntExtra(LEGACY_SUBSCRIPTION_EXTRA, SubscriptionManager.INVALID_SUBSCRIPTION_ID),
@@ -61,10 +63,10 @@ class SmsDeliverReceiver : BroadcastReceiver() {
                 // The store files it under the sender's conversation, creating one if needed.
                 val uri = context.contentResolver.insert(Sms.Inbox.CONTENT_URI, values) ?: return@launch
                 // A message the user's rules block stays, but quietly: read, and no notification.
-                if (blockRules.blocks(address, body)) {
-                    blockRules.quiet(context, uri)
-                } else {
-                    notifier.notifyIncoming(uri)
+                when {
+                    blockRules.blocks(address, body) -> blockRules.quiet(context, uri)
+                    flash -> notifier.notifyFlash(uri, address, body)
+                    else -> notifier.notifyIncoming(uri)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Could not store an incoming message", e)

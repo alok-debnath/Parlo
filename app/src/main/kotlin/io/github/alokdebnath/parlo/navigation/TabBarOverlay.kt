@@ -28,11 +28,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import io.github.alokdebnath.parlo.R
 import io.github.alokdebnath.parlo.core.designsystem.component.FloatingTabBar
 import io.github.alokdebnath.parlo.core.designsystem.component.LocalTabBarState
 import io.github.alokdebnath.parlo.core.designsystem.component.MessageHost
@@ -121,10 +125,18 @@ private fun BottomTabs(
     current: TopLevelDestination,
     onSelect: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier,
+    badges: TabBadgesViewModel = hiltViewModel(),
 ) {
     val tabs = TopLevelDestination.entries
     val labels = tabs.map { stringResource(it.label) }
-    val items = remember(labels) { tabs.mapIndexed { i, tab -> TabItem(tab.icon, tab.selectedIcon, labels[i]) } }
+    val unread by badges.unreadConversations.collectAsStateWithLifecycle()
+    val unreadLabel = pluralStringResource(R.plurals.nav_messages_unread, unread, unread)
+    val items = remember(labels, unread, unreadLabel) {
+        tabs.mapIndexed { i, tab ->
+            val badge = if (tab == TopLevelDestination.Messages) unread else 0
+            TabItem(tab.icon, tab.selectedIcon, labels[i], badge, unreadLabel.takeIf { badge > 0 })
+        }
+    }
     FloatingTabBar(
         items = items,
         selected = tabs.indexOf(current),

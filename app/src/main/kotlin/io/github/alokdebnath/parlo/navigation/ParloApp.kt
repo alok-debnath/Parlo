@@ -95,7 +95,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
 
             is StartDestination.NewMessage -> {
                 backStack.showTopLevel(MessagesKey)
-                backStack.add(NewConversationKey(pendingDestination.draft))
+                backStack.add(NewConversationKey(pendingDestination.draft, pendingDestination.attachments))
             }
 
             is StartDestination.ViewContact -> backStack.add(ContactDetailsKey(pendingDestination.contactId))

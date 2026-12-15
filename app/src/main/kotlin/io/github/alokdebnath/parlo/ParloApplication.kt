@@ -36,5 +36,6 @@ class ParloApplication : Application() {
         MessageNotifications.createChannel(this)
         // Empties old trash, re-arms scheduled messages, and fails sends that were cut off.
         appScope.launch { messagingMaintenance.run() }
+        messagingMaintenance.scheduleDaily()
     }
 }

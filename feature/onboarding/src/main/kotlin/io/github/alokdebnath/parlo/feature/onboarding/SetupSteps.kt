@@ -5,7 +5,7 @@ import android.annotation.SuppressLint
 import android.os.Build
 
 /** The pages of the first-run setup, in order. */
-enum class SetupStep { Welcome, PhoneApp, Permissions, Look, Recording }
+enum class SetupStep { Welcome, PhoneApp, MessagesApp, Permissions, Look, Recording }
 
 /** The setup's pages: the call recording hint only where the build can record calls. */
 fun setupSteps(offerRecording: Boolean): List<SetupStep> =

@@ -98,10 +98,32 @@ class BackupLogicTest {
     @Test fun mmsKeyUsesSecondsAndMessageId() {
         assertEquals(BackupLogic.MmsKey(1_700_000_123, 1, "x"), BackupLogic.mmsKey(mms("x")))
         assertNull(BackupLogic.mmsKey(mms(" ")).messageId)
-        val (sql, args) = BackupLogic.mmsDedupeQuery(BackupLogic.mmsKey(mms("x")))
-        assertEquals("date = ? AND msg_box = ? AND m_id = ?", sql)
-        assertEquals(listOf("1700000123", "1", "x"), args.toList())
-        assertEquals("date = ? AND msg_box = ?", BackupLogic.mmsDedupeQuery(BackupLogic.mmsKey(mms(null))).first)
+    }
+
+    @Test fun indexMatchesMmsByIdOrByTime() {
+        val index = BackupLogic.DedupeIndex()
+        index.add(BackupLogic.mmsKey(1_700_000_123, 1, "x"))
+        assertEquals(true, BackupLogic.mmsKey(mms("x")) in index)
+        assertEquals(false, BackupLogic.mmsKey(mms("y")) in index)
+        assertEquals(true, BackupLogic.mmsKey(mms(null)) in index)
+        assertEquals(false, BackupLogic.mmsKey(mms(null, date = 1_800_000_000_000)) in index)
+    }
+
+    @Test fun duplicatesInsideOneFileAreSkipped() {
+        val index = BackupLogic.DedupeIndex()
+        val sms = BackupLogic.smsFromXml(
+            mapOf("address" to "+15551234567", "date" to "1700000000000", "body" to "hi"),
+        )!!
+        val results = listOf(sms, sms.copy(address = "5551234567"), sms.copy(body = "other")).map {
+            val key = BackupLogic.smsKey(it)
+            (key !in index).also { fresh -> if (fresh) index.add(key) }
+        }
+        assertEquals(listOf(true, false, true), results)
+    }
+
+    @Test fun asciiStreamReadsWithoutCopy() {
+        val bytes = AsciiInputStream("QUJD").readBytes()
+        assertEquals("QUJD", String(bytes, Charsets.ISO_8859_1))
     }
 
     private val me = "+1 555 000 1111"

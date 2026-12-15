@@ -11,6 +11,8 @@ object MessageNotifications {
     internal const val CHANNEL = "messages"
     internal const val CHANNEL_UPDATES = "messages_updates"
     internal const val CHANNEL_OFFERS = "messages_offers"
+    internal const val CHANNEL_REMINDERS = "messages_reminders"
+    internal const val TAG_REMINDER = "message_reminder"
     internal const val TAG_MESSAGE = "message"
     internal const val TAG_FAILED = "message_failed"
 
@@ -38,6 +40,12 @@ object MessageNotifications {
                     R.string.core_messaging_channel_updates,
                     R.string.core_messaging_channel_updates_description,
                     NotificationManager.IMPORTANCE_DEFAULT,
+                ),
+                channel(
+                    CHANNEL_REMINDERS,
+                    R.string.core_messaging_reminder_channel,
+                    R.string.core_messaging_reminder_channel_description,
+                    NotificationManager.IMPORTANCE_HIGH,
                 ),
                 channel(
                     CHANNEL_OFFERS,

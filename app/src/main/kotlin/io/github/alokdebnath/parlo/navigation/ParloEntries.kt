@@ -39,6 +39,12 @@ import io.github.alokdebnath.parlo.feature.messages.MessagesSettingsKey
 import io.github.alokdebnath.parlo.feature.messages.MessagesSettingsScreen
 import io.github.alokdebnath.parlo.feature.messages.NewConversationKey
 import io.github.alokdebnath.parlo.feature.messages.NewConversationScreen
+import io.github.alokdebnath.parlo.feature.messages.QuickRepliesKey
+import io.github.alokdebnath.parlo.feature.messages.QuickRepliesScreen
+import io.github.alokdebnath.parlo.feature.messages.SpendingKey
+import io.github.alokdebnath.parlo.feature.messages.SpendingScreen
+import io.github.alokdebnath.parlo.feature.messages.StarredMessagesKey
+import io.github.alokdebnath.parlo.feature.messages.StarredMessagesScreen
 import io.github.alokdebnath.parlo.feature.onboarding.OnboardingKey
 import io.github.alokdebnath.parlo.feature.onboarding.OnboardingScreen
 import io.github.alokdebnath.parlo.feature.recents.CallDetailsKey
@@ -142,8 +148,19 @@ internal fun EntryProviderScope<NavKey>.parloEntries(
             onNewConversation = { backStack.add(NewConversationKey()) },
             onOpenSettings = { backStack.add(MessagesSettingsKey) },
             onOpenFolder = openFolder,
+            onOpenStarred = { backStack.add(StarredMessagesKey) },
+            onOpenSpending = { backStack.add(SpendingKey) },
         )
     }
+    entry<StarredMessagesKey> {
+        StarredMessagesScreen(onBack = goBack, onOpenConversation = { threadId ->
+            backStack.add(ConversationKey(threadId))
+        })
+    }
+    entry<SpendingKey> {
+        SpendingScreen(onBack = goBack, onOpenConversation = { threadId -> backStack.add(ConversationKey(threadId)) })
+    }
+    entry<QuickRepliesKey> { QuickRepliesScreen(onBack = goBack) }
     entry<ArchivedConversationsKey> {
         ConversationsScreen(
             folder = ConversationFolder.Archived,
@@ -178,13 +195,17 @@ internal fun EntryProviderScope<NavKey>.parloEntries(
             onStart = { threadId ->
                 if (backStack.lastOrNull() == key) {
                     backStack.removeLastOrNull()
-                    backStack.add(ConversationKey(threadId, key.draft))
+                    backStack.add(ConversationKey(threadId, key.draft, key.attachments))
                 }
             },
         )
     }
     entry<MessagesSettingsKey> {
-        MessagesSettingsScreen(onBack = goBack, onOpenBlockRules = { backStack.add(BlockRulesKey) })
+        MessagesSettingsScreen(
+            onBack = goBack,
+            onOpenBlockRules = { backStack.add(BlockRulesKey) },
+            onOpenQuickReplies = { backStack.add(QuickRepliesKey) },
+        )
     }
     entry<RecordingsKey> { RecordingsScreen(onBack = goBack) }
     entry<VoiceMessagesKey> { VoiceMessagesScreen(onBack = goBack) }

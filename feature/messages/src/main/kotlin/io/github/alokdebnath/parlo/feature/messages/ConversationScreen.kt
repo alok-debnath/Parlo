@@ -40,6 +40,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,11 +80,17 @@ import io.github.alokdebnath.parlo.core.messaging.ScheduledMessage
 import io.github.alokdebnath.parlo.core.messaging.SmsRole
 import io.github.alokdebnath.parlo.core.model.Message
 import io.github.alokdebnath.parlo.core.telecom.ExternalActions
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /** One conversation, by the thread the message store keeps it in. */
 @Serializable
-data class ConversationKey(val threadId: Long, val draft: String? = null) : NavKey
+data class ConversationKey(
+    val threadId: Long,
+    val draft: String? = null,
+    /** Content URIs of files shared into Parlo, to send in this conversation. */
+    val attachments: List<String> = emptyList(),
+) : NavKey
 
 @Composable
 fun ConversationScreen(
@@ -107,6 +114,14 @@ fun ConversationScreen(
     var scamDismissed by rememberSaveable { mutableStateOf(false) }
     var scheduledOptions by rememberSaveable { mutableStateOf<Long?>(null) }
     var details by remember { mutableStateOf<Message?>(null) }
+    // Files shared into Parlo wait in the composer, once.
+    var sharedTaken by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(key.attachments) {
+        if (!sharedTaken && key.attachments.isNotEmpty()) {
+            viewModel.addAttachments(key.attachments.map(android.net.Uri::parse))
+            sharedTaken = true
+        }
+    }
     // Whatever was left typed comes back, and is kept again when the screen goes.
     LaunchedEffect(viewModel) {
         if (key.draft == null && draft.text.isEmpty()) {
@@ -131,6 +146,7 @@ fun ConversationScreen(
         viewModel.addAttachments(it)
     }
     val listState = rememberLazyListState()
+    val undoScope = rememberCoroutineScope()
     // A message held after Send can be taken back for its few seconds.
     LaunchedEffect(viewModel) {
         viewModel.heldMessages.collect { held ->
@@ -138,7 +154,7 @@ fun ConversationScreen(
                 resources.getQuantityString(R.plurals.feature_messages_sending_in, held.seconds, held.seconds),
                 undoLabel,
             ) {
-                if (viewModel.undoSend(held)) draft.putBack(held.text)
+                undoScope.launch { if (viewModel.undoSend(held)) draft.putBack(held.text) }
             }
         }
     }
@@ -178,7 +194,10 @@ fun ConversationScreen(
                     viewModel.setBlocked(true)
                     scamDismissed = true
                 },
-                onDismiss = { scamDismissed = true },
+                onDismiss = {
+                    scamDismissed = true
+                    viewModel.markNotSpam()
+                },
             )
             MessageList(
                 messages = state.messages,
@@ -191,7 +210,28 @@ fun ConversationScreen(
                 onRetry = viewModel::resend,
                 onDownload = viewModel::download,
                 scheduled = state.scheduled,
-                onScheduledClick = { scheduledOptions = it },
+                onScheduledClick = { id ->
+                    // A message held after Send is taken back with one tap; a scheduled one offers options.
+                    val message = state.scheduled.firstOrNull { it.id == id }
+                    if (message?.held == true) {
+                        undoScope.launch { viewModel.takeBack(id)?.let { draft.putBack(it) } }
+                    } else {
+                        scheduledOptions = id
+                    }
+                },
+                starred = state.starred,
+                onRemind = { _, due ->
+                    undoScope.launch {
+                        val at = viewModel.remind(due)
+                        messenger.show(
+                            if (at != null) {
+                                resources.getString(R.string.feature_messages_reminder_set, dateTimeText(context, at))
+                            } else {
+                                resources.getString(R.string.feature_messages_reminder_too_late)
+                            },
+                        )
+                    }
+                },
                 hasOlder = state.hasOlder,
                 onLoadOlder = viewModel::loadOlder,
                 modifier = Modifier.weight(1f),
@@ -223,6 +263,8 @@ fun ConversationScreen(
                             if (viewModel.send(draft.text.toString())) draft.edit { replace(0, length, "") }
                         },
                         onSchedule = { scheduling = true },
+                        quickReplies = state.quickReplies,
+                        onQuickReply = { reply -> draft.edit { replace(0, length, reply) } },
                     )
 
                     ComposerMode.NotDefault -> ComposerNotice(
@@ -256,6 +298,22 @@ fun ConversationScreen(
                         viewModel.clearSelection()
                     },
                 ).takeIf { count == 1 },
+                BottomAction(
+                    if (state.messages.any { it.key in state.selected && it.key !in state.starred }) {
+                        ParloIcons.Star
+                    } else {
+                        ParloIcons.StarFill
+                    },
+                    stringResource(
+                        if (state.messages.any { it.key in state.selected && it.key !in state.starred }) {
+                            R.string.feature_messages_star
+                        } else {
+                            R.string.feature_messages_unstar
+                        },
+                    ),
+                    onClick = viewModel::toggleStarSelected,
+                    enabled = count > 0,
+                ),
                 BottomAction(
                     ParloIcons.Copy,
                     stringResource(R.string.feature_messages_copy),
@@ -315,6 +373,13 @@ fun ConversationScreen(
 }
 
 private enum class ComposerMode { Compose, NotDefault, NoReply }
+
+private fun dateTimeText(context: android.content.Context, millis: Long): String =
+    android.text.format.DateUtils.formatDateTime(
+        context,
+        millis,
+        android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME,
+    )
 
 /** Puts [text] back in the composer: as it is when empty, otherwise before what was typed since. */
 private fun androidx.compose.foundation.text.input.TextFieldState.putBack(text: String) {
@@ -489,6 +554,8 @@ private fun MessageList(
     onScheduledClick: (Long) -> Unit,
     hasOlder: Boolean,
     onLoadOlder: () -> Unit,
+    starred: Set<io.github.alokdebnath.parlo.core.model.MessageKey>,
+    onRemind: (Message, io.github.alokdebnath.parlo.core.messaging.insight.Due) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val rows = remember(messages) { chatRows(messages) }
@@ -544,6 +611,8 @@ private fun MessageList(
                         onToggle = { onToggle(row.message.key) },
                         onRetry = { onRetry(row.message.key) },
                         onDownload = { onDownload(row.message.key) },
+                        starred = row.message.key in starred,
+                        onRemind = { due -> onRemind(row.message, due) },
                         modifier = Modifier.animateItem(),
                     )
                 }

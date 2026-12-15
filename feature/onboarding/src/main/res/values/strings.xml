@@ -39,4 +39,9 @@
     <string name="feature_onboarding_recording_title">Parlo can record calls</string>
     <string name="feature_onboarding_recording_body">It needs a one-time setup that takes a few minutes — find it any time in Settings → Record calls.</string>
     <string name="feature_onboarding_recording_now">Set it up now</string>
+    <string name="feature_onboarding_messages_title">Use Parlo for messages too?</string>
+    <string name="feature_onboarding_messages_body">Parlo can send and receive your texts and picture messages, with codes you copy in one tap and quiet offers. One thing to know: RCS chat (typing dots, read ticks, chats over data) works only in Google Messages, so it switches off while Parlo is your messaging app. You can change this any time in Settings.</string>
+    <string name="feature_onboarding_messages_action">Use Parlo for messages</string>
+    <string name="feature_onboarding_messages_done">Parlo handles your messages</string>
+    <string name="feature_onboarding_messages_done_body">New texts and picture messages arrive in Parlo\u2019s Messages tab.</string>
 </resources>

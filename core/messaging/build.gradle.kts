@@ -10,4 +10,5 @@ dependencies {
     implementation(projects.core.database)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.work.runtime)
 }
