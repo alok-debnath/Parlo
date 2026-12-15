@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_messages_search_filter_unread">Unread</string>
+    <string name="feature_messages_search_filter_known">Known</string>
+    <string name="feature_messages_search_filter_unknown">Unknown</string>
+    <string name="feature_messages_search_filter_starred">Starred</string>
+    <string name="feature_messages_search_filter_images">Images</string>
+    <string name="feature_messages_search_filter_videos">Videos</string>
+    <string name="feature_messages_search_filter_links">Links</string>
+    <string name="feature_messages_search_filter_places">Places</string>
+    <string name="feature_messages_search_filter_remove">Remove filter %1$s</string>
+    <string name="feature_messages_search_filter_none">Nothing matches these filters</string>
+    <string name="feature_messages_search_hit_picture">Media message</string>
+</resources>

@@ -13,6 +13,7 @@ import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.util.PermissionsChanged
 import io.github.alokdebnath.parlo.core.data.util.isGranted
 import io.github.alokdebnath.parlo.core.messaging.BlockRules
+import io.github.alokdebnath.parlo.core.messaging.MessageFilter
 import io.github.alokdebnath.parlo.core.messaging.MessagesRepository
 import io.github.alokdebnath.parlo.core.messaging.SmsRole
 import io.github.alokdebnath.parlo.core.messaging.insight.MessageCategory
@@ -43,6 +44,28 @@ enum class ConversationFolder { Inbox, Archived, Trash }
 
 /** A filter over the inbox, by what the conversation's latest message is. */
 enum class ConversationFilter { All, Personal, Codes, Transactions, Updates, Offers, Blocked }
+
+/**
+ * A filter the search offers on its own. Unread, Known and Unknown pick conversations (and combine); the
+ * rest pick messages, and one of them applies at a time.
+ */
+enum class SearchFilter(val messageFilter: MessageFilter? = null) {
+    Unread,
+    Known,
+    Unknown,
+    Starred(MessageFilter.Starred),
+    Images(MessageFilter.Images),
+    Videos(MessageFilter.Videos),
+    Links(MessageFilter.Links),
+    Places(MessageFilter.Places),
+}
+
+internal fun ConversationItem.passes(filter: SearchFilter): Boolean = when (filter) {
+    SearchFilter.Unread -> unread
+    SearchFilter.Known -> people.any { it.contactId != null }
+    SearchFilter.Unknown -> people.none { it.contactId != null }
+    else -> true
+}
 
 /** A conversation as the list shows it: with the names behind its numbers and what kind it is. */
 data class ConversationItem(
@@ -77,8 +100,20 @@ data class ConversationsUiState(
     val archivedCount: Int = 0,
     val searching: Boolean = false,
     val query: String = "",
+    /** The search filters applied, in the order they were tapped. */
+    val searchFilters: Set<SearchFilter> = emptySet(),
     val selected: Set<Long> = emptySet(),
 ) {
+    /** What the search lists is narrowed by a query, a filter, or both. */
+    val hasSearch: Boolean get() = hasQuery || searchFilters.isNotEmpty()
+
+    /** The filters still on offer: those not applied, the message one only while none is applied. */
+    val offeredFilters: List<SearchFilter>
+        get() {
+            val messageApplied = searchFilters.any { it.messageFilter != null }
+            return SearchFilter.entries.filter { it !in searchFilters && !(messageApplied && it.messageFilter != null) }
+        }
+
     val selecting: Boolean get() = selected.isNotEmpty()
     val hasQuery: Boolean get() = query.isNotBlank()
     val unreadConversations: Int get() = items.count { it.unread && !it.blocked }
@@ -125,6 +160,7 @@ class ConversationsViewModel @AssistedInject constructor(
         val query: String = "",
         val selected: Set<Long> = emptySet(),
         val filter: ConversationFilter = ConversationFilter.All,
+        val searchFilters: Set<SearchFilter> = emptySet(),
     )
 
     private val source = when (folder) {
@@ -160,10 +196,17 @@ class ConversationsViewModel @AssistedInject constructor(
             }
         }
 
-    private val hits = ui.map { it.query.trim() }
+    private val hits = ui.map { it.query.trim() to it.searchFilters.firstNotNullOfOrNull { f -> f.messageFilter } }
         .distinctUntilChanged()
-        .debounce(SEARCH_DEBOUNCE_MS)
-        .mapLatest { query -> if (query.length >= MIN_HIT_QUERY) messages.search(query) else emptyList() }
+        // Picking a filter searches at once; typing waits for a pause.
+        .debounce { (query, filter) -> if (filter != null && query.isEmpty()) 0 else SEARCH_DEBOUNCE_MS }
+        .mapLatest { (query, filter) ->
+            when {
+                filter != null -> messages.searchBy(filter, query)
+                query.length >= MIN_HIT_QUERY -> messages.search(query)
+                else -> emptyList()
+            }
+        }
         .onStart { emit(emptyList()) }
 
     val uiState: StateFlow<ConversationsUiState> = combine(access, items, ui, hits) { access, all, ui, hits ->
@@ -179,8 +222,12 @@ class ConversationsViewModel @AssistedInject constructor(
         }
         // A filter left with nothing in it falls back to all.
         val filter = ui.filter.takeIf { it in filters } ?: ConversationFilter.All
+        val searchFilters = if (folder == ConversationFolder.Inbox) ui.searchFilters else emptySet()
+        val chosen = inFolder.filter { item -> searchFilters.all(item::passes) }
+        val messageSearch = searchFilters.any { it.messageFilter != null }
         val shown = when {
-            ui.query.isNotBlank() -> inFolder.search(ui.query)
+            messageSearch -> emptyList()
+            ui.query.isNotBlank() || searchFilters.isNotEmpty() -> chosen.search(ui.query)
             folder == ConversationFolder.Inbox -> inFolder.filter { it.passes(filter) }
             else -> inFolder
         }
@@ -191,12 +238,18 @@ class ConversationsViewModel @AssistedInject constructor(
             isDefault = access.second,
             items = inFolder,
             shown = shown,
-            hits = hits,
+            hits = if (searchFilters.any { it.messageFilter == null }) {
+                val threads = chosen.mapTo(HashSet()) { it.key }
+                hits.filter { it.threadId in threads }
+            } else {
+                hits
+            },
             filter = filter,
             filters = filters,
             archivedCount = all.count { it.conversation.archived },
             searching = ui.searching,
             query = ui.query,
+            searchFilters = searchFilters,
             // A conversation that went away (deleted elsewhere) leaves the selection.
             selected = ui.selected.filterTo(HashSet()) { id -> inFolder.any { it.key == id } },
         )
@@ -215,8 +268,24 @@ class ConversationsViewModel @AssistedInject constructor(
         application.isGranted(Manifest.permission.READ_SMS) to SmsRole.isHeld(application)
 
     fun setSearching(searching: Boolean) = ui.update {
-        it.copy(searching = searching, query = if (searching) it.query else "")
+        it.copy(
+            searching = searching,
+            query = if (searching) it.query else "",
+            searchFilters = if (searching) it.searchFilters else emptySet(),
+        )
     }
+
+    /** Applies a search filter; a message filter replaces the one applied before it. */
+    fun addSearchFilter(filter: SearchFilter) = ui.update { state ->
+        val kept = if (filter.messageFilter != null) {
+            state.searchFilters.filterTo(LinkedHashSet()) { it.messageFilter == null }
+        } else {
+            state.searchFilters
+        }
+        state.copy(searchFilters = kept + filter)
+    }
+
+    fun removeSearchFilter(filter: SearchFilter) = ui.update { it.copy(searchFilters = it.searchFilters - filter) }
 
     fun setQuery(query: String) = ui.update { it.copy(query = query) }
 

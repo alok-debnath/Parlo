@@ -326,6 +326,8 @@ private fun ConversationList(
     val unread = state.unreadConversations
     val resultsText = pluralStringResource(R.plurals.feature_messages_results, state.shown.size, state.shown.size)
     val noResultsText = stringResource(R.string.feature_messages_no_results, state.query.trim())
+    val noFilterResultsText = stringResource(R.string.feature_messages_search_filter_none)
+    val noTextLabel = stringResource(R.string.feature_messages_search_hit_picture)
     val hitsHeader = stringResource(R.string.feature_messages_search_messages)
     val trashNote = pluralStringResource(R.plurals.feature_messages_trash_note, TRASH_DAYS, TRASH_DAYS)
     val archivedLabel = if (state.archivedCount > 0) {
@@ -405,7 +407,7 @@ private fun ConversationList(
         },
     ) {
         // Reading works without the role, but nothing arrives or sends until Parlo is the messaging app.
-        if (!state.isDefault && !state.hasQuery && folder == ConversationFolder.Inbox) {
+        if (!state.isDefault && !state.hasSearch && folder == ConversationFolder.Inbox) {
             singleCard(key = "not-default") { NotDefaultCard(onSetUp) }
         }
         if (folder == ConversationFolder.Trash && state.items.isNotEmpty()) {
@@ -418,16 +420,29 @@ private fun ConversationList(
                 )
             }
         }
-        if (state.filters.size > 1 && !state.hasQuery) {
+        if (state.searching && folder == ConversationFolder.Inbox) {
+            searchFilterItems(
+                applied = state.searchFilters,
+                offered = state.offeredFilters,
+                showOffered = !state.hasQuery,
+                onApply = viewModel::addSearchFilter,
+                onRemove = viewModel::removeSearchFilter,
+            )
+        }
+        if (state.filters.size > 1 && !state.hasSearch && !state.searching) {
             item(key = "filters", contentType = "filters") {
                 FilterChips(state.filters, state.filter, viewModel::setFilter, Modifier.animateItem())
             }
         }
         if (state.loading) skeletonCard(key = "loading")
-        if (state.hasQuery && state.shown.isNotEmpty()) resultsCaption(key = "results-caption", text = resultsText)
-        if (state.hasQuery && state.shown.isEmpty() && state.hits.isEmpty()) {
-            noResults(key = "no-results", icon = ParloIcons.MagnifyingGlassMinus, title = noResultsText)
-        } else if (state.shown.isEmpty() && !state.loading && !state.hasQuery) {
+        if (state.hasSearch && state.shown.isNotEmpty()) resultsCaption(key = "results-caption", text = resultsText)
+        if (state.hasSearch && state.shown.isEmpty() && state.hits.isEmpty()) {
+            noResults(
+                key = "no-results",
+                icon = ParloIcons.MagnifyingGlassMinus,
+                title = if (state.hasQuery) noResultsText else noFilterResultsText,
+            )
+        } else if (state.shown.isEmpty() && !state.loading && !state.hasSearch) {
             item(key = "empty", contentType = "empty") {
                 EmptyFolder(folder, state.filter, onNewConversation, Modifier.animateItem().padding(top = 32.dp))
             }
@@ -460,7 +475,7 @@ private fun ConversationList(
             }
         }
         // Messages whose text matches, wherever they are.
-        if (state.hasQuery && state.hits.isNotEmpty()) {
+        if (state.hasSearch && state.hits.isNotEmpty()) {
             item(key = "hits-header", contentType = "header") { SectionHeader(hitsHeader, Modifier.animateItem()) }
             val hits = state.hits
             hits.forEachIndexed { index, hit ->
@@ -471,7 +486,9 @@ private fun ConversationList(
                             roundBottom = index == hits.lastIndex,
                         ).animateItem(),
                     ) {
-                        HitRow(hit, state.items, state.query, onClick = { onOpenConversation(hit.threadId) })
+                        HitRow(hit, state.items, state.query, noTextLabel, onClick = {
+                            onOpenConversation(hit.threadId)
+                        })
                         if (index < hits.lastIndex) RowDivider()
                     }
                 }
@@ -575,7 +592,13 @@ private fun ConversationFilter.label(): Int = when (this) {
 }
 
 @Composable
-private fun HitRow(hit: MessageHit, conversations: List<ConversationItem>, query: String, onClick: () -> Unit) {
+private fun HitRow(
+    hit: MessageHit,
+    conversations: List<ConversationItem>,
+    query: String,
+    noTextLabel: String,
+    onClick: () -> Unit,
+) {
     val title = conversations.firstOrNull { it.key == hit.threadId }?.title ?: displayAddress(hit.address)
     val accent = MaterialTheme.colorScheme.primary
     Column(
@@ -600,7 +623,7 @@ private fun HitRow(hit: MessageHit, conversations: List<ConversationItem>, query
             )
         }
         Text(
-            highlighted(excerpt(hit.body, query), query, accent),
+            highlighted(excerpt(hit.body.ifBlank { noTextLabel }, query), query, accent),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,

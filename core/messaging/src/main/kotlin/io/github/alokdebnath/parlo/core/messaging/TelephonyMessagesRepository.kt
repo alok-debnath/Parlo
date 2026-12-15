@@ -40,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
@@ -227,7 +228,58 @@ internal class TelephonyMessagesRepository @Inject constructor(
     override suspend fun search(query: String, limit: Int): List<MessageHit> = withContext(Dispatchers.IO) {
         val text = query.trim()
         if (text.length < MIN_SEARCH_LENGTH || !canRead()) return@withContext emptyList()
-        val like = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        textHits(listOf(like(text)), null, limit) { true }
+    }
+
+    override suspend fun searchBy(filter: MessageFilter, query: String, limit: Int): List<MessageHit> =
+        withContext(Dispatchers.IO) {
+            if (!canRead()) return@withContext emptyList()
+            val text = query.trim()
+            val must = text.takeIf { it.isNotEmpty() }?.let(::like)
+            when (filter) {
+                MessageFilter.Links -> textHits(MessageLinks.LINK_LIKES, must, limit, MessageLinks::hasLink)
+
+                MessageFilter.Places -> textHits(MessageLinks.PLACE_LIKES, must, limit, MessageLinks::hasPlace)
+
+                MessageFilter.Images -> mediaHits("image/%", text, limit)
+
+                MessageFilter.Videos -> mediaHits("video/%", text, limit)
+
+                MessageFilter.Starred -> dao.observeStarred().first().asSequence()
+                    .filter { text.isEmpty() || it.body.contains(text, ignoreCase = true) }
+                    .mapNotNull { row ->
+                        val kind = MessageKind.entries.firstOrNull { it.name.equals(row.kind, ignoreCase = true) }
+                        kind?.let {
+                            MessageHit(
+                                row.threadId,
+                                MessageKey(it, row.messageId),
+                                row.address,
+                                row.body,
+                                row.dateMillis,
+                            )
+                        }
+                    }
+                    .sortedByDescending { it.dateMillis }.take(limit).toList()
+            }
+        }
+
+    /** A LIKE pattern for text containing [text]. */
+    private fun like(text: String) = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+    /**
+     * Messages whose text matches any of [anyLike] (and [must], when given) and passes [accept]: SMS by body,
+     * MMS by their text parts. Reads up to [limit] rows of each before [accept] prunes them.
+     */
+    private fun textHits(
+        anyLike: List<String>,
+        must: String?,
+        limit: Int,
+        accept: (String) -> Boolean,
+    ): List<MessageHit> {
+        fun clause(column: String) = "(" + anyLike.joinToString(" OR ") { "$column LIKE ? ESCAPE '\\'" } + ")" +
+            if (must != null) " AND $column LIKE ? ESCAPE '\\'" else ""
+        val args = (anyLike + listOfNotNull(must)).toTypedArray()
+        val fetch = if (anyLike.size == 1) limit else limit * FILTER_OVERFETCH
         val sms = resolver.queryList(
             Sms.CONTENT_URI,
             arrayOf(
@@ -237,10 +289,10 @@ internal class TelephonyMessagesRepository @Inject constructor(
                 TextBasedSmsColumns.BODY,
                 TextBasedSmsColumns.DATE,
             ),
-            "${TextBasedSmsColumns.BODY} LIKE ? ESCAPE '\\' AND " +
+            "${clause(TextBasedSmsColumns.BODY)} AND " +
                 "${TextBasedSmsColumns.TYPE} != ${TextBasedSmsColumns.MESSAGE_TYPE_DRAFT}",
-            arrayOf(like),
-            "${TextBasedSmsColumns.DATE} DESC LIMIT $limit",
+            args,
+            "${TextBasedSmsColumns.DATE} DESC LIMIT $fetch",
         ) {
             MessageHit(
                 it.getLong(1),
@@ -249,34 +301,56 @@ internal class TelephonyMessagesRepository @Inject constructor(
                 it.getString(3).orEmpty(),
                 it.getLong(4),
             )
-        }
+        }.filter { accept(it.body) }
         // MMS text lives in its parts: find the parts, then their messages.
         val parts = resolver.queryList(
             MMS_PART,
             arrayOf(Mms.Part.MSG_ID, Mms.Part.TEXT),
-            "${Mms.Part.CONTENT_TYPE} = 'text/plain' AND ${Mms.Part.TEXT} LIKE ? ESCAPE '\\'",
-            arrayOf(like),
-            null,
-        ) { it.getLong(0) to it.getString(1).orEmpty() }.take(limit).toMap()
-        val mms = if (parts.isEmpty()) {
-            emptyList()
-        } else {
-            resolver.queryList(
-                Mms.CONTENT_URI,
-                arrayOf(Mms._ID, BaseMmsColumns.THREAD_ID, BaseMmsColumns.DATE, BaseMmsColumns.MESSAGE_BOX),
-                "${Mms._ID} IN (${parts.keys.joinToString(",")})",
-            ) {
-                val id = it.getLong(0)
-                MessageHit(
-                    it.getLong(1),
-                    MessageKey(MessageKind.Mms, id),
-                    mmsAddress(id, incoming = it.getInt(3) == BaseMmsColumns.MESSAGE_BOX_INBOX),
-                    parts[id].orEmpty(),
-                    it.getLong(2) * 1000,
-                )
-            }
+            "${Mms.Part.CONTENT_TYPE} = 'text/plain' AND ${clause(Mms.Part.TEXT)}",
+            args,
+            "${Mms.Part._ID} DESC LIMIT $fetch",
+        ) { it.getLong(0) to it.getString(1).orEmpty() }.filter { accept(it.second) }.take(limit).toMap()
+        return (sms + mmsHits(parts)).sortedByDescending { it.dateMillis }.take(limit)
+    }
+
+    /** The newest MMS with a part of type [typeLike], whose text (if [text] is set) contains it. */
+    private fun mediaHits(typeLike: String, text: String, limit: Int): List<MessageHit> {
+        val ids = resolver.queryList(
+            MMS_PART,
+            arrayOf(Mms.Part.MSG_ID),
+            "${Mms.Part.CONTENT_TYPE} LIKE ?",
+            arrayOf(typeLike),
+            "${Mms.Part._ID} DESC LIMIT ${limit * FILTER_OVERFETCH}",
+        ) { it.getLong(0) }.distinct()
+        if (ids.isEmpty()) return emptyList()
+        val texts = mmsParts(ids.take(MAX_SQL_ARGS)).mapValues { (_, parts) ->
+            parts.filter { it.isText }.joinToString("\n") { it.text.orEmpty() }.trim()
         }
-        (sms + mms).sortedByDescending { it.dateMillis }.take(limit)
+        val wanted = ids.take(MAX_SQL_ARGS).filter {
+            text.isEmpty() ||
+                texts[it].orEmpty().contains(text, ignoreCase = true)
+        }
+        return mmsHits(wanted.associateWith { texts[it].orEmpty() }).sortedByDescending { it.dateMillis }.take(limit)
+    }
+
+    /** The MMS with these ids (to their text), as search hits. */
+    private fun mmsHits(texts: Map<Long, String>): List<MessageHit> {
+        if (texts.isEmpty()) return emptyList()
+        return resolver.queryList(
+            Mms.CONTENT_URI,
+            arrayOf(Mms._ID, BaseMmsColumns.THREAD_ID, BaseMmsColumns.DATE, BaseMmsColumns.MESSAGE_BOX),
+            "${Mms._ID} IN (${texts.keys.joinToString(",")}) AND " +
+                "${BaseMmsColumns.MESSAGE_BOX} != ${BaseMmsColumns.MESSAGE_BOX_DRAFTS}",
+        ) {
+            val id = it.getLong(0)
+            MessageHit(
+                it.getLong(1),
+                MessageKey(MessageKind.Mms, id),
+                mmsAddress(id, incoming = it.getInt(3) == BaseMmsColumns.MESSAGE_BOX_INBOX),
+                texts[id].orEmpty(),
+                it.getLong(2) * 1000,
+            )
+        }
     }
 
     /** One number for either kind: an MMS's id is negated, as SMS and MMS ids overlap. */
@@ -532,6 +606,7 @@ internal class TelephonyMessagesRepository @Inject constructor(
         const val SHARE_REPLAY_MS = 30_000L
         const val MAX_SQL_ARGS = 500
         const val MIN_SEARCH_LENGTH = 2
+        const val FILTER_OVERFETCH = 4
         const val DAY_MILLIS = 24 * 60 * 60 * 1000L
         const val MMS_SENDER_CACHE = 512
 
