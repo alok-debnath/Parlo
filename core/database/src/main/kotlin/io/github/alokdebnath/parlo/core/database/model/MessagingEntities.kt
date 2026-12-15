@@ -21,6 +21,8 @@ data class ConversationMetaEntity(
     @ColumnInfo(name = "trashed_at") val trashedAtMillis: Long? = null,
     /** The user said it isn't spam: no scam warning, and never filed as likely spam. */
     @ColumnInfo(name = "not_spam", defaultValue = "0") val notSpam: Boolean = false,
+    /** The chat's bubble colour, as an index into the app's chat themes; null for the default. */
+    @ColumnInfo(name = "theme") val theme: Int? = null,
 )
 
 /** Text typed in a conversation and not sent yet. */

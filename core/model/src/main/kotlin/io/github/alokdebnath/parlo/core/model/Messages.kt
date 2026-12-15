@@ -24,6 +24,8 @@ data class Conversation(
     val trashedAtMillis: Long? = null,
     /** The user said it isn't spam, so it never gets a scam warning. */
     val notSpam: Boolean = false,
+    /** The chat theme chosen for it (an index into the chat themes); null for the default. */
+    val theme: Int? = null,
 ) {
     val isGroup: Boolean get() = addresses.size > 1
 }

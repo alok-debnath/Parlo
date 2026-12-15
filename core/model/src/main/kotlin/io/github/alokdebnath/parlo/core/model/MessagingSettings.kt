@@ -16,10 +16,19 @@ data class MessagingSettings(
     val deleteCodesAfterHours: Int = 0,
     /** Offers are deleted this many days after they arrive; 0 keeps them. */
     val deleteOffersAfterDays: Int = 0,
+    /** A soft sound as a message goes, and another as one arrives in the open chat. */
+    val sounds: Boolean = true,
+    /** Accented and special letters are sent as plain ones, so more fit in one text. */
+    val simpleCharacters: Boolean = false,
+    /** Links show a preview (title and picture), fetched from the linked site. Off by default: it visits the site. */
+    val linkPreviews: Boolean = false,
+    /** How large the chat's text is, as a multiple of the normal size; pinching the chat changes it. */
+    val textScale: Float = 1f,
 ) {
     companion object {
         val SEND_DELAYS = listOf(0, 3, 5, 10)
         val CODE_LIFETIMES = listOf(0, 24, 7 * 24)
         val OFFER_LIFETIMES = listOf(0, 30, 90)
+        val TEXT_SCALES = 0.8f..1.8f
     }
 }

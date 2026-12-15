@@ -45,6 +45,9 @@ interface MessagesRepository {
     /** Marks a conversation as not spam (or takes the mark back): no scam warning, never filed as likely spam. */
     suspend fun setNotSpam(threadId: Long, notSpam: Boolean)
 
+    /** Sets a conversation's chat theme (an index into the chat themes); null for the default. */
+    suspend fun setTheme(threadId: Long, theme: Int?)
+
     /** Whether a conversation is muted right now. */
     suspend fun isMuted(threadId: Long): Boolean
 

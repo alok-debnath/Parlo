@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -188,6 +189,10 @@ internal class DataStoreSettingsRepository @Inject constructor(
             prefs[Keys.copyCodes] = next.copyCodes
             prefs[Keys.deleteCodesAfter] = next.deleteCodesAfterHours
             prefs[Keys.deleteOffersAfter] = next.deleteOffersAfterDays
+            prefs[Keys.messageSounds] = next.sounds
+            prefs[Keys.simpleCharacters] = next.simpleCharacters
+            prefs[Keys.linkPreviews] = next.linkPreviews
+            prefs[Keys.textScale] = next.textScale.coerceIn(MessagingSettings.TEXT_SCALES)
         }
     }
 
@@ -204,6 +209,10 @@ internal class DataStoreSettingsRepository @Inject constructor(
                 (this[Keys.deleteCodesAfter] ?: 0).takeIf { it in MessagingSettings.CODE_LIFETIMES } ?: 0,
             deleteOffersAfterDays =
                 (this[Keys.deleteOffersAfter] ?: 0).takeIf { it in MessagingSettings.OFFER_LIFETIMES } ?: 0,
+            sounds = this[Keys.messageSounds] ?: defaults.sounds,
+            simpleCharacters = this[Keys.simpleCharacters] ?: defaults.simpleCharacters,
+            linkPreviews = this[Keys.linkPreviews] ?: defaults.linkPreviews,
+            textScale = (this[Keys.textScale] ?: defaults.textScale).coerceIn(MessagingSettings.TEXT_SCALES),
         )
     }
 
@@ -385,6 +394,10 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val copyCodes = booleanPreferencesKey("messages_copy_codes")
         val deleteCodesAfter = intPreferencesKey("messages_delete_codes_after_hours")
         val deleteOffersAfter = intPreferencesKey("messages_delete_offers_after_days")
+        val messageSounds = booleanPreferencesKey("messages_sounds")
+        val simpleCharacters = booleanPreferencesKey("messages_simple_characters")
+        val linkPreviews = booleanPreferencesKey("messages_link_previews")
+        val textScale = floatPreferencesKey("messages_text_scale")
     }
 
     private companion object {

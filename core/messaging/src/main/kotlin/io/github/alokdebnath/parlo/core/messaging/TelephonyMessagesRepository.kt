@@ -96,6 +96,7 @@ internal class TelephonyMessagesRepository @Inject constructor(
                     draft = draft[conversation.threadId],
                     trashedAtMillis = m?.trashedAtMillis,
                     notSpam = m?.notSpam == true,
+                    theme = m?.theme,
                 )
             }.sortedWith(
                 compareByDescending<Conversation> {
@@ -177,6 +178,8 @@ internal class TelephonyMessagesRepository @Inject constructor(
     override suspend fun setNotSpam(threadId: Long, notSpam: Boolean) = dao.updateMeta(threadId) {
         it.copy(notSpam = notSpam)
     }
+
+    override suspend fun setTheme(threadId: Long, theme: Int?) = dao.updateMeta(threadId) { it.copy(theme = theme) }
 
     override suspend fun isMuted(threadId: Long): Boolean =
         (dao.meta(threadId)?.mutedUntilMillis ?: 0) > System.currentTimeMillis()
