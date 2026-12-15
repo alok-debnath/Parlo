@@ -13,6 +13,12 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Voice messages record from the microphone; asked for when the first one is started. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- "Send my location" in a chat; asked for when it is first used. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <uses-feature
         android:name="android.hardware.telephony"
         android:required="false" />
@@ -96,5 +102,16 @@
             android:authorities="${applicationId}.mms"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- Photos taken in a chat, voice messages and contact cards wait here until they are sent. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.capture"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/core_messaging_capture_paths" />
+        </provider>
     </application>
 </manifest>

@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,11 +70,21 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
 import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 import io.github.alokdebnath.parlo.core.messaging.MessagingSim
 import io.github.alokdebnath.parlo.core.messaging.QuickReply
+import io.github.alokdebnath.parlo.core.messaging.SimpleCharacters
+import io.github.alokdebnath.parlo.core.messaging.VCards
 
 /**
  * The bottom of a chat, in the spirit of iMessage: a round + for attachments, and a pill-shaped
  * field that holds the SIM and, once there is something to send, the round send arrow. Above it,
  * quick replies while nothing is typed, and the attachments waiting to go.
+ *
+ * The + menu offers Gallery ([onAddMedia]), Camera, Contact, Location and Files ([onAddFile]).
+ * Camera photos, contact cards and voice messages are handed to [onAttach] as files to attach; a
+ * recorded voice message goes to [onVoiceMessage] (the same as [onAttach] unless the caller sends
+ * it at once). Location is written into [draft]. Contact and Location need no wiring.
+ * With [simpleCharacters] on, the text counter counts the message as it will go, with plain letters.
+ * While the field is empty the round button is a microphone: tap to record, then the bin
+ * deletes and the round send button hands the recording over.
  *
  * [onSend] gets where the typed text sits on screen, so the message can fly from there to its
  * bubble ([MessageFlight]). A long press on the arrow schedules instead ([onSchedule]).
@@ -92,19 +103,28 @@ internal fun Composer(
     onSchedule: () -> Unit,
     quickReplies: List<QuickReply> = emptyList(),
     onQuickReply: (String) -> Unit = {},
+    onAttach: (List<Uri>) -> Unit = {},
+    onVoiceMessage: (Uri) -> Unit = { onAttach(listOf(it)) },
+    simpleCharacters: Boolean = false,
 ) {
     val haptics = rememberHaptics()
+    val attachActions = rememberAttachActions(draft, onAttach)
+    val voice = rememberVoiceState(onVoiceMessage)
+    val startRecording = rememberStartRecording(voice)
     val canSend by remember(attachments) { derivedStateOf { draft.text.isNotBlank() || attachments.isNotEmpty() } }
     val empty by remember(attachments) { derivedStateOf { draft.text.isEmpty() && attachments.isEmpty() } }
     // How many texts a long message takes, shown once it runs past one or nears the end of one.
-    val segments by remember(attachments) {
+    val segments by remember(attachments, simpleCharacters) {
         derivedStateOf {
             if (attachments.isNotEmpty() ||
                 draft.text.isEmpty()
             ) {
                 null
             } else {
-                SmsMessage.calculateLength(draft.text, false)
+                SmsMessage.calculateLength(
+                    draft.text.toString().let { if (simpleCharacters) SimpleCharacters.simplify(it) else it },
+                    false,
+                )
             }
         }
     }
@@ -140,6 +160,15 @@ internal fun Composer(
                 icon = ParloIcons.Plus,
                 entries = listOf(
                     MenuEntry(stringResource(R.string.feature_messages_attach_media), onClick = onAddMedia),
+                    MenuEntry(stringResource(R.string.feature_messages_attach_camera), onClick = attachActions.camera),
+                    MenuEntry(
+                        stringResource(R.string.feature_messages_attach_contact),
+                        onClick = attachActions.contact,
+                    ),
+                    MenuEntry(
+                        stringResource(R.string.feature_messages_attach_location),
+                        onClick = attachActions.location,
+                    ),
                     MenuEntry(stringResource(R.string.feature_messages_attach_file), onClick = onAddFile),
                 ),
             )
@@ -153,29 +182,59 @@ internal fun Composer(
                     .padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                MessageField(
-                    draft,
-                    Modifier
-                        .weight(1f)
-                        .padding(vertical = 12.dp)
-                        .onGloballyPositioned { textCoordinates[0] = it },
-                )
-                if (sims.size > 1) SimSwitch(sims, sim, onChooseSim)
-                AnimatedVisibility(
-                    visible = canSend,
-                    enter = scaleIn(ParloMotion.bouncy(), initialScale = 0.4f) + fadeIn(ParloMotion.standard()) +
-                        expandHorizontally(ParloMotion.standard()),
-                    exit = scaleOut(ParloMotion.standard(), targetScale = 0.4f) + fadeOut(ParloMotion.standard()) +
-                        shrinkHorizontally(ParloMotion.standard()),
-                ) {
-                    SendButton(
-                        onClick = {
-                            haptics.confirm()
-                            val text = textCoordinates[0]?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
-                            onSend(text)
-                        },
-                        onLongClick = onSchedule,
-                    )
+                AnimatedContent(
+                    targetState = voice.recording,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
+                    label = "field or recording",
+                ) { recording ->
+                    if (recording) {
+                        RecordingBar(voice, Modifier.fillMaxWidth())
+                    } else {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            MessageField(
+                                draft,
+                                Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 12.dp)
+                                    .onGloballyPositioned { textCoordinates[0] = it },
+                            )
+                            if (sims.size > 1) SimSwitch(sims, sim, onChooseSim)
+                        }
+                    }
+                }
+                // The microphone while there is nothing to send; the arrow once there is.
+                AnimatedContent(
+                    targetState = canSend || voice.recording,
+                    transitionSpec = {
+                        (
+                            scaleIn(
+                                ParloMotion.bouncy(),
+                                initialScale = 0.4f,
+                            ) + fadeIn(ParloMotion.standard())
+                            ) togetherWith
+                            (scaleOut(ParloMotion.standard(), targetScale = 0.4f) + fadeOut(ParloMotion.standard()))
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "send or microphone",
+                ) { sending ->
+                    if (sending) {
+                        SendButton(
+                            onClick = {
+                                haptics.confirm()
+                                if (voice.recording) {
+                                    voice.finish()
+                                } else {
+                                    val text =
+                                        textCoordinates[0]?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
+                                    onSend(text)
+                                }
+                            },
+                            onLongClick = if (voice.recording) null else onSchedule,
+                        )
+                    } else {
+                        MicrophoneButton(onClick = startRecording)
+                    }
                 }
             }
         }
@@ -226,7 +285,7 @@ private fun MessageField(draft: TextFieldState, modifier: Modifier = Modifier) {
 
 /** The round accent arrow inside the field; a long press schedules the message instead. */
 @Composable
-private fun SendButton(onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun SendButton(onClick: () -> Unit, onLongClick: (() -> Unit)?) {
     val label = stringResource(R.string.feature_messages_send)
     val scheduleLabel = stringResource(R.string.feature_messages_schedule_title)
     // 48dp to touch, 36dp to see.
@@ -250,6 +309,26 @@ private fun SendButton(onClick: () -> Unit, onLongClick: () -> Unit) {
         ) {
             Icon(ParloIcons.ArrowUp, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
         }
+    }
+}
+
+/** The microphone in the field's corner, while there is nothing to send: tap to start a voice message. */
+@Composable
+private fun MicrophoneButton(onClick: () -> Unit) {
+    val label = stringResource(R.string.feature_messages_voice_record)
+    Box(
+        Modifier
+            .size(48.dp)
+            .pressable(onClick = onClick, pressedScale = PressScale.Icon)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            ParloIcons.Microphone,
+            null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 
@@ -319,18 +398,45 @@ private fun SimSwitch(sims: List<MessagingSim>, current: Int?, onChoose: (Int) -
 
 @Composable
 private fun AttachmentChip(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val type = remember(uri) { runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty() }
     // Room above and beside the picture for the remove button's 48dp touch target.
     Box(modifier.size(84.dp)) {
-        AsyncImage(
-            model = uri,
-            contentDescription = stringResource(R.string.feature_messages_attachment),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .size(72.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page)),
-        )
+        val tile = Modifier
+            .align(Alignment.BottomStart)
+            .size(72.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page))
+        if (type.startsWith("image/") || type.startsWith("video/")) {
+            AsyncImage(
+                model = uri,
+                contentDescription = stringResource(R.string.feature_messages_attachment),
+                contentScale = ContentScale.Crop,
+                modifier = tile,
+            )
+        } else {
+            // Voice messages, contact cards and other files have no picture: a glyph and what they are.
+            val (icon, label) = when {
+                type.startsWith("audio/") -> ParloIcons.Microphone to R.string.feature_messages_attachment_audio
+                type == VCards.MIME_TYPE -> ParloIcons.User to R.string.feature_messages_attachment_contact
+                else -> ParloIcons.Paperclip to R.string.feature_messages_attachment_file
+            }
+            val text = stringResource(label)
+            Column(
+                tile.semantics { contentDescription = text }.padding(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                Text(
+                    text,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         val removeLabel = stringResource(R.string.feature_messages_remove_attachment)
         Box(
             Modifier
