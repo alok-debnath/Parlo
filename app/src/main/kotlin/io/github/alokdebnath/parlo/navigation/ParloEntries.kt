@@ -26,6 +26,19 @@ import io.github.alokdebnath.parlo.feature.dialer.SpeedDialKey
 import io.github.alokdebnath.parlo.feature.dialer.SpeedDialScreen
 import io.github.alokdebnath.parlo.feature.incall.CallDesignPreviewKey
 import io.github.alokdebnath.parlo.feature.incall.CallDesignPreviewScreen
+import io.github.alokdebnath.parlo.feature.messages.ArchivedConversationsKey
+import io.github.alokdebnath.parlo.feature.messages.BlockRulesKey
+import io.github.alokdebnath.parlo.feature.messages.BlockRulesScreen
+import io.github.alokdebnath.parlo.feature.messages.ConversationFolder
+import io.github.alokdebnath.parlo.feature.messages.ConversationKey
+import io.github.alokdebnath.parlo.feature.messages.ConversationScreen
+import io.github.alokdebnath.parlo.feature.messages.ConversationTrashKey
+import io.github.alokdebnath.parlo.feature.messages.ConversationsScreen
+import io.github.alokdebnath.parlo.feature.messages.MessagesKey
+import io.github.alokdebnath.parlo.feature.messages.MessagesSettingsKey
+import io.github.alokdebnath.parlo.feature.messages.MessagesSettingsScreen
+import io.github.alokdebnath.parlo.feature.messages.NewConversationKey
+import io.github.alokdebnath.parlo.feature.messages.NewConversationScreen
 import io.github.alokdebnath.parlo.feature.onboarding.OnboardingKey
 import io.github.alokdebnath.parlo.feature.onboarding.OnboardingScreen
 import io.github.alokdebnath.parlo.feature.recents.CallDetailsKey
@@ -116,6 +129,63 @@ internal fun EntryProviderScope<NavKey>.parloEntries(
     entry<ContactTrashKey> { ContactTrashScreen(navigator = contactsNavigator) }
     entry<ManageContactsKey> { ManageContactsScreen(navigator = contactsNavigator) }
     entry<ContactDuplicatesKey> { ContactDuplicatesScreen(navigator = contactsNavigator) }
+    val openFolder: (ConversationFolder) -> Unit = { folder ->
+        when (folder) {
+            ConversationFolder.Archived -> backStack.add(ArchivedConversationsKey)
+            ConversationFolder.Trash -> backStack.add(ConversationTrashKey)
+            ConversationFolder.Inbox -> backStack.showTopLevel(MessagesKey)
+        }
+    }
+    entry<MessagesKey>(metadata = ScreenTransitions.tab) {
+        ConversationsScreen(
+            onOpenConversation = { threadId -> backStack.add(ConversationKey(threadId)) },
+            onNewConversation = { backStack.add(NewConversationKey()) },
+            onOpenSettings = { backStack.add(MessagesSettingsKey) },
+            onOpenFolder = openFolder,
+        )
+    }
+    entry<ArchivedConversationsKey> {
+        ConversationsScreen(
+            folder = ConversationFolder.Archived,
+            onOpenConversation = { threadId -> backStack.add(ConversationKey(threadId)) },
+            onNewConversation = { backStack.add(NewConversationKey()) },
+            onOpenSettings = { backStack.add(MessagesSettingsKey) },
+            onBack = goBack,
+        )
+    }
+    entry<ConversationTrashKey> {
+        ConversationsScreen(
+            folder = ConversationFolder.Trash,
+            onOpenConversation = { threadId -> backStack.add(ConversationKey(threadId)) },
+            onNewConversation = { backStack.add(NewConversationKey()) },
+            onOpenSettings = { backStack.add(MessagesSettingsKey) },
+            onBack = goBack,
+        )
+    }
+    entry<BlockRulesKey> { BlockRulesScreen(onBack = goBack) }
+    entry<ConversationKey> { key ->
+        ConversationScreen(
+            key = key,
+            onBack = goBack,
+            onOpenContact = contactsNavigator::openContact,
+            onAddContact = addContact,
+        )
+    }
+    entry<NewConversationKey> { key ->
+        NewConversationScreen(
+            onBack = goBack,
+            // The conversation takes the new-message page's place, so Back goes to the list.
+            onStart = { threadId ->
+                if (backStack.lastOrNull() == key) {
+                    backStack.removeLastOrNull()
+                    backStack.add(ConversationKey(threadId, key.draft))
+                }
+            },
+        )
+    }
+    entry<MessagesSettingsKey> {
+        MessagesSettingsScreen(onBack = goBack, onOpenBlockRules = { backStack.add(BlockRulesKey) })
+    }
     entry<RecordingsKey> { RecordingsScreen(onBack = goBack) }
     entry<VoiceMessagesKey> { VoiceMessagesScreen(onBack = goBack) }
     entry<OnboardingKey> {

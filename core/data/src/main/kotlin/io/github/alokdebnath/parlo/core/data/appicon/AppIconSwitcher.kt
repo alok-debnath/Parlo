@@ -17,9 +17,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Switches how Parlo shows on the home screen by enabling one pair of the manifest's launcher
+ * Switches how Parlo shows on the home screen by enabling one set of the manifest's launcher
  * aliases and disabling the others. Android can only rename a launcher entry through a separate
- * alias, so there is a pair per icon style and set of names: 4 styles x 2 names x (Phone, Contacts).
+ * alias, so there is a set per icon style and set of names: 4 styles x 2 names x (Phone, Contacts, Messages).
  * The package manager is the source of truth, so the choice survives backup and restore with no setting.
  */
 @Singleton
@@ -46,8 +46,8 @@ class AppIconSwitcher @Inject constructor(@ApplicationContext private val contex
     }
 
     /**
-     * Puts the aliases right if more than one pair is on, or a pair is half on: after an
-     * interrupted switch, or after an update changed which pair the manifest enables. Keeps the
+     * Puts the aliases right if more than one set is on, or a set is half on: after an
+     * interrupted switch, or after an update changed which set the manifest enables (or added an alias to every set). Keeps the
      * look [current] reports. Returns it.
      */
     suspend fun repair(): LauncherLook = locked {
@@ -62,7 +62,7 @@ class AppIconSwitcher @Inject constructor(@ApplicationContext private val contex
         withContext(Dispatchers.IO + NonCancellable) { lock.withLock { block() } }
 
     /**
-     * Enables [look]'s pair first and only then disables the rest, so the app always has launcher
+     * Enables [look]'s set first and only then disables the rest, so the app always has launcher
      * entries. It checks every alias, so an interrupted switch is put right by the next one, but
      * only writes the ones that differ: each write makes the launcher reload Parlo's icons.
      */
@@ -106,13 +106,17 @@ internal object LauncherAliases {
     /** The only look whose aliases the manifest enables. */
     val manifestDefault = LauncherLook()
 
-    /** [look]'s Phone alias, then its Contacts alias. */
+    /** [look]'s Phone alias, then its Contacts and Messages aliases. */
     fun of(look: LauncherLook): List<String> {
         val suffix = when (look.names) {
             LauncherNames.Parlo -> ""
             LauncherNames.System -> "System"
         }
-        return listOf("Icon${look.icon.name}$suffix", "Contacts${look.icon.name}$suffix")
+        return listOf(
+            "Icon${look.icon.name}$suffix",
+            "Contacts${look.icon.name}$suffix",
+            "Messages${look.icon.name}$suffix",
+        )
     }
 
     /** Whether [alias], one of [look]'s, is on: enabled by Parlo, or left at a manifest default that is on. */
@@ -132,7 +136,7 @@ internal object LauncherAliases {
             ?: looks.firstOrNull { isOn(of(it).first(), it, state) }
             ?: manifestDefault
 
-    /** True unless exactly [look]'s two aliases are on. */
+    /** True unless exactly [look]'s aliases are on. */
     fun needsRepair(look: LauncherLook, state: (String) -> Int): Boolean = looks.any { other ->
         of(other).any { alias -> isOn(alias, other, state) != (other == look) }
     }

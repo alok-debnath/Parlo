@@ -28,7 +28,7 @@ data class DeleteConsent(val id: Long, val intentSender: IntentSender)
  * An item that could not be deleted is shown again. If Android wants the user's say-so it waits
  * in [consent]; otherwise [failed] says how many there were.
  */
-internal class DeferredDeletes(
+class DeferredDeletes(
     private val scope: CoroutineScope,
     private val delete: suspend (id: Long) -> DeleteResult,
     private val window: Duration = 12.seconds,

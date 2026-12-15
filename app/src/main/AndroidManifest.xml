@@ -57,6 +57,18 @@
                 <data android:scheme="tel" />
             </intent-filter>
 
+            <!-- Writing a text: makes Parlo eligible for the default SMS role, and opens sms: links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+
             <!-- Contact requests from other apps: view, create, edit, add a number to a contact. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -102,13 +114,14 @@
             android:theme="@android:style/Theme.NoDisplay" />
 
         <!--
-            The launcher icons: a Phone icon and a Contacts icon (which opens on Contacts, like
-            Samsung's Contacts app), per icon style and per set of names. Android can only rename a
-            launcher entry through a separate alias, so each style has a pair named "Phone" and
-            "Contacts" (…System) and a pair named "Parlo" and "Parlo Contacts". Exactly one pair is
-            enabled; Settings switches between them (core:data AppIconSwitcher), which reads the
-            choice back from the package manager. The Contacts aliases' names must start with
-            "Contacts" (LauncherActivity). Only Cradle with Phone and Contacts is on by default.
+            The launcher icons: a Phone icon, a Contacts icon (which opens on Contacts, like
+            Samsung's Contacts app) and a Messages icon (which opens on Messages), per icon style and
+            per set of names. Android can only rename a launcher entry through a separate alias, so
+            each style has a set named "Phone", "Contacts" and "Messages" (…System) and a set named
+            "Parlo", "Parlo Contacts" and "Parlo Messages". Exactly one set is enabled; Settings
+            switches between them (core:data AppIconSwitcher), which reads the choice back from the
+            package manager. The Contacts and Messages aliases' names must start with "Contacts" and
+            "Messages" (LauncherActivity). Only Cradle with the system names is on by default.
         -->
         <activity-alias
             android:name=".IconCradleSystem"
@@ -315,6 +328,110 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_fold_contacts"
             android:label="@string/contacts_app_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MessagesCradleSystem"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_cradle_messages"
+            android:label="@string/launcher_messages_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MessagesCradle"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_cradle_messages"
+            android:label="@string/messages_app_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MessagesEchoSystem"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_echo_messages"
+            android:label="@string/launcher_messages_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MessagesEcho"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_echo_messages"
+            android:label="@string/messages_app_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MessagesEmbraceSystem"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_embrace_messages"
+            android:label="@string/launcher_messages_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MessagesEmbrace"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_embrace_messages"
+            android:label="@string/messages_app_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MessagesFoldSystem"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fold_messages"
+            android:label="@string/launcher_messages_name"
+            android:targetActivity=".LauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MessagesFold"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fold_messages"
+            android:label="@string/messages_app_name"
             android:targetActivity=".LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

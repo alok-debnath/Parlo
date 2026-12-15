@@ -6,6 +6,8 @@ import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.repository.RecordingsRepository
 import io.github.alokdebnath.parlo.core.data.typed.TypedDigitsRepository
 import io.github.alokdebnath.parlo.core.data.updates.AppUpdates
+import io.github.alokdebnath.parlo.core.messaging.MessageNotifications
+import io.github.alokdebnath.parlo.core.messaging.MessagingMaintenance
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -13,6 +15,8 @@ import kotlinx.coroutines.launch
 @HiltAndroidApp
 class ParloApplication : Application() {
     @Inject lateinit var typedDigits: TypedDigitsRepository
+
+    @Inject lateinit var messagingMaintenance: MessagingMaintenance
 
     @Inject lateinit var appUpdates: AppUpdates
 
@@ -28,5 +32,9 @@ class ParloApplication : Application() {
         appScope.launch { typedDigits.prune() }
         // GitHub builds: shows what the last update check found, and checks again once a day.
         appUpdates.start()
+        // So the Messages channel is in the notification settings before the first message arrives.
+        MessageNotifications.createChannel(this)
+        // Empties old trash, re-arms scheduled messages, and fails sends that were cut off.
+        appScope.launch { messagingMaintenance.run() }
     }
 }

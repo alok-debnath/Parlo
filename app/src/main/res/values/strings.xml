@@ -2,11 +2,14 @@
 <resources>
     <string name="app_name">Parlo</string>
     <string name="contacts_app_name">Parlo Contacts</string>
+    <string name="messages_app_name">Parlo Messages</string>
     <!-- The launcher names chosen with "Names on the home screen": Phone / Contacts. -->
     <string name="launcher_phone_name">Phone</string>
     <string name="launcher_contacts_name">Contacts</string>
+    <string name="launcher_messages_name">Messages</string>
     <string name="nav_recents">Recents</string>
     <string name="nav_contacts">Contacts</string>
+    <string name="nav_messages">Messages</string>
     <string name="nav_keypad">Keypad</string>
     <string name="notification_channel_incoming">Incoming calls</string>
     <string name="notification_channel_ongoing">Ongoing calls</string>

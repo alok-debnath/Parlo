@@ -20,6 +20,7 @@ import io.github.alokdebnath.parlo.core.model.CallSettings
 import io.github.alokdebnath.parlo.core.model.ContactAccount
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.DarkMode
+import io.github.alokdebnath.parlo.core.model.MessagingSettings
 import io.github.alokdebnath.parlo.core.model.RecorderMode
 import io.github.alokdebnath.parlo.core.model.RecordingSettings
 import io.github.alokdebnath.parlo.core.model.ThemeStyle
@@ -62,6 +63,7 @@ interface SettingsRepository {
     val contactSettings: Flow<ContactSettings>
     val recordingSettings: Flow<RecordingSettings>
     val callAssistantSettings: Flow<CallAssistantSettings>
+    val messagingSettings: Flow<MessagingSettings>
 
     /** Speed dial: key 2–9 to the number it calls. */
     val speedDial: Flow<Map<Int, String>>
@@ -76,6 +78,7 @@ interface SettingsRepository {
     suspend fun updateContactSettings(transform: (ContactSettings) -> ContactSettings)
     suspend fun updateRecordingSettings(transform: (RecordingSettings) -> RecordingSettings)
     suspend fun updateCallAssistantSettings(transform: (CallAssistantSettings) -> CallAssistantSettings)
+    suspend fun updateMessagingSettings(transform: (MessagingSettings) -> MessagingSettings)
     suspend fun setSpeedDial(key: Int, number: String?)
 
     /** All settings as JSON, for backing up. */
@@ -171,6 +174,32 @@ internal class DataStoreSettingsRepository @Inject constructor(
         mode = enumOrDefault(this[Keys.recorderMode], RecorderMode.KeepRunning),
         restartByItself = this[Keys.restartByItself],
     )
+
+    override val messagingSettings: Flow<MessagingSettings> =
+        loaded.map { it.toMessagingSettings() }.distinctUntilChanged()
+
+    override suspend fun updateMessagingSettings(transform: (MessagingSettings) -> MessagingSettings) {
+        store.edit { prefs ->
+            val next = transform(prefs.toMessagingSettings())
+            prefs[Keys.deliveryReports] = next.deliveryReports
+            prefs[Keys.groupAsMms] = next.groupAsMms
+            prefs[Keys.autoDownloadMms] = next.autoDownloadMms
+            prefs[Keys.sendDelay] = next.sendDelaySeconds
+            prefs[Keys.copyCodes] = next.copyCodes
+        }
+    }
+
+    private fun Preferences.toMessagingSettings(): MessagingSettings {
+        val defaults = MessagingSettings()
+        return MessagingSettings(
+            deliveryReports = this[Keys.deliveryReports] ?: defaults.deliveryReports,
+            groupAsMms = this[Keys.groupAsMms] ?: defaults.groupAsMms,
+            autoDownloadMms = this[Keys.autoDownloadMms] ?: defaults.autoDownloadMms,
+            sendDelaySeconds = (this[Keys.sendDelay] ?: defaults.sendDelaySeconds)
+                .takeIf { it in MessagingSettings.SEND_DELAYS } ?: defaults.sendDelaySeconds,
+            copyCodes = this[Keys.copyCodes] ?: defaults.copyCodes,
+        )
+    }
 
     override val speedDial: Flow<Map<Int, String>> = loaded.map { values ->
         (2..9).mapNotNull { key -> values[speedDialKey(key)]?.let { key to it } }.toMap()
@@ -343,6 +372,11 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val recordNumbers = stringPreferencesKey("recording_numbers")
         val recorderMode = stringPreferencesKey("recording_mode")
         val restartByItself = booleanPreferencesKey("recording_restart_by_itself")
+        val deliveryReports = booleanPreferencesKey("messages_delivery_reports")
+        val groupAsMms = booleanPreferencesKey("messages_group_as_mms")
+        val autoDownloadMms = booleanPreferencesKey("messages_auto_download_mms")
+        val sendDelay = intPreferencesKey("messages_send_delay_seconds")
+        val copyCodes = booleanPreferencesKey("messages_copy_codes")
     }
 
     private companion object {

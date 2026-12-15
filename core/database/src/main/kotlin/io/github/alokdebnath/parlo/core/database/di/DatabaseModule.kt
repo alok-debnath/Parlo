@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.alokdebnath.parlo.core.database.ParloDatabase
 import io.github.alokdebnath.parlo.core.database.dao.CallNoteDao
+import io.github.alokdebnath.parlo.core.database.dao.MessagingDao
 import io.github.alokdebnath.parlo.core.database.dao.RecordingDao
 import io.github.alokdebnath.parlo.core.database.dao.TrashedContactDao
 import io.github.alokdebnath.parlo.core.database.dao.TypedDigitsDao
@@ -37,4 +38,7 @@ internal object DatabaseModule {
 
     @Provides
     fun provideCallNoteDao(database: ParloDatabase): CallNoteDao = database.callNoteDao()
+
+    @Provides
+    fun provideMessagingDao(database: ParloDatabase): MessagingDao = database.messagingDao()
 }

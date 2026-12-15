@@ -1,0 +1,441 @@
+package io.github.alokdebnath.parlo.feature.messages
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.Patterns
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import coil3.compose.AsyncImage
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
+import io.github.alokdebnath.parlo.core.designsystem.component.show
+import io.github.alokdebnath.parlo.core.designsystem.format.rememberTimeOfDay
+import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
+import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
+import io.github.alokdebnath.parlo.core.designsystem.motion.PressScale
+import io.github.alokdebnath.parlo.core.designsystem.motion.pressable
+import io.github.alokdebnath.parlo.core.designsystem.theme.Backdrop
+import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
+import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
+import io.github.alokdebnath.parlo.core.messaging.insight.Sender
+import io.github.alokdebnath.parlo.core.messaging.insight.Transaction
+import io.github.alokdebnath.parlo.core.messaging.insight.TransactionDirection
+import io.github.alokdebnath.parlo.core.messaging.insight.findOneTimeCode
+import io.github.alokdebnath.parlo.core.messaging.insight.parseSender
+import io.github.alokdebnath.parlo.core.messaging.insight.parseTransaction
+import io.github.alokdebnath.parlo.core.model.DeliveryState
+import io.github.alokdebnath.parlo.core.model.Message
+import io.github.alokdebnath.parlo.core.model.MessageAttachment
+import io.github.alokdebnath.parlo.core.telecom.ExternalActions
+
+@Composable
+internal fun MessageBubble(
+    row: ChatRow.Bubble,
+    senderName: String?,
+    selecting: Boolean,
+    selected: Boolean,
+    onToggle: () -> Unit,
+    onRetry: () -> Unit,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val message = row.message
+    val mine = !message.isIncoming
+    val colors = MaterialTheme.colorScheme
+    val highlight by animateColorAsState(
+        if (selected) colors.colorOf(Backdrop.Highlight) else Color.Transparent,
+        ParloMotion.standard(),
+        label = "selected",
+    )
+    val selectLabel = stringResource(R.string.feature_messages_select)
+    val tapLabel = when {
+        selecting -> selectLabel
+        message.failed && mine -> stringResource(R.string.feature_messages_retry)
+        message.awaitingDownload -> stringResource(R.string.feature_messages_download)
+        else -> null
+    }
+    val tap: (() -> Unit)? = when {
+        selecting -> onToggle
+        message.failed && mine -> onRetry
+        message.awaitingDownload -> onDownload
+        else -> null
+    }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(highlight)
+            .padding(top = if (row.firstInGroup) 6.dp else 1.dp, bottom = if (row.lastInGroup) 2.dp else 1.dp),
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+    ) {
+        if (senderName != null) {
+            Text(
+                senderName,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(start = 14.dp, bottom = 2.dp),
+            )
+        }
+        val (fill, onFill) = if (mine) {
+            colors.primary to colors.onPrimary
+        } else {
+            colors.colorOf(Backdrop.Card) to
+                colors.onSurface
+        }
+        val big = 20.dp
+        val small = 6.dp
+        // The corners between bubbles of one run tuck in on the sender's side, as in a chat thread.
+        val shape = if (mine) {
+            RoundedCornerShape(
+                topStart = big,
+                topEnd = if (row.firstInGroup) big else small,
+                bottomEnd = if (row.lastInGroup) big else small,
+                bottomStart = big,
+            )
+        } else {
+            RoundedCornerShape(
+                topStart = if (row.firstInGroup) big else small,
+                topEnd = big,
+                bottomEnd = big,
+                bottomStart = if (row.lastInGroup) big else small,
+            )
+        }
+        Column(
+            Modifier
+                .widthIn(max = 300.dp)
+                // Read as one by TalkBack; the code chip and reactions below stay separate.
+                .semantics(mergeDescendants = true) {}
+                .clip(shape)
+                .background(fill)
+                .pressable(
+                    onClick = tap,
+                    onLongClick = onToggle,
+                    role = null,
+                    pressedScale = 0.97f,
+                    onClickLabel = tapLabel,
+                    onLongClickLabel = selectLabel,
+                ),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            message.attachments.forEach { Attachment(it, onFill) }
+            if (message.awaitingDownload) {
+                Text(
+                    stringResource(R.string.feature_messages_tap_to_download),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = onFill,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+            message.subject?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = onFill,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp),
+                )
+            }
+            // A payment message leads with what it says: how much, which way, which account.
+            // Only from a business sender: anyone can type "Rs 5,000 credited" in a text.
+            val transaction = remember(message.body) {
+                if (mine || parseSender(message.address) is Sender.Phone) null else parseTransaction(message.body)
+            }
+            transaction?.let { TransactionCard(it, onFill) }
+            if (message.body.isNotEmpty()) {
+                val linkColor = if (mine) colors.onPrimary else colors.primary
+                val text = remember(message.body, linkColor) { linkify(message.body, linkColor) }
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = onFill,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+        Reactions(row.reactions)
+        val code = remember(message.body) { if (mine) null else findOneTimeCode(message.body) }
+        code?.let { CopyCodeChip(it) }
+        MessageStatus(message, show = row.lastInGroup || message.failed || message.isSending)
+    }
+}
+
+/** iPhone reactions on this message, as a small row of emoji under it. */
+@Composable
+private fun Reactions(reactions: List<String>) {
+    val shown = reactions.groupingBy { it }.eachCount()
+    val label = stringResource(R.string.feature_messages_reactions, reactions.joinToString(" "))
+    AnimatedVisibility(
+        visible = shown.isNotEmpty(),
+        enter = scaleIn(ParloMotion.bouncy()) + fadeIn(ParloMotion.standard()),
+        exit = scaleOut(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+    ) {
+        Row(
+            Modifier
+                .padding(horizontal = 10.dp)
+                .offset(y = (-6).dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page))
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .semantics { contentDescription = label },
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            shown.forEach { (emoji, count) ->
+                Text(if (count > 1) "$emoji$count" else emoji, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+/** One tap copies a message's one-time code; Android 13+ confirms the copy itself. */
+@Composable
+private fun CopyCodeChip(code: String) {
+    val context = LocalContext.current
+    val messenger = rememberMessenger()
+    val copied = stringResource(R.string.feature_messages_code_copied)
+    Row(
+        Modifier
+            .padding(top = 4.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page))
+            .pressable(onClick = {
+                ExternalActions.copy(context, "code", code, sensitive = true)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) messenger.show(copied)
+            }, pressedScale = PressScale.Button)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            ParloIcons.Copy,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            stringResource(R.string.feature_messages_copy_code, code),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/** The amount, its direction, the account and the balance a bank or wallet message reports. */
+@Composable
+private fun TransactionCard(transaction: Transaction, onFill: Color) {
+    val amount = remember(transaction) { formatMoney(transaction.amount, transaction.currency) }
+    val credit = transaction.direction == TransactionDirection.Credit
+    Column(
+        Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            stringResource(
+                if (credit) R.string.feature_messages_money_in else R.string.feature_messages_money_out,
+                amount,
+            ),
+            style = MaterialTheme.typography.titleLarge,
+            color = onFill,
+        )
+        val details = listOfNotNull(
+            transaction.accountTail?.let { stringResource(R.string.feature_messages_account_tail, it) },
+            transaction.counterparty?.let {
+                stringResource(
+                    if (credit) R.string.feature_messages_from_party else R.string.feature_messages_to_party,
+                    it,
+                )
+            },
+            transaction.availableBalance?.let {
+                stringResource(R.string.feature_messages_balance, formatMoney(it, transaction.currency))
+            },
+        )
+        if (details.isNotEmpty()) {
+            Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = onFill)
+        }
+    }
+}
+
+/** [amount] in [currency] as the user's locale writes money; a plain number when the currency is unknown. */
+internal fun formatMoney(amount: java.math.BigDecimal, currency: String?): String {
+    val format = currency?.let { code ->
+        runCatching {
+            java.text.NumberFormat.getCurrencyInstance().apply {
+                this.currency =
+                    java.util.Currency.getInstance(code)
+            }
+        }.getOrNull()
+    } ?: java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }
+    return format.format(amount)
+}
+
+@Composable
+private fun MessageStatus(message: Message, show: Boolean) {
+    val time = rememberTimeOfDay(message.dateMillis)
+    val text = when {
+        message.failed && !message.isIncoming -> stringResource(R.string.feature_messages_status_failed)
+
+        message.isSending -> stringResource(R.string.feature_messages_status_sending)
+
+        !message.isIncoming && message.delivery == DeliveryState.Delivered ->
+            stringResource(R.string.feature_messages_status_delivered, time)
+
+        else -> time
+    }
+    AnimatedVisibility(
+        visible = show,
+        enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
+        exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (message.failed && !message.isIncoming) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun Attachment(attachment: MessageAttachment, onFill: Color) {
+    val context = LocalContext.current
+    val open = { openAttachment(context, attachment) }
+    if (attachment.mimeType.startsWith("image/")) {
+        val label = stringResource(R.string.feature_messages_photo)
+        AsyncImage(
+            model = attachment.uri,
+            contentDescription = label,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .sizeIn(maxWidth = 300.dp, maxHeight = 320.dp)
+                .heightIn(min = 120.dp)
+                .fillMaxWidth()
+                .pressable(onClick = open, role = null, pressedScale = 1f),
+        )
+    } else {
+        Row(
+            Modifier
+                .pressable(onClick = open, role = null, pressedScale = 1f)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                when {
+                    attachment.mimeType.startsWith("video/") -> ParloIcons.PlayFill
+                    attachment.mimeType.startsWith("audio/") -> ParloIcons.Waveform
+                    attachment.mimeType.contains("vcard") -> ParloIcons.User
+                    else -> ParloIcons.TrayArrowDown
+                },
+                contentDescription = null,
+                tint = onFill,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                attachment.name ?: attachmentLabel(attachment.mimeType),
+                style = MaterialTheme.typography.bodyLarge,
+                color = onFill,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { contentDescription = attachment.name ?: attachment.mimeType },
+            )
+        }
+    }
+}
+
+@Composable
+private fun attachmentLabel(mimeType: String): String = stringResource(
+    when {
+        mimeType.startsWith("video/") -> R.string.feature_messages_video
+        mimeType.startsWith("audio/") -> R.string.feature_messages_audio
+        mimeType.contains("vcard") -> R.string.feature_messages_contact_card
+        else -> R.string.feature_messages_attachment
+    },
+)
+
+/** Opens an attachment in the app the user picks for its kind. */
+private fun openAttachment(context: Context, attachment: MessageAttachment) {
+    val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(attachment.uri.toUri(), attachment.mimeType)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // Nothing can open this kind of file.
+    } catch (_: SecurityException) {
+        // The file can't be shared with other apps.
+    }
+}
+
+/** Web links, email addresses and phone numbers in [text], made tappable. */
+internal fun linkify(text: String, linkColor: Color): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val style = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+    val taken = ArrayList<IntRange>()
+    fun mark(pattern: java.util.regex.Pattern, target: (String) -> String?) {
+        val matcher = pattern.matcher(text)
+        while (matcher.find()) {
+            val range = matcher.start() until matcher.end()
+            if (taken.any { it.first <= range.last && range.first <= it.last }) continue
+            val url = target(matcher.group()) ?: continue
+            taken += range
+            addLink(LinkAnnotation.Url(url, style), range.first, range.last + 1)
+        }
+    }
+    mark(Patterns.EMAIL_ADDRESS) { "mailto:$it" }
+    mark(Patterns.WEB_URL) { if (it.contains("://")) it else "https://$it" }
+    // Phone numbers need enough digits not to catch amounts, dates or codes.
+    mark(Patterns.PHONE) { found ->
+        found.takeIf {
+            it.count(Char::isDigit) >= MIN_PHONE_DIGITS
+        }?.let { "tel:${it.filter { c -> c.isDigit() || c == '+' }}" }
+    }
+}
+
+private const val MIN_PHONE_DIGITS = 8

@@ -15,22 +15,22 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
- * Runs [load] now and again every time [uri] (or anything under it) changes, off the main thread.
- * Bursts of changes collapse into one reload.
+ * Runs [load] now and again every time one of [uris] (or anything under them) changes, off the main
+ * thread. Bursts of changes collapse into one reload.
  */
-internal fun <T> ContentResolver.observe(uri: Uri, load: () -> T): Flow<T> = callbackFlow {
+fun <T> ContentResolver.observe(vararg uris: Uri, load: () -> T): Flow<T> = callbackFlow {
     val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             trySend(Unit)
         }
     }
-    runCatching { registerContentObserver(uri, true, observer) }
+    uris.forEach { uri -> runCatching { registerContentObserver(uri, true, observer) } }
     trySend(Unit)
     awaitClose { unregisterContentObserver(observer) }
 }.conflate().map { load() }.flowOn(Dispatchers.IO)
 
 /** Runs [selection] against [uri] and maps every row; a failed or null query gives an empty list. */
-internal fun <T> ContentResolver.queryList(
+fun <T> ContentResolver.queryList(
     uri: Uri,
     projection: Array<String>,
     selection: String? = null,

@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_messages_title">Messages</string>
+    <string name="feature_messages_new">New message</string>
+    <string name="feature_messages_search">Search</string>
+    <string name="feature_messages_search_hint">Search messages</string>
+    <string name="feature_messages_close">Close search</string>
+    <string name="feature_messages_more">More options</string>
+    <string name="feature_messages_settings">Message settings</string>
+    <string name="feature_messages_no_results">No messages match “%1$s”</string>
+    <string name="feature_messages_empty_title">No messages yet</string>
+    <string name="feature_messages_empty_message">Texts and picture messages you send and receive show here.</string>
+
+    <string name="feature_messages_setup_title">Make Parlo your messaging app</string>
+    <string name="feature_messages_setup_message">Parlo can send and receive your texts and picture messages. Android lets one app do this at a time.</string>
+    <string name="feature_messages_setup_action">Use Parlo for messages</string>
+    <string name="feature_messages_not_default_title">Parlo isn’t your messaging app</string>
+    <string name="feature_messages_not_default_message">You can read your messages here, but new ones arrive in your other messaging app, and Parlo can’t send any until you switch.</string>
+
+    <string name="feature_messages_undo">Undo</string>
+    <string name="feature_messages_delete">Delete</string>
+    <string name="feature_messages_mark_read">Mark as read</string>
+    <string name="feature_messages_call">Call</string>
+    <string name="feature_messages_copy">Copy</string>
+    <string name="feature_messages_copied">Copied</string>
+    <string name="feature_messages_share">Share</string>
+    <string name="feature_messages_not_sent">Not sent</string>
+    <string name="feature_messages_attachment">Attachment</string>
+    <string name="feature_messages_photo">Photo</string>
+    <string name="feature_messages_video">Video</string>
+    <string name="feature_messages_audio">Audio</string>
+    <string name="feature_messages_contact_card">Contact card</string>
+    <string name="feature_messages_view_contact">View contact</string>
+    <string name="feature_messages_add_contact">Add to contacts</string>
+    <string name="feature_messages_delete_conversation">Delete conversation</string>
+    <string name="feature_messages_delete_conversation_confirm">Delete every message in this conversation?</string>
+    <string name="feature_messages_no_reply">This sender doesn’t take replies.</string>
+
+    <string name="feature_messages_compose_hint">Message</string>
+    <string name="feature_messages_clear">Clear</string>
+    <string name="feature_messages_send">Send</string>
+    <string name="feature_messages_attach">Attach</string>
+    <string name="feature_messages_attach_media">Photos and videos</string>
+    <string name="feature_messages_attach_file">File</string>
+    <string name="feature_messages_remove_attachment">Remove attachment</string>
+    <string name="feature_messages_sim_switch">Sending from SIM %1$d, %2$s. Tap to switch.</string>
+    <!-- Characters left in this text, then how many texts the message takes. -->
+    <string name="feature_messages_counter">%1$d left · %2$d texts</string>
+    <string name="feature_messages_tap_to_download">Picture message. Tap to download.</string>
+    <string name="feature_messages_not_sent_not_default">Not sent. Make Parlo your messaging app first.</string>
+    <string name="feature_messages_not_sent_too_large">Not sent. The attachment is bigger than your carrier allows in one message.</string>
+    <string name="feature_messages_not_sent_unreadable">Not sent. An attachment couldn\u2019t be read.</string>
+    <string name="feature_messages_not_sent_failed">Not sent. Try again in a moment.</string>
+    <string name="feature_messages_select">Select</string>
+    <string name="feature_messages_retry">Try again</string>
+    <string name="feature_messages_download">Download</string>
+    <string name="feature_messages_status_sending">Sending…</string>
+    <string name="feature_messages_status_failed">Not sent. Tap to try again.</string>
+    <string name="feature_messages_status_delivered">Delivered · %1$s</string>
+
+    <string name="feature_messages_to_hint">Name or number</string>
+    <string name="feature_messages_start">Start chat</string>
+    <string name="feature_messages_send_to">Send to %1$s</string>
+    <string name="feature_messages_remove_recipient">Remove %1$s</string>
+
+    <string name="feature_messages_default_app">Default messaging app</string>
+    <string name="feature_messages_default_yes">Parlo</string>
+    <string name="feature_messages_default_no">Another app. Tap to use Parlo.</string>
+    <string name="feature_messages_settings_sending">Sending</string>
+    <string name="feature_messages_settings_receiving">Receiving</string>
+    <string name="feature_messages_group_mms">Group messages as MMS</string>
+    <string name="feature_messages_group_mms_summary">A message to several people goes as one group chat everyone can reply to. Off: each person gets their own text.</string>
+    <string name="feature_messages_delivery_reports">Delivery reports</string>
+    <string name="feature_messages_delivery_reports_summary">Shows “Delivered” once a text reaches the other phone.</string>
+    <string name="feature_messages_auto_download">Download picture messages</string>
+    <string name="feature_messages_auto_download_summary">Fetch photos and videos as soon as they arrive. Uses mobile data.</string>
+    <string name="feature_messages_notifications">Notifications</string>
+    <string name="feature_messages_notifications_summary">Sound, vibration and how messages show on the lock screen</string>
+
+    <plurals name="feature_messages_deleted">
+        <item quantity="one">Conversation deleted</item>
+        <item quantity="other">%1$d conversations deleted</item>
+    </plurals>
+    <plurals name="feature_messages_messages_deleted">
+        <item quantity="one">Message deleted</item>
+        <item quantity="other">%1$d messages deleted</item>
+    </plurals>
+    <plurals name="feature_messages_selected">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
+    <plurals name="feature_messages_selected_messages">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <plurals name="feature_messages_results">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
+    <plurals name="feature_messages_unread">
+        <item quantity="one">%1$d unread conversation</item>
+        <item quantity="other">%1$d unread conversations</item>
+    </plurals>
+    <plurals name="feature_messages_unread_messages">
+        <item quantity="one">%1$d unread message</item>
+        <item quantity="other">%1$d unread messages</item>
+    </plurals>
+    <plurals name="feature_messages_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+
+    <!-- Folders and organising -->
+    <string name="feature_messages_archive">Archive</string>
+    <string name="feature_messages_unarchive">Unarchive</string>
+    <string name="feature_messages_archived_title">Archived</string>
+    <string name="feature_messages_archived_count">Archived (%1$d)</string>
+    <string name="feature_messages_archived_empty">Nothing archived</string>
+    <string name="feature_messages_archived_empty_message">Archived conversations wait here, out of the way. New messages bring them back.</string>
+    <string name="feature_messages_trash_title">Trash</string>
+    <string name="feature_messages_trash_empty">The trash is empty</string>
+    <string name="feature_messages_empty_trash">Empty trash</string>
+    <string name="feature_messages_empty_trash_confirm">Delete every conversation in the trash for good?</string>
+    <string name="feature_messages_restore">Restore</string>
+    <string name="feature_messages_delete_forever">Delete for good</string>
+    <string name="feature_messages_delete_forever_confirm">Delete these conversations for good? This can\u2019t be undone.</string>
+    <string name="feature_messages_pin">Pin</string>
+    <string name="feature_messages_unpin">Unpin</string>
+    <string name="feature_messages_pinned">Pinned</string>
+    <string name="feature_messages_mute">Mute</string>
+    <string name="feature_messages_unmute">Unmute</string>
+    <string name="feature_messages_muted">Muted</string>
+    <string name="feature_messages_likely_spam">Looks like spam</string>
+    <string name="feature_messages_block">Block</string>
+    <string name="feature_messages_unblock">Unblock</string>
+    <string name="feature_messages_draft">Draft: %1$s</string>
+    <string name="feature_messages_search_messages">Messages</string>
+    <string name="feature_messages_remove">Remove</string>
+    <string name="feature_messages_cancel">Cancel</string>
+    <string name="feature_messages_done">Done</string>
+
+    <!-- Filters -->
+    <string name="feature_messages_filter_all">All</string>
+    <string name="feature_messages_filter_personal">People</string>
+    <string name="feature_messages_filter_codes">Codes</string>
+    <string name="feature_messages_filter_transactions">Transactions</string>
+    <string name="feature_messages_filter_updates">Updates</string>
+    <string name="feature_messages_filter_offers">Offers</string>
+    <string name="feature_messages_filter_blocked">Spam and blocked</string>
+    <string name="feature_messages_filter_empty">Nothing here</string>
+
+    <!-- Inside a chat -->
+    <string name="feature_messages_copy_code">Copy code %1$s</string>
+    <string name="feature_messages_code_copied">Code copied</string>
+    <string name="feature_messages_money_out">%1$s paid</string>
+    <string name="feature_messages_money_in">%1$s received</string>
+    <string name="feature_messages_account_tail">A/c \u2022\u2022%1$s</string>
+    <string name="feature_messages_to_party">to %1$s</string>
+    <string name="feature_messages_from_party">from %1$s</string>
+    <string name="feature_messages_balance">Balance %1$s</string>
+    <string name="feature_messages_reactions">Reactions: %1$s</string>
+    <string name="feature_messages_scam_title">This looks like a scam</string>
+    <string name="feature_messages_scam_message">Don\u2019t share codes, PINs or card details, and don\u2019t open its links. Banks and companies never ask for them by text.</string>
+    <string name="feature_messages_not_scam">It\u2019s fine</string>
+
+    <!-- Scheduling -->
+    <string name="feature_messages_schedule_title">Send later</string>
+    <string name="feature_messages_schedule_hour">In an hour</string>
+    <string name="feature_messages_schedule_evening">Tonight</string>
+    <string name="feature_messages_schedule_tomorrow">Tomorrow morning</string>
+    <string name="feature_messages_schedule_monday">Monday morning</string>
+    <string name="feature_messages_schedule_pick">Pick a date and time</string>
+    <string name="feature_messages_scheduled_for">Scheduled for %1$s. Tap for options.</string>
+    <string name="feature_messages_send_now">Send now</string>
+
+    <!-- Message details -->
+    <string name="feature_messages_details">Details</string>
+    <string name="feature_messages_details_from">From</string>
+    <string name="feature_messages_details_to">To</string>
+    <string name="feature_messages_details_received">Received</string>
+    <string name="feature_messages_details_sent">Sent</string>
+    <string name="feature_messages_details_kind">Type</string>
+    <string name="feature_messages_details_sms">Text message (SMS)</string>
+    <string name="feature_messages_details_mms">Picture message (MMS)</string>
+    <string name="feature_messages_details_sim">SIM</string>
+    <string name="feature_messages_details_sim_value">SIM %1$d, %2$s</string>
+    <string name="feature_messages_details_delivery">Delivery</string>
+    <string name="feature_messages_details_delivered">Delivered</string>
+    <string name="feature_messages_details_not_delivered">Not delivered</string>
+    <string name="feature_messages_details_pending">Waiting for the network</string>
+
+    <!-- Settings -->
+    <string name="feature_messages_send_delay">Time to undo a send</string>
+    <string name="feature_messages_send_delay_off">Send at once</string>
+    <string name="feature_messages_copy_codes">Copy codes from notifications</string>
+    <string name="feature_messages_copy_codes_summary">A one-time code\u2019s notification gets a button that copies it.</string>
+    <string name="feature_messages_settings_protection">Spam and blocking</string>
+    <string name="feature_messages_block_rules">Blocked words and senders</string>
+    <string name="feature_messages_block_rules_summary">Messages that match arrive quietly, under Spam and blocked</string>
+    <string name="feature_messages_block_rules_about">A message that matches one of these arrives without a notification and is filed under Spam and blocked. To block a number completely, use Block in its conversation.</string>
+    <string name="feature_messages_block_rules_empty">No rules yet</string>
+    <string name="feature_messages_block_rule_add">Add</string>
+    <string name="feature_messages_block_kind_word">Word</string>
+    <string name="feature_messages_block_kind_pattern">Pattern</string>
+    <string name="feature_messages_block_kind_sender">Sender</string>
+    <string name="feature_messages_block_hint_word">A word or phrase, such as \u201cloan\u201d</string>
+    <string name="feature_messages_block_hint_pattern">A regular expression</string>
+    <string name="feature_messages_block_hint_sender">A sender; * matches anything, so *-P blocks promotions</string>
+    <string name="feature_messages_settings_backup">Backup</string>
+    <string name="feature_messages_backup_export">Back up messages</string>
+    <string name="feature_messages_backup_export_summary">Saves every text and picture message to a file you choose</string>
+    <string name="feature_messages_backup_import">Restore messages</string>
+    <string name="feature_messages_backup_import_summary">From a Parlo backup or an \u201cSMS Backup &amp; Restore\u201d file. Messages already here are skipped.</string>
+    <string name="feature_messages_backup_file">Parlo messages %1$s.json</string>
+    <string name="feature_messages_backup_exporting">Backing up messages\u2026</string>
+    <string name="feature_messages_backup_importing">Restoring messages\u2026</string>
+    <string name="feature_messages_backup_count">%1$d of %2$d</string>
+    <string name="feature_messages_backup_needs_default">Make Parlo your messaging app first; only it may add messages.</string>
+    <string name="feature_messages_backup_unknown_file">This file isn\u2019t a backup Parlo can read.</string>
+    <string name="feature_messages_backup_error">Something went wrong. Nothing more was changed.</string>
+
+    <plurals name="feature_messages_trashed">
+        <item quantity="one">Moved to the trash</item>
+        <item quantity="other">%1$d conversations moved to the trash</item>
+    </plurals>
+    <plurals name="feature_messages_restored">
+        <item quantity="one">Conversation restored</item>
+        <item quantity="other">%1$d conversations restored</item>
+    </plurals>
+    <plurals name="feature_messages_archived">
+        <item quantity="one">Conversation archived</item>
+        <item quantity="other">%1$d conversations archived</item>
+    </plurals>
+    <plurals name="feature_messages_trash_note">
+        <item quantity="one">Conversations here are deleted for good after %1$d day.</item>
+        <item quantity="other">Conversations here are deleted for good after %1$d days.</item>
+    </plurals>
+    <plurals name="feature_messages_sending_in">
+        <item quantity="one">Sending in %1$d second</item>
+        <item quantity="other">Sending in %1$d seconds</item>
+    </plurals>
+    <plurals name="feature_messages_send_delay_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <plurals name="feature_messages_backup_exported">
+        <item quantity="one">%1$d message backed up</item>
+        <item quantity="other">%1$d messages backed up</item>
+    </plurals>
+    <plurals name="feature_messages_backup_imported">
+        <item quantity="one">%1$d message restored</item>
+        <item quantity="other">%1$d messages restored</item>
+    </plurals>
+    <plurals name="feature_messages_backup_skipped">
+        <item quantity="one">%1$d was already here.</item>
+        <item quantity="other">%1$d were already here.</item>
+    </plurals>
+    <plurals name="feature_messages_backup_failed">
+        <item quantity="one">%1$d couldn\u2019t be read.</item>
+        <item quantity="other">%1$d couldn\u2019t be read.</item>
+    </plurals>
+</resources>

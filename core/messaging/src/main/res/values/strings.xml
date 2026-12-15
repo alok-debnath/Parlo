@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="core_messaging_channel">Messages</string>
+    <string name="core_messaging_channel_description">Messages from people, and one-time codes</string>
+    <string name="core_messaging_channel_updates">Bank and service updates</string>
+    <string name="core_messaging_channel_updates_description">Payments, bookings, deliveries and other updates from businesses</string>
+    <string name="core_messaging_channel_offers">Offers and likely spam</string>
+    <string name="core_messaging_channel_offers_description">Promotions, and messages that look like scams. Silent unless you change it.</string>
+    <string name="core_messaging_copy_code">Copy %1$s</string>
+    <string name="core_messaging_code_copied">Code copied</string>
+    <string name="core_messaging_scheduled_not_sent">Scheduled message not sent</string>
+    <string name="core_messaging_scheduled_not_sent_to">To %1$s. It is back in the conversation, ready to send.</string>
+    <string name="core_messaging_you">You</string>
+    <string name="core_messaging_conversation">Conversation</string>
+    <string name="core_messaging_reply">Reply</string>
+    <string name="core_messaging_reply_hint">Message</string>
+    <string name="core_messaging_mark_read">Mark as read</string>
+    <string name="core_messaging_not_sent">Message not sent</string>
+    <string name="core_messaging_not_sent_to">To %1$s. Tap to try again.</string>
+    <string name="core_messaging_photo">Photo</string>
+    <string name="core_messaging_video">Video</string>
+    <string name="core_messaging_audio">Audio</string>
+    <string name="core_messaging_attachment">Attachment</string>
+    <string name="core_messaging_mms_waiting">Picture message, not downloaded yet</string>
+</resources>

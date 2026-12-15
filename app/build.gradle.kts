@@ -125,6 +125,8 @@ dependencies {
     implementation(projects.feature.settings)
     implementation(projects.feature.incall)
     implementation(projects.feature.onboarding)
+    implementation(projects.feature.messages)
+    implementation(projects.core.messaging)
 
     "fullImplementation"(projects.core.recorder)
     "fullImplementation"(projects.feature.recorder)

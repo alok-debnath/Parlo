@@ -7,6 +7,7 @@ import io.github.alokdebnath.parlo.R
 import io.github.alokdebnath.parlo.core.designsystem.icon.ParloIcons
 import io.github.alokdebnath.parlo.feature.contacts.ContactsKey
 import io.github.alokdebnath.parlo.feature.dialer.DialerKey
+import io.github.alokdebnath.parlo.feature.messages.MessagesKey
 import io.github.alokdebnath.parlo.feature.recents.RecentsKey
 
 /** The bottom tabs, Recents first. */
@@ -24,6 +25,7 @@ internal enum class TopLevelDestination(
     ),
     Keypad(DialerKey(), ParloIcons.Keypad, ParloIcons.KeypadFill, R.string.nav_keypad),
     Contacts(ContactsKey, ParloIcons.User, ParloIcons.UserFill, R.string.nav_contacts),
+    Messages(MessagesKey, ParloIcons.ChatCircleDots, ParloIcons.ChatCircleDotsFill, R.string.nav_messages),
     ;
 
     fun matches(key: NavKey?): Boolean = key != null && key::class == this.key::class

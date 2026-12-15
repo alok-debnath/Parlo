@@ -55,7 +55,7 @@ internal class SystemContactsRepository @Inject constructor(
     // The permission is checked again on every permission change, so a grant refreshes screens that stay open.
     // The last value is dropped a while after the last screen leaves, so the next one never starts on a stale list.
     private fun <T> shared(uri: Uri, empty: T, load: () -> T): Flow<T> = permissions.changes
-        .flatMapLatest { if (canRead()) resolver.observe(uri, load) else flowOf(empty) }
+        .flatMapLatest { if (canRead()) resolver.observe(uri, load = load) else flowOf(empty) }
         .shareIn(
             appScope,
             SharingStarted.WhileSubscribed(SHARE_KEEP_ALIVE_MS, SHARE_REPLAY_MS),

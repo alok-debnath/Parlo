@@ -11,9 +11,10 @@ gradients in the same 108x108 viewport, opacity becomes fillAlpha.
 The launcher icons' sources are tools/icons/launcher/<name>/{background,foreground,monochrome}.svg. Regenerate
 every drawable (core/designsystem/src/main/res/drawable/ic_launcher_<name>_<layer>.xml) from the repository root:
 
-    for n in echo cradle embrace fold; do for l in background foreground monochrome; do
+    for n in echo cradle embrace fold echo-contacts cradle-contacts embrace-contacts fold-contacts \
+      echo-messages cradle-messages embrace-messages fold-messages; do for l in background foreground monochrome; do
       python3 -I tools/icons/svg_to_vector.py tools/icons/launcher/$n/$l.svg \\
-        core/designsystem/src/main/res/drawable/ic_launcher_${n}_$l.xml; done; done
+        core/designsystem/src/main/res/drawable/ic_launcher_${n//-/_}_$l.xml; done; done
 
 Input outside the list above stops the script instead of being ignored.
 """

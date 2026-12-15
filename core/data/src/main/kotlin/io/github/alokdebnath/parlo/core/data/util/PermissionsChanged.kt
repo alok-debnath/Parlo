@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 @Singleton
 class PermissionsChanged @Inject constructor() {
     private val ticks = MutableStateFlow(0)
-    internal val changes: StateFlow<Int> get() = ticks
+    val changes: StateFlow<Int> get() = ticks
 
     fun invalidate() {
         ticks.value++

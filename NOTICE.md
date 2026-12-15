@@ -28,6 +28,7 @@ Changes: the Linear icons are redrawn with a 1.75 stroke instead of 1.5, and con
 | [spake2-java](https://github.com/MuntashirAkon/spake2-java) | Copyright Muntashir Al-Islam | LGPL 3.0 |
 | [Shizuku API](https://github.com/RikkaApps/Shizuku-API) (`dev.rikka.shizuku:api`, `provider`; full build only) | Copyright RikkaW | Apache License 2.0 |
 | [Coil](https://github.com/coil-kt/coil) | Copyright Coil Contributors | Apache License 2.0 |
+| [AOSP Messaging](https://android.googlesource.com/platform/packages/apps/Messaging) MMS PDU library (`mmslib`), converted to Kotlin and modified (`core/mms`) | Copyright (C) 2007-2008 Esmertec AG; Copyright (C) 2007-2008 The Android Open Source Project | Apache License 2.0 |
 | [libphonenumber](https://github.com/google/libphonenumber) | Copyright The Libphonenumber Authors | Apache License 2.0 |
 | [ez-vcard](https://github.com/mangstadt/ez-vcard) | Copyright Michael Angstadt | BSD 2-Clause License |
 | [AndroidX Media3](https://github.com/androidx/media) | Copyright The Android Open Source Project | Apache License 2.0 |

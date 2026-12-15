@@ -25,17 +25,18 @@ class LauncherAliasesTest {
     }
 
     @Test
-    fun `sixteen aliases, each named once`() {
+    fun `twenty-four aliases, each named once`() {
         val all = LauncherAliases.looks.flatMap(LauncherAliases::of)
-        assertEquals(16, all.size)
-        assertEquals(16, all.toSet().size)
+        assertEquals(24, all.size)
+        assertEquals(24, all.toSet().size)
         assertTrue(LauncherAliases.looks.all { LauncherAliases.of(it)[1].startsWith("Contacts") })
+        assertTrue(LauncherAliases.looks.all { LauncherAliases.of(it)[2].startsWith("Messages") })
     }
 
     @Test
     fun `the parlo names keep the aliases from before`() {
         assertEquals(
-            listOf("IconEcho", "ContactsEcho"),
+            listOf("IconEcho", "ContactsEcho", "MessagesEcho"),
             LauncherAliases.of(LauncherLook(AppIcon.Echo, LauncherNames.Parlo)),
         )
     }

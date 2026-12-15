@@ -1,6 +1,6 @@
 # Parlo
 
-A free and open-source phone app for Android. Parlo replaces your phone and contacts apps, and records both sides of a call without speakerphone, with or without root.
+A free and open-source phone app for Android. Parlo replaces your phone, contacts and messaging apps, and records both sides of a call without speakerphone, with or without root.
 
 > [!NOTE]
 > Parlo is in early development and is not ready for everyday use. If you set it as your default phone app to try it, switch back to your usual phone app afterwards so you don't miss calls.
@@ -25,8 +25,9 @@ The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 | Automatic recording rules | Works |
 | Call recordings library with waveform player | Works |
 | Call assistant: answers and takes a voice message | Works; needs testing on more phones |
+| Messages: default SMS app with texts, picture messages (MMS) and group MMS, dual SIM, notifications with reply and Copy code, search through every message, pin, archive, mute, trash, drafts, scheduled send, undo send, filters for people, codes, transactions, updates and offers, payment cards, iPhone reactions, offline scam warnings, blocked words and senders, backup and restore (also from SMS Backup & Restore). No RCS: Android offers it to no app but Google Messages | New; needs testing on phones |
 | Fluid motion, haptics, Material You accents, light and dark | Works |
-| Four app icon styles, each with a matching Contacts icon | Works |
+| Four app icon styles, each with matching Contacts and Messages icons | Works |
 
 ## How call recording works
 
@@ -132,12 +133,14 @@ Parlo stands on the work of many open-source projects. Thank you to all of them.
 - [ShizuCallRecorder](https://github.com/kitsumed/ShizuCallRecorder): showed that two-way call recording works without root through a shell-level helper.
 - [JemRec](https://github.com/jemcik/JemRec): showed how to start that helper over the phone's own wireless debugging, without a computer.
 - [scrcpy](https://github.com/Genymobile/scrcpy): its audio workarounds showed how the shell user can capture call audio; Parlo's recorder follows the same approach.
+- [Fossify Messages](https://github.com/FossifyOrg/Messages) and [QUIK](https://github.com/quik-sms/quik): how a default SMS app stores, sends and receives texts and picture messages, and QUIK's way of fitting photos to the carrier's own MMS limits.
 - [Shizuku](https://github.com/RikkaApps/Shizuku) and [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next): the shell-access service Parlo can use to start its recorder, and the idea of turning wireless debugging on by itself (with the secure-settings permission) to bring the helper back after a restart.
 
 **Code and assets**
 
 - [spake2-java](https://github.com/MuntashirAkon/spake2-java) by Muntashir Al-Islam, for pairing with wireless debugging, and [libadb-android](https://github.com/MuntashirAkon/libadb-android), which showed how the pairing works.
 - [Haze](https://github.com/chrisbanes/haze) by Chris Banes, for the frosted-glass blur.
+- The [Android Open Source Project's Messaging app](https://android.googlesource.com/platform/packages/apps/Messaging), whose MMS library Parlo's picture messages are built on, converted to Kotlin.
 - [Coil](https://github.com/coil-kt/coil), for loading contact photos.
 - [libphonenumber](https://github.com/google/libphonenumber), for understanding and formatting numbers.
 - [Solar icons](https://www.figma.com/community/file/1166831539721848736) by 480 Design, [Phosphor](https://github.com/phosphor-icons/core) for the WhatsApp logo, and the [Geist](https://github.com/vercel/geist-font) font.

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityOptions
 import android.content.Intent
 import android.os.Bundle
+import io.github.alokdebnath.parlo.core.messaging.MessagingLaunch
 
 /**
  * What the launcher icons open (every launcher alias in the manifest points here). It only opens
@@ -17,12 +18,17 @@ import android.os.Bundle
 class LauncherActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val contacts = intent.component?.className?.substringAfterLast('.')?.startsWith(CONTACTS_ALIAS_PREFIX) == true
+        val alias = intent.component?.className?.substringAfterLast('.').orEmpty()
+        val action = when {
+            alias.startsWith(CONTACTS_ALIAS_PREFIX) -> MainActivity.ACTION_SHOW_CONTACTS
+            alias.startsWith(MESSAGES_ALIAS_PREFIX) -> MessagingLaunch.ACTION_SHOW_MESSAGES
+            else -> Intent.ACTION_MAIN
+        }
         // No animation of its own: the launcher's open animation is the only one the user sees,
         // instead of Android sliding from this hand-off to the app as if a second page opened.
         startActivity(
             Intent(this, MainActivity::class.java)
-                .setAction(if (contacts) MainActivity.ACTION_SHOW_CONTACTS else Intent.ACTION_MAIN)
+                .setAction(action)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle(),
         )
@@ -32,5 +38,8 @@ class LauncherActivity : Activity() {
     private companion object {
         /** Class-name prefix of the Contacts launcher aliases (`ContactsCradle`, `ContactsCradleSystem`, ...). */
         const val CONTACTS_ALIAS_PREFIX = "Contacts"
+
+        /** Class-name prefix of the Messages launcher aliases (`MessagesCradle`, `MessagesCradleSystem`, ...). */
+        const val MESSAGES_ALIAS_PREFIX = "Messages"
     }
 }

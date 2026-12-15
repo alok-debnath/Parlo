@@ -51,7 +51,7 @@ fun AppIconChoice(selected: AppIcon, onSelect: (AppIcon) -> Unit, modifier: Modi
         overlay = { icon ->
             val shape = RoundedCornerShape(BADGE_CORNER)
             IconLayers(
-                icon.layers(contacts = true),
+                icon.layers(LauncherEntry.Contacts),
                 Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = BADGE_OVERHANG, y = BADGE_OVERHANG)
@@ -63,13 +63,13 @@ fun AppIconChoice(selected: AppIcon, onSelect: (AppIcon) -> Unit, modifier: Modi
         },
     ) { icon ->
         // The Phone icon fills the frame, untouched.
-        IconLayers(icon.layers(contacts = false), Modifier.fillMaxSize())
+        IconLayers(icon.layers(LauncherEntry.Phone), Modifier.fillMaxSize())
     }
 }
 
 /**
- * What the two launcher icons are called, each option drawn as a corner of a home screen: the
- * [icon] style's Phone and Contacts icons with their names under them.
+ * What the launcher icons are called, each option drawn as a corner of a home screen: the [icon]
+ * style's Phone, Contacts and Messages icons with their names under them.
  */
 @Composable
 fun LauncherNamesChoice(
@@ -89,12 +89,12 @@ fun LauncherNamesChoice(
         previewShape = RoundedCornerShape(14.dp),
         previewAspectRatio = 1f,
     ) { names ->
-        val (phone, contacts) = names.names()
         // Icons in line, whether or not a name takes two lines.
         Box(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                MiniLauncherIcon(icon.layers(contacts = false), stringResource(phone), Modifier.weight(1f))
-                MiniLauncherIcon(icon.layers(contacts = true), stringResource(contacts), Modifier.weight(1f))
+                LauncherEntry.entries.forEach { entry ->
+                    MiniLauncherIcon(icon.layers(entry), stringResource(names.name(entry)), Modifier.weight(1f))
+                }
             }
         }
     }
@@ -103,7 +103,7 @@ fun LauncherNamesChoice(
 /** [icon]'s Phone icon as the launcher shows it; clip it to the shape wanted. */
 @Composable
 fun LauncherIconImage(icon: AppIcon, modifier: Modifier = Modifier) {
-    IconLayers(icon.layers(contacts = false), modifier)
+    IconLayers(icon.layers(LauncherEntry.Phone), modifier)
 }
 
 @Composable
@@ -152,41 +152,62 @@ private fun LauncherNames.label() = when (this) {
     LauncherNames.Parlo -> R.string.core_designsystem_launcher_names_parlo
 }
 
-/** The Phone icon's name, then the Contacts icon's. */
-private fun LauncherNames.names() = when (this) {
-    LauncherNames.System -> R.string.core_designsystem_launcher_phone to R.string.core_designsystem_launcher_contacts
+/** The icons Parlo puts on the home screen. */
+private enum class LauncherEntry { Phone, Contacts, Messages }
 
-    LauncherNames.Parlo ->
-        R.string.core_designsystem_launcher_parlo to
-            R.string.core_designsystem_launcher_parlo_contacts
+/** What [entry]'s icon is called with these names. */
+private fun LauncherNames.name(entry: LauncherEntry) = when (this) {
+    LauncherNames.System -> when (entry) {
+        LauncherEntry.Phone -> R.string.core_designsystem_launcher_phone
+        LauncherEntry.Contacts -> R.string.core_designsystem_launcher_contacts
+        LauncherEntry.Messages -> R.string.core_designsystem_launcher_messages
+    }
+
+    LauncherNames.Parlo -> when (entry) {
+        LauncherEntry.Phone -> R.string.core_designsystem_launcher_parlo
+        LauncherEntry.Contacts -> R.string.core_designsystem_launcher_parlo_contacts
+        LauncherEntry.Messages -> R.string.core_designsystem_launcher_parlo_messages
+    }
 }
 
-private fun AppIcon.layers(contacts: Boolean): Pair<Int, Int> = when (this) {
-    AppIcon.Cradle ->
-        if (contacts) {
+private fun AppIcon.layers(entry: LauncherEntry): Pair<Int, Int> = when (this) {
+    AppIcon.Cradle -> when (entry) {
+        LauncherEntry.Phone -> R.drawable.ic_launcher_cradle_background to R.drawable.ic_launcher_cradle_foreground
+
+        LauncherEntry.Contacts ->
             R.drawable.ic_launcher_cradle_contacts_background to R.drawable.ic_launcher_cradle_contacts_foreground
-        } else {
-            R.drawable.ic_launcher_cradle_background to R.drawable.ic_launcher_cradle_foreground
-        }
 
-    AppIcon.Echo ->
-        if (contacts) {
+        LauncherEntry.Messages ->
+            R.drawable.ic_launcher_cradle_messages_background to R.drawable.ic_launcher_cradle_messages_foreground
+    }
+
+    AppIcon.Echo -> when (entry) {
+        LauncherEntry.Phone -> R.drawable.ic_launcher_echo_background to R.drawable.ic_launcher_echo_foreground
+
+        LauncherEntry.Contacts ->
             R.drawable.ic_launcher_echo_contacts_background to R.drawable.ic_launcher_echo_contacts_foreground
-        } else {
-            R.drawable.ic_launcher_echo_background to R.drawable.ic_launcher_echo_foreground
-        }
 
-    AppIcon.Embrace ->
-        if (contacts) {
+        LauncherEntry.Messages ->
+            R.drawable.ic_launcher_echo_messages_background to R.drawable.ic_launcher_echo_messages_foreground
+    }
+
+    AppIcon.Embrace -> when (entry) {
+        LauncherEntry.Phone -> R.drawable.ic_launcher_embrace_background to R.drawable.ic_launcher_embrace_foreground
+
+        LauncherEntry.Contacts ->
             R.drawable.ic_launcher_embrace_contacts_background to R.drawable.ic_launcher_embrace_contacts_foreground
-        } else {
-            R.drawable.ic_launcher_embrace_background to R.drawable.ic_launcher_embrace_foreground
-        }
 
-    AppIcon.Fold ->
-        if (contacts) {
+        LauncherEntry.Messages ->
+            R.drawable.ic_launcher_embrace_messages_background to R.drawable.ic_launcher_embrace_messages_foreground
+    }
+
+    AppIcon.Fold -> when (entry) {
+        LauncherEntry.Phone -> R.drawable.ic_launcher_fold_background to R.drawable.ic_launcher_fold_foreground
+
+        LauncherEntry.Contacts ->
             R.drawable.ic_launcher_fold_contacts_background to R.drawable.ic_launcher_fold_contacts_foreground
-        } else {
-            R.drawable.ic_launcher_fold_background to R.drawable.ic_launcher_fold_foreground
-        }
+
+        LauncherEntry.Messages ->
+            R.drawable.ic_launcher_fold_messages_background to R.drawable.ic_launcher_fold_messages_foreground
+    }
 }

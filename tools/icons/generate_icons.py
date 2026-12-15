@@ -33,6 +33,17 @@ SOLAR_LINEAR_STROKE = 1.5
 # Kotlin name, Solar icon name or "hand:<key>", style ("bold" or "linear"), mirror in right-to-left layouts.
 ICONS = [
     ("AddressBook", "notebook", "bold", False),
+    ("Archive", "archive-down-minimalistic", "bold", False),
+    ("BellOff", "bell-off", "bold", False),
+    ("Calendar", "calendar", "bold", False),
+    ("ClockCircle", "clock-circle", "bold", False),
+    ("Gallery", "gallery", "bold", False),
+    ("Paperclip", "paperclip-2", "bold", False),
+    ("Pin", "pin", "bold", False),
+    ("Restore", "restart", "bold", True),
+    ("ShieldWarning", "shield-warning", "bold", False),
+    ("Unarchive", "archive-up-minimalistic", "bold", False),
+    ("Upload", "upload-minimalistic", "bold", False),
     ("ArrowSquareOut", "square-arrow-right-up", "bold", True),
     ("ArrowsMerge", "git-merge", "bold", False),
     ("Backspace", "backspace", "bold", True),

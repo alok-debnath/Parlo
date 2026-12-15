@@ -38,6 +38,9 @@ import io.github.alokdebnath.parlo.core.designsystem.motion.LocalSharedScreens
 import io.github.alokdebnath.parlo.feature.contacts.ContactDetailsKey
 import io.github.alokdebnath.parlo.feature.contacts.ContactsKey
 import io.github.alokdebnath.parlo.feature.dialer.DialerKey
+import io.github.alokdebnath.parlo.feature.messages.ConversationKey
+import io.github.alokdebnath.parlo.feature.messages.MessagesKey
+import io.github.alokdebnath.parlo.feature.messages.NewConversationKey
 import io.github.alokdebnath.parlo.feature.onboarding.OnboardingKey
 import io.github.alokdebnath.parlo.feature.recents.RecentsKey
 import kotlin.coroutines.cancellation.CancellationException
@@ -55,6 +58,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
             showSetup -> OnboardingKey
             pendingDestination is StartDestination.Keypad -> DialerKey(pendingDestination.number)
             pendingDestination == StartDestination.Contacts -> ContactsKey
+            pendingDestination == StartDestination.Messages -> MessagesKey
             else -> RecentsKey
         }
     }
@@ -78,6 +82,22 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
 
             StartDestination.Contacts -> backStack.showTopLevel(ContactsKey)
 
+            StartDestination.Messages -> backStack.showTopLevel(MessagesKey)
+
+            // Over the Messages tab, so Back from the conversation lands on the list.
+            is StartDestination.Conversation -> {
+                val conversation = ConversationKey(pendingDestination.threadId, pendingDestination.draft)
+                if ((backStack.lastOrNull() as? ConversationKey)?.threadId != conversation.threadId) {
+                    backStack.showTopLevel(MessagesKey)
+                    backStack.add(conversation)
+                }
+            }
+
+            is StartDestination.NewMessage -> {
+                backStack.showTopLevel(MessagesKey)
+                backStack.add(NewConversationKey(pendingDestination.draft))
+            }
+
             is StartDestination.ViewContact -> backStack.add(ContactDetailsKey(pendingDestination.contactId))
 
             is StartDestination.EditContact -> backStack.add(pendingDestination.key)
@@ -94,7 +114,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
     val top = backStack.lastOrNull()
     // Only a switch to another tab ends "opened by another app"; a page pushed over the keypad
     // (settings, a contact) keeps it, so Back still returns to that app.
-    LaunchedEffect(top) { if (top is RecentsKey || top is ContactsKey) keypadFromOutside = false }
+    LaunchedEffect(top) { if (top is RecentsKey || top is ContactsKey || top is MessagesKey) keypadFromOutside = false }
     // Back on the setup's first page leaves the app, and the setup shows again next time.
     BackHandler(
         enabled = backStack.size == 1 && top !is RecentsKey && top !is OnboardingKey && !keypadFromOutside,

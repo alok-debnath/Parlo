@@ -29,6 +29,9 @@ import io.github.alokdebnath.parlo.core.designsystem.component.KeyboardDismissOn
 import io.github.alokdebnath.parlo.core.designsystem.component.LocalContentReady
 import io.github.alokdebnath.parlo.core.designsystem.component.ProvideBlurEffects
 import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
+import io.github.alokdebnath.parlo.core.messaging.MessageAddresses
+import io.github.alokdebnath.parlo.core.messaging.MessagesRepository
+import io.github.alokdebnath.parlo.core.messaging.SmsRole
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
 import io.github.alokdebnath.parlo.feature.contacts.ContactEditKey
@@ -51,6 +54,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var appIconSwitcher: AppIconSwitcher
 
     @Inject lateinit var permissionsChanged: PermissionsChanged
+
+    @Inject lateinit var messages: MessagesRepository
 
     /** The permissions the shared readers depend on, as last seen; a change restarts them. */
     private var seenReadPermissions: List<Boolean>? = null
@@ -197,6 +202,25 @@ class MainActivity : ComponentActivity() {
                     StartDestination.ViewContact(id)
                 }
             }
+        } else if (uri?.scheme?.lowercase() in MESSAGE_SCHEMES) {
+            // An sms: link from another app: its conversation is looked up (or started) first.
+            val addresses = MessageAddresses.fromUri(uri!!)
+            val draft =
+                MessageAddresses.bodyOf(uri) ?: intent.getStringExtra("sms_body")
+                    ?: intent.getStringExtra(Intent.EXTRA_TEXT)
+            lifecycleScope.launch {
+                // Until Parlo is the messaging app it can't start conversations: the tab shows how to switch.
+                val threadId = if (addresses.isEmpty() || !SmsRole.isHeld(this@MainActivity)) {
+                    null
+                } else {
+                    runCatching { messages.threadIdFor(addresses) }.getOrNull()
+                }
+                pendingDestination.value = when {
+                    !SmsRole.isHeld(this@MainActivity) -> StartDestination.Messages
+                    threadId != null -> StartDestination.Conversation(threadId, draft)
+                    else -> StartDestination.NewMessage(draft)
+                }
+            }
         } else {
             intent.toStartDestination()?.let { pendingDestination.value = it }
         }
@@ -216,7 +240,13 @@ class MainActivity : ComponentActivity() {
         /** The longest the first frame waits for the start screen's content. */
         private const val FIRST_FRAME_LIMIT_MILLIS = 1_000L
 
-        private val READ_PERMISSIONS = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG)
+        private val READ_PERMISSIONS = listOf(
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.READ_SMS,
+        )
+
+        private val MESSAGE_SCHEMES = setOf("sms", "smsto", "mms", "mmsto")
 
         /** Sent by [LauncherActivity] for the Contacts launcher icons, which open on Contacts. */
         const val ACTION_SHOW_CONTACTS = "io.github.alokdebnath.parlo.action.SHOW_CONTACTS"
