@@ -48,6 +48,11 @@ object ParloIcons {
             )
         }
     }
+    val ArrowUp: ImageVector by lazy(PUBLICATION) {
+        icon("ArrowUp") {
+            line("M12 20L12 4M6 10L12 4L18 10", 1.75f, round = true, roundJoin = true)
+        }
+    }
     val ArrowsMerge: ImageVector by lazy(PUBLICATION) {
         icon("ArrowsMerge") {
             solid(

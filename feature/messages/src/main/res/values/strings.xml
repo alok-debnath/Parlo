@@ -177,6 +177,7 @@
     <string name="feature_messages_reminder_set">Reminder set for %1$s</string>
     <string name="feature_messages_reminder_too_late">That date has passed</string>
     <string name="feature_messages_reminder_due">Due %1$s</string>
+    <string name="feature_messages_show_time">Show time</string>
     <string name="feature_messages_star">Star</string>
     <string name="feature_messages_unstar">Unstar</string>
     <string name="feature_messages_starred">Starred</string>

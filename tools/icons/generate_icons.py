@@ -34,6 +34,7 @@ SOLAR_LINEAR_STROKE = 1.5
 ICONS = [
     ("AddressBook", "notebook", "bold", False),
     ("Archive", "archive-down-minimalistic", "bold", False),
+    ("ArrowUp", "arrow-up", "linear", False),
     ("BellOff", "bell-off", "bold", False),
     ("Calendar", "calendar", "bold", False),
     ("ClockCircle", "clock-circle", "bold", False),

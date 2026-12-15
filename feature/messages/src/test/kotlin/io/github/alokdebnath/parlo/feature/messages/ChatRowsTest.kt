@@ -33,9 +33,19 @@ class ChatRowsTest {
     private fun List<ChatRow>.bubbles() = filterIsInstance<ChatRow.Bubble>()
 
     @Test
-    fun `a heading starts each day`() {
-        val rows = chatRows(listOf(message(noon, true), message(noon + 86_400_000, true)))
-        assertEquals(listOf(ChatRow.Day(day), rows[1], ChatRow.Day(day.plusDays(1)), rows[3]), rows)
+    fun `a heading starts each day, and an hour's quiet gets one too`() {
+        val rows = chatRows(
+            listOf(message(noon, true), message(noon + 2 * 3_600_000, true), message(noon + 86_400_000, true)),
+        )
+        assertEquals(ChatRow.Stamp(noon, newDay = true), rows[0])
+        assertEquals(ChatRow.Stamp(noon + 2 * 3_600_000, newDay = false), rows[2])
+        assertEquals(ChatRow.Stamp(noon + 86_400_000, newDay = true), rows[4])
+    }
+
+    @Test
+    fun `exactly an hour apart gets no heading of its own`() {
+        val rows = chatRows(listOf(message(noon, true), message(noon + STAMP_GAP_MILLIS, true)))
+        assertEquals(1, rows.count { it is ChatRow.Stamp })
     }
 
     @Test

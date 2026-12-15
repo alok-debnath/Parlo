@@ -7,6 +7,8 @@ import android.os.Build
 import android.util.Patterns
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,17 +32,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -86,6 +98,12 @@ internal fun MessageBubble(
     modifier: Modifier = Modifier,
     starred: Boolean = false,
     onRemind: (Due) -> Unit = {},
+    /** This is the conversation's newest message of mine: it says whether it was delivered. */
+    newestMine: Boolean = false,
+    /** It arrived (or was sent) while the chat was open: it pops in rather than just being there. */
+    entering: Boolean = false,
+    /** The message flying in from the text field; this bubble waits hidden if it is the one. */
+    flight: MessageFlight? = null,
 ) {
     val message = row.message
     val mine = !message.isIncoming
@@ -95,19 +113,34 @@ internal fun MessageBubble(
         ParloMotion.standard(),
         label = "selected",
     )
+    // Tapping a bubble shows its time and status, as in iMessage; tapping again hides them.
+    var revealed by rememberSaveable(message.key.kind, message.key.id) { mutableStateOf(false) }
     val selectLabel = stringResource(R.string.feature_messages_select)
+    val showTimeLabel = stringResource(R.string.feature_messages_show_time)
     val tapLabel = when {
         selecting -> selectLabel
         message.failed && mine -> stringResource(R.string.feature_messages_retry)
         message.awaitingDownload -> stringResource(R.string.feature_messages_download)
-        else -> null
+        else -> showTimeLabel
     }
-    val tap: (() -> Unit)? = when {
+    val tap: () -> Unit = when {
         selecting -> onToggle
         message.failed && mine -> onRetry
         message.awaitingDownload -> onDownload
-        else -> null
+        else -> ({ revealed = !revealed })
     }
+    // Hidden while the copy of it flies in from the text field; shown the moment it lands.
+    val inFlight = mine && flight?.claims(message.key, message.body, message.dateMillis) == true
+    val entrance = remember { Animatable(if (entering && !inFlight) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (entrance.value <
+            1f
+        ) {
+            entrance.animateTo(1f, spring(dampingRatio = ENTER_DAMPING, stiffness = ENTER_STIFFNESS))
+        }
+    }
+    val shift = with(LocalDensity.current) { ENTER_SHIFT.toPx() } * if (mine) 1f else -1f
+    val time = rememberTimeOfDay(message.dateMillis)
     Column(
         modifier
             .fillMaxWidth()
@@ -121,7 +154,7 @@ internal fun MessageBubble(
                 senderName,
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(start = 14.dp, bottom = 2.dp),
+                modifier = Modifier.padding(start = 14.dp + BubbleShape.TAIL, bottom = 2.dp),
             )
         }
         val (fill, onFill) = if (mine) {
@@ -130,29 +163,33 @@ internal fun MessageBubble(
             colors.colorOf(Backdrop.Card) to
                 colors.onSurface
         }
-        val big = 20.dp
-        val small = 6.dp
-        // The corners between bubbles of one run tuck in on the sender's side, as in a chat thread.
-        val shape = if (mine) {
-            RoundedCornerShape(
-                topStart = big,
-                topEnd = if (row.firstInGroup) big else small,
-                bottomEnd = if (row.lastInGroup) big else small,
-                bottomStart = big,
-            )
-        } else {
-            RoundedCornerShape(
-                topStart = if (row.firstInGroup) big else small,
-                topEnd = big,
-                bottomEnd = big,
-                bottomStart = if (row.lastInGroup) big else small,
-            )
+        val shape = remember(mine, row.lastInGroup, row.firstInGroup) {
+            BubbleShape(mine = mine, tail = row.lastInGroup, first = row.firstInGroup)
         }
+        // The tail lives in a strip on the sender's side, so the text keeps clear of it.
+        val startPad = if (mine) 0.dp else BubbleShape.TAIL
+        val endPad = if (mine) BubbleShape.TAIL else 0.dp
         Column(
             Modifier
                 .widthIn(max = 300.dp)
-                // Read as one by TalkBack; the code chip and reactions below stay separate.
-                .semantics(mergeDescendants = true) {}
+                .graphicsLayer {
+                    val p = entrance.value
+                    alpha = if (inFlight) 0f else p.coerceIn(0f, 1f)
+                    val scale = ENTER_SCALE + (1f - ENTER_SCALE) * p
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = (1f - p) * shift
+                    transformOrigin = TransformOrigin(if (mine) 1f else 0f, 1f)
+                }
+                .then(
+                    if (inFlight) {
+                        Modifier.onGloballyPositioned { flight?.land(message.key, it.boundsInWindow()) }
+                    } else {
+                        Modifier
+                    },
+                )
+                // Read as one by TalkBack, with its time; the code chip and reactions below stay separate.
+                .semantics(mergeDescendants = true) { stateDescription = time }
                 .clip(shape)
                 .background(fill)
                 .pressable(
@@ -162,7 +199,8 @@ internal fun MessageBubble(
                     pressedScale = 0.97f,
                     onClickLabel = tapLabel,
                     onLongClickLabel = selectLabel,
-                ),
+                )
+                .padding(start = startPad, end = endPad),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             message.attachments.forEach { Attachment(it, onFill) }
@@ -171,7 +209,7 @@ internal fun MessageBubble(
                     stringResource(R.string.feature_messages_tap_to_download),
                     style = MaterialTheme.typography.bodyLarge,
                     color = onFill,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                 )
             }
             message.subject?.let {
@@ -179,7 +217,7 @@ internal fun MessageBubble(
                     it,
                     style = MaterialTheme.typography.titleSmall,
                     color = onFill,
-                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 9.dp),
                 )
             }
             // A payment message leads with what it says: how much, which way, which account.
@@ -195,7 +233,7 @@ internal fun MessageBubble(
                     text,
                     style = MaterialTheme.typography.bodyLarge,
                     color = onFill,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                 )
             }
         }
@@ -207,16 +245,15 @@ internal fun MessageBubble(
             if (mine || parseSender(message.address) is Sender.Phone) {
                 null
             } else {
-                parseDue(message.body, message.dateMillis.toLocalDate())?.takeIf {
-                    reminderTime(it.dueDate, java.time.LocalDateTime.now()) !=
-                        null
-                }
+                parseDue(message.body, message.dateMillis.toLocalDate())
+                    ?.takeIf { reminderTime(it.dueDate, java.time.LocalDateTime.now()) != null }
             }
         }
         due?.let { RemindChip(it, onClick = { onRemind(it) }) }
         MessageStatus(
             message,
-            show = row.lastInGroup || message.failed || message.isSending || starred,
+            show = revealed || message.failed || message.isSending || starred ||
+                (newestMine && message.delivery == DeliveryState.Delivered),
             starred = starred,
         )
     }
@@ -504,3 +541,8 @@ internal fun linkify(text: String, linkColor: Color): AnnotatedString = buildAnn
 }
 
 private const val MIN_PHONE_DIGITS = 8
+
+private const val ENTER_SCALE = 0.86f
+private const val ENTER_DAMPING = 0.72f
+private const val ENTER_STIFFNESS = 420f
+private val ENTER_SHIFT = 36.dp

@@ -199,6 +199,12 @@ class ConversationViewModel @AssistedInject constructor(
         ConversationUiState(threadId, isDefault = local.value.isDefault),
     )
 
+    private val sendDelay = settings.messagingSettings.map { it.sendDelaySeconds }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    /** Whether Send sends at once, rather than holding the message a few seconds to be taken back. */
+    fun sendsAtOnce(): Boolean = sendDelay.value == 0
+
     /** The screen is in view: its messages count as read, and new ones don't raise a notification. */
     fun onShown() {
         active.enter(threadId)

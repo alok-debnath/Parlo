@@ -1,7 +1,5 @@
 package io.github.alokdebnath.parlo.feature.messages
 
-import androidx.compose.runtime.Composable
-import io.github.alokdebnath.parlo.core.designsystem.format.rememberDayLabel
 import io.github.alokdebnath.parlo.core.messaging.insight.Tapback
 import io.github.alokdebnath.parlo.core.messaging.insight.TapbackAction
 import io.github.alokdebnath.parlo.core.messaging.insight.parseTapback
@@ -10,9 +8,10 @@ import io.github.alokdebnath.parlo.core.model.MessageKey
 import io.github.alokdebnath.parlo.core.model.samePhoneNumber
 import java.time.LocalDate
 
-/** What a chat shows, top to bottom: a day's heading, then its messages. */
+/** What a chat shows, top to bottom: a time heading, then the messages after it. */
 internal sealed interface ChatRow {
-    data class Day(val day: LocalDate) : ChatRow
+    /** A heading with the time: at each new day ([newDay]), and after an hour's quiet within one. */
+    data class Stamp(val millis: Long, val newDay: Boolean) : ChatRow
 
     /**
      * A message, with where it sits in its run of messages from the same side: a run's bubbles
@@ -70,8 +69,9 @@ private fun layOut(messages: List<Message>, reactions: Map<MessageKey, List<Stri
     var lastDay: LocalDate? = null
     messages.forEachIndexed { index, message ->
         val day = message.dateMillis.toLocalDate()
-        if (day != lastDay) {
-            rows += ChatRow.Day(day)
+        val previousAt = messages.getOrNull(index - 1)?.dateMillis
+        if (day != lastDay || (previousAt != null && message.dateMillis - previousAt > STAMP_GAP_MILLIS)) {
+            rows += ChatRow.Stamp(message.dateMillis, newDay = day != lastDay)
             lastDay = day
         }
         val previous = messages.getOrNull(index - 1)
@@ -94,8 +94,8 @@ private fun sameRun(earlier: Message, later: Message): Boolean = earlier.isIncom
 /** Whether two senders are the same: phone numbers by their last digits, names by text. */
 internal fun samePerson(a: String, b: String): Boolean = a.equals(b, ignoreCase = true) || samePhoneNumber(a, b)
 
-@Composable
-internal fun rememberShortDay(day: LocalDate): String = rememberDayLabel(day)
+/** A quiet spell this long gets a time heading, as in iMessage. */
+internal const val STAMP_GAP_MILLIS = 60 * 60 * 1000L
 
-/** Messages further apart than this start a new run, with its own time. */
+/** Messages further apart than this start a new run. */
 internal const val GROUP_GAP_MILLIS = 3 * 60 * 1000L
