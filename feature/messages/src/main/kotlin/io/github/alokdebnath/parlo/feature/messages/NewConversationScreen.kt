@@ -27,9 +27,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,6 +62,8 @@ data class NewConversationKey(val draft: String? = null, val attachments: List<S
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewConversationScreen(
+    draft: String? = null,
+    attachmentCount: Int = 0,
     onBack: () -> Unit,
     onStart: (threadId: Long) -> Unit,
     viewModel: NewConversationViewModel = hiltViewModel(),
@@ -74,6 +78,36 @@ fun NewConversationScreen(
             title = stringResource(R.string.feature_messages_new),
             navigationIcon = { ParloBackButton(onBack) },
         ) {
+            // A message to send (forwarded, or from an sms: link): shown so the user knows what goes.
+            if (!draft.isNullOrBlank() || attachmentCount > 0) {
+                singleCard(key = "draft") {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            stringResource(R.string.feature_messages_forward_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (!draft.isNullOrBlank()) {
+                            Text(
+                                draft,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (attachmentCount > 0) {
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.feature_messages_forward_attachments,
+                                    attachmentCount,
+                                    attachmentCount,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
             singleCard(key = "to") {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AnimatedVisibility(

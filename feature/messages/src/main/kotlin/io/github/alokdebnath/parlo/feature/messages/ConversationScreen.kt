@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -29,10 +31,13 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +46,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -60,9 +69,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.alokdebnath.parlo.core.designsystem.component.BottomAction
+import io.github.alokdebnath.parlo.core.designsystem.component.DeviceCanBlur
 import io.github.alokdebnath.parlo.core.designsystem.component.FrostedSurface
 import io.github.alokdebnath.parlo.core.designsystem.component.HazeStateHost
 import io.github.alokdebnath.parlo.core.designsystem.component.HideTabBar
+import io.github.alokdebnath.parlo.core.designsystem.component.LocalBlurEnabled
 import io.github.alokdebnath.parlo.core.designsystem.component.ReportContentReady
 import io.github.alokdebnath.parlo.core.designsystem.component.SelectionBars
 import io.github.alokdebnath.parlo.core.designsystem.component.frostSource
@@ -102,6 +113,8 @@ fun ConversationScreen(
     onBack: () -> Unit,
     onOpenContact: (contactId: Long) -> Unit,
     onAddContact: (number: String) -> Unit,
+    /** Opens a new message holding [draft] and the attachments' content URIs, to pick who gets it. */
+    onForward: (draft: String?, attachments: List<String>) -> Unit,
     viewModel: ConversationViewModel = hiltViewModel<ConversationViewModel, ConversationViewModel.Factory>(
         key = "conversation-${key.threadId}",
     ) { it.create(key.threadId) },
@@ -119,6 +132,11 @@ fun ConversationScreen(
     var scamDismissed by rememberSaveable { mutableStateOf(false) }
     var scheduledOptions by rememberSaveable { mutableStateOf<Long?>(null) }
     var details by remember { mutableStateOf<Message?>(null) }
+    var held by remember { mutableStateOf<HeldBubble?>(null) }
+    val holdProgress = remember { Animatable(0f) }
+    var choosingTheme by rememberSaveable { mutableStateOf(false) }
+    val bubbleColors = chatBubbleColors(state.theme)
+    val textScale = rememberChatTextScale(viewModel)
     val flight = remember { MessageFlight() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -154,6 +172,7 @@ fun ConversationScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_ATTACHMENTS)) {
             viewModel.addAttachments(it)
         }
+    val imagesAndVideos = remember { PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo) }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         viewModel.addAttachments(it)
     }
@@ -185,8 +204,16 @@ fun ConversationScreen(
         if (!newest.isIncoming || listState.firstVisibleItemIndex <= NEAR_BOTTOM) listState.animateScrollToItem(0)
     }
 
+    val blurs = DeviceCanBlur && LocalBlurEnabled.current
+    val blurPx = with(density) { HELD_BLUR.toPx() }
     Box(Modifier.fillMaxSize()) {
-        HazeStateHost(Modifier.fillMaxSize()) {
+        // The chat blurs (where the phone can) and dims while a message is held.
+        HazeStateHost(
+            Modifier.fillMaxSize().graphicsLayer {
+                val radius = blurPx * holdProgress.value.coerceIn(0f, 1f)
+                renderEffect = if (blurs && radius > 0f) BlurEffect(radius, radius, TileMode.Decal) else null
+            },
+        ) {
             MessageList(
                 state = state,
                 listState = listState,
@@ -197,6 +224,11 @@ fun ConversationScreen(
                     BarPadding(density, top = { topHeight }, bottom = { bottomHeight })
                 },
                 onToggle = viewModel::toggleSelected,
+                onHold = { row, bounds ->
+                    if (held == null) held = HeldBubble(row, bounds)
+                },
+                heldKey = held?.row?.message?.key,
+                mineColors = bubbleColors,
                 onRetry = viewModel::resend,
                 onDownload = viewModel::download,
                 onScheduledClick = { id ->
@@ -220,6 +252,7 @@ fun ConversationScreen(
                     }
                 },
                 onLoadOlder = viewModel::loadOlder,
+                textScale = textScale,
                 modifier = Modifier.fillMaxSize().frostSource(),
             )
             Column(
@@ -237,6 +270,7 @@ fun ConversationScreen(
                     onAddContact = { state.people.singleOrNull()?.number?.let(onAddContact) },
                     onToggleMute = { viewModel.setMuted(!state.muted) },
                     onToggleBlock = { viewModel.setBlocked(!state.blocked) },
+                    onChatTheme = { choosingTheme = true },
                     onDeleteAll = {
                         viewModel.deleteConversation()
                         messenger.show(
@@ -268,29 +302,29 @@ fun ConversationScreen(
                     .then(rememberFrostedSurface(MaterialTheme.colorScheme.background, FrostedSurface.Bar))
                     .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
             ) {
-                ChatComposer(
-                    state = state,
-                    draft = draft,
-                    onSend = { from ->
-                        val text = draft.text.toString()
-                        val existing = state.messages.mapTo(HashSet<Any>()) { it.key }
-                        // A message held to be taken back shows as a waiting bubble, not a flight.
-                        val atOnce = viewModel.sendsAtOnce()
-                        if (viewModel.send(text)) {
-                            if (atOnce && state.attachments.isEmpty()) flight.launch(text, from, existing)
-                            draft.edit { replace(0, length, "") }
-                        }
-                    },
-                    onSchedule = { scheduling = true },
-                    onAddMedia = {
-                        pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                    },
-                    onAddFile = { pickFile.launch(arrayOf("*/*")) },
-                    onSetUp = { SmsRole.requestIntent(context)?.let(roleRequest::launch) },
-                    viewModel = viewModel,
-                )
+                WithBubbleAccent(bubbleColors) {
+                    ChatComposer(
+                        state = state,
+                        draft = draft,
+                        onSend = { from ->
+                            val text = draft.text.toString()
+                            val existing = state.messages.mapTo(HashSet<Any>()) { it.key }
+                            // A message held to be taken back shows as a waiting bubble, not a flight.
+                            val atOnce = viewModel.sendsAtOnce()
+                            if (viewModel.send(text)) {
+                                if (atOnce && state.attachments.isEmpty()) flight.launch(text, from, existing)
+                                draft.edit { replace(0, length, "") }
+                            }
+                        },
+                        onSchedule = { scheduling = true },
+                        onAddMedia = { pickMedia.launch(imagesAndVideos) },
+                        onAddFile = { pickFile.launch(arrayOf("*/*")) },
+                        onSetUp = { SmsRole.requestIntent(context)?.let(roleRequest::launch) },
+                        viewModel = viewModel,
+                    )
+                }
             }
-            FlyingMessage(flight)
+            FlyingMessage(flight, bubbleColors)
         }
 
         SelectionBars(
@@ -309,6 +343,7 @@ fun ConversationScreen(
                 state = state,
                 viewModel = viewModel,
                 onDetails = { details = it },
+                onForward = onForward,
                 onCopied = {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                         messenger.show(resources.getString(R.string.feature_messages_copied))
@@ -323,8 +358,61 @@ fun ConversationScreen(
                 },
             ),
         )
+        held?.let { target ->
+            val message = target.row.message
+            val chosen = listOf(message)
+            MessageActionOverlay(
+                held = target,
+                progress = holdProgress,
+                actions = messageActions(
+                    message = message,
+                    starred = message.key in state.starred,
+                    canDelete = state.isDefault,
+                    onForward = { forwardDraft(chosen).let { (text, uris) -> onForward(text, uris) } },
+                    onCopy = {
+                        ExternalActions.copy(context, "message", message.body)
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                            messenger.show(resources.getString(R.string.feature_messages_copied))
+                        }
+                    },
+                    onStar = { viewModel.toggleStar(chosen) },
+                    onDetails = { details = message },
+                    onSelect = { viewModel.toggleSelected(message.key) },
+                    onDelete = {
+                        viewModel.delete(setOf(message.key))
+                        messenger.show(
+                            resources.getQuantityString(R.plurals.feature_messages_messages_deleted, 1, 1),
+                            undoLabel,
+                            viewModel::undoDelete,
+                        )
+                    },
+                ),
+                onClosed = { held = null },
+            ) { lift ->
+                CompositionLocalProvider(LocalChatTextScale provides textScale.live) {
+                    MessageBubble(
+                        row = target.row,
+                        senderName = null,
+                        selecting = false,
+                        selected = false,
+                        onToggle = {},
+                        onRetry = {},
+                        onDownload = {},
+                        starred = message.key in state.starred,
+                        mineColors = bubbleColors,
+                        lift = lift,
+                    )
+                }
+            }
+        }
     }
-
+    if (choosingTheme) {
+        ChatThemeSheet(
+            selected = state.theme,
+            onPick = viewModel::setTheme,
+            onDismiss = { choosingTheme = false },
+        )
+    }
     if (scheduling) {
         ScheduleSheet(
             onDismiss = { scheduling = false },
@@ -401,6 +489,7 @@ private fun selectionActions(
     state: ConversationUiState,
     viewModel: ConversationViewModel,
     onDetails: (Message?) -> Unit,
+    onForward: (draft: String?, attachments: List<String>) -> Unit,
     onCopied: () -> Unit,
     onDeleted: (Int) -> Unit,
 ): List<BottomAction> {
@@ -425,6 +514,10 @@ private fun selectionActions(
             viewModel.clearSelection()
             onCopied()
         }, enabled = hasText),
+        BottomAction(ParloIcons.ArrowSquareOut, stringResource(R.string.feature_messages_forward), onClick = {
+            forwardDraft(chosen).let { (text, uris) -> onForward(text, uris) }
+            viewModel.clearSelection()
+        }, enabled = chosen.any { it.body.isNotEmpty() || it.attachments.isNotEmpty() }),
         BottomAction(ParloIcons.ShareNetwork, stringResource(R.string.feature_messages_share), onClick = {
             ExternalActions.share(context, viewModel.selectedText())
             viewModel.clearSelection()
@@ -447,11 +540,15 @@ private fun MessageList(
     flight: MessageFlight,
     contentPadding: PaddingValues,
     onToggle: (MessageKey) -> Unit,
+    onHold: (ChatRow.Bubble, Rect) -> Unit,
+    heldKey: MessageKey?,
+    mineColors: BubbleColors,
     onRetry: (MessageKey) -> Unit,
     onDownload: (MessageKey) -> Unit,
     onScheduledClick: (Long) -> Unit,
     onRemind: (Due) -> Unit,
     onLoadOlder: () -> Unit,
+    textScale: ChatTextScale,
     modifier: Modifier = Modifier,
 ) {
     val messages = state.messages
@@ -473,50 +570,98 @@ private fun MessageList(
     LaunchedEffect(nearTop, state.hasOlder) { if (nearTop && state.hasOlder) onLoadOlder() }
     val names =
         remember(state.people) { state.people.associate { it.number to (it.name ?: displayAddress(it.number)) } }
-    LazyColumn(state = listState, reverseLayout = true, modifier = modifier, contentPadding = contentPadding) {
-        // Scheduled messages wait below the newest one.
-        state.scheduled.asReversed().forEach { message ->
-            item(key = "scheduled-${message.id}", contentType = "scheduled") {
-                ScheduledBubble(message, onClick = { onScheduledClick(message.id) }, modifier = Modifier.animateItem())
-            }
-        }
-        // Newest first, drawn from the bottom up.
-        for (index in rows.indices.reversed()) {
-            when (val row = rows[index]) {
-                is ChatRow.Stamp -> item(key = "stamp-${row.millis}", contentType = "stamp") {
-                    TimeStamp(row, Modifier.animateItem())
-                }
-
-                is ChatRow.Bubble -> item(
-                    key = "${row.message.key.kind}-${row.message.key.id}",
-                    contentType = "bubble",
-                ) {
-                    val message = row.message
-                    val entering = remember {
-                        openedAt?.let { message.dateMillis > it } == true &&
-                            poppedIn.add(message.key)
-                    }
-                    MessageBubble(
-                        row = row,
-                        senderName = senderName(row, state.isGroup, names),
-                        selecting = state.selecting,
-                        selected = message.key in state.selected,
-                        onToggle = { onToggle(message.key) },
-                        onRetry = { onRetry(message.key) },
-                        onDownload = { onDownload(message.key) },
-                        starred = message.key in state.starred,
-                        onRemind = onRemind,
-                        newestMine = message.key == newestMine,
-                        entering = entering,
-                        flight = flight,
+    CompositionLocalProvider(LocalChatTextScale provides textScale.live) {
+        LazyColumn(
+            state = listState,
+            reverseLayout = true,
+            modifier = modifier.pinchToZoomText(textScale.live::value, textScale::pinch, textScale::pinchEnded),
+            contentPadding = contentPadding,
+        ) {
+            // Scheduled messages wait below the newest one.
+            state.scheduled.asReversed().forEach { message ->
+                item(key = "scheduled-${message.id}", contentType = "scheduled") {
+                    ScheduledBubble(
+                        message,
+                        onClick = { onScheduledClick(message.id) },
                         modifier = Modifier.animateItem(),
                     )
                 }
             }
+            // Newest first, drawn from the bottom up.
+            for (index in rows.indices.reversed()) {
+                when (val row = rows[index]) {
+                    is ChatRow.Stamp -> item(key = "stamp-${row.millis}", contentType = "stamp") {
+                        TimeStamp(row, Modifier.animateItem())
+                    }
+
+                    is ChatRow.Bubble -> item(
+                        key = "${row.message.key.kind}-${row.message.key.id}",
+                        contentType = "bubble",
+                    ) {
+                        val message = row.message
+                        val entering = remember {
+                            openedAt?.let { message.dateMillis > it } == true &&
+                                poppedIn.add(message.key)
+                        }
+                        MessageBubble(
+                            row = row,
+                            senderName = senderName(row, state.isGroup, names),
+                            selecting = state.selecting,
+                            selected = message.key in state.selected,
+                            onToggle = { onToggle(message.key) },
+                            onHold = { bounds -> onHold(row, bounds) },
+                            hidden = message.key == heldKey,
+                            mineColors = mineColors,
+                            onRetry = { onRetry(message.key) },
+                            onDownload = { onDownload(message.key) },
+                            starred = message.key in state.starred,
+                            onRemind = onRemind,
+                            newestMine = message.key == newestMine,
+                            entering = entering,
+                            flight = flight,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            }
+            if (messages.isEmpty()) item(key = "start", contentType = "start") { Spacer(Modifier.height(24.dp)) }
         }
-        if (messages.isEmpty()) item(key = "start", contentType = "start") { Spacer(Modifier.height(24.dp)) }
     }
 }
+
+/** The actions of a held message's menu; only those that apply to it. */
+@Composable
+private fun messageActions(
+    message: Message,
+    starred: Boolean,
+    canDelete: Boolean,
+    onForward: () -> Unit,
+    onCopy: () -> Unit,
+    onStar: () -> Unit,
+    onDetails: () -> Unit,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+): List<MessageAction> = listOfNotNull(
+    MessageAction(ParloIcons.ArrowSquareOut, stringResource(R.string.feature_messages_forward), onForward)
+        .takeIf { message.body.isNotEmpty() || message.attachments.isNotEmpty() },
+    MessageAction(ParloIcons.Copy, stringResource(R.string.feature_messages_copy), onCopy)
+        .takeIf { message.body.isNotEmpty() },
+    MessageAction(
+        if (starred) ParloIcons.StarFill else ParloIcons.Star,
+        stringResource(if (starred) R.string.feature_messages_unstar else R.string.feature_messages_star),
+        onStar,
+    ),
+    MessageAction(ParloIcons.ListBullets, stringResource(R.string.feature_messages_details), onDetails),
+    MessageAction(ParloIcons.CheckCircle, stringResource(R.string.feature_messages_select_more), onSelect),
+    // Only the messaging app may delete; otherwise the message would come back.
+    MessageAction(ParloIcons.Trash, stringResource(R.string.feature_messages_delete), onDelete, destructive = true)
+        .takeIf { canDelete },
+)
+
+/** What forwarding [messages] (oldest first) puts in the new message: their texts, and their files' content URIs. */
+internal fun forwardDraft(messages: List<Message>): Pair<String?, List<String>> = messages
+    .map { it.body }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { null } to
+    messages.flatMap { message -> message.attachments.map { it.uri } }.distinct()
 
 private fun senderName(row: ChatRow.Bubble, group: Boolean, names: Map<String, String>): String? {
     if (!group || !row.message.isIncoming || !row.firstInGroup) return null
@@ -592,3 +737,42 @@ private const val LOAD_OLDER_MARGIN = 5
 
 /** Within this many items of the bottom, a new message scrolls the chat to show it. */
 private const val NEAR_BOTTOM = 2
+
+/**
+ * The chat's text size: [live] follows the fingers while pinching, [pinchEnded] keeps it. It follows
+ * the saved size when that changes (the setting, or another screen) except while pinching.
+ */
+@Stable
+internal class ChatTextScale(private val save: (Float) -> Unit, initial: Float) {
+    val live = mutableFloatStateOf(initial)
+    private var pinching = false
+
+    fun pinch(scale: Float) {
+        pinching = true
+        live.floatValue = scale
+    }
+
+    fun pinchEnded(scale: Float) {
+        pinching = false
+        live.floatValue = scale
+        save(scale)
+    }
+
+    suspend fun follow(saved: Float) {
+        if (!pinching) {
+            animate(live.floatValue, saved, animationSpec = ParloMotion.gentle()) { value, _ ->
+                if (!pinching) live.floatValue = value
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberChatTextScale(viewModel: ConversationViewModel): ChatTextScale {
+    val saved by viewModel.textScale.collectAsStateWithLifecycle()
+    val scale = remember(viewModel) { ChatTextScale(viewModel::setTextScale, saved) }
+    LaunchedEffect(saved) { scale.follow(saved) }
+    return scale
+}
+
+private val HELD_BLUR = 18.dp

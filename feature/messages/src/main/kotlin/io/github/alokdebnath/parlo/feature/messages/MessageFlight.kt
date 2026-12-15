@@ -3,7 +3,6 @@ package io.github.alokdebnath.parlo.feature.messages
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -21,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
@@ -104,11 +104,11 @@ internal class MessageFlight {
 
 /**
  * Draws the message in flight over the chat: from the text field's text, in its colour, to the new
- * bubble, in the bubble's. It waits briefly for the bubble to show; if none does (it went as a
- * scheduled message, say), it fades where it is.
+ * bubble, in the bubble's ([colors], the conversation's theme). It waits briefly for the bubble to
+ * show; if none does (it went as a scheduled message, say), it fades where it is.
  */
 @Composable
-internal fun FlyingMessage(flight: MessageFlight, modifier: Modifier = Modifier) {
+internal fun FlyingMessage(flight: MessageFlight, colors: BubbleColors, modifier: Modifier = Modifier) {
     val current = flight.active ?: return
     val density = LocalDensity.current
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -124,9 +124,9 @@ internal fun FlyingMessage(flight: MessageFlight, modifier: Modifier = Modifier)
         }
         flight.finish(current)
     }
-    val bubbleColor = MaterialTheme.colorScheme.primary
+    val bubbleColor = colors.bubble
     val shape = remember { BubbleShape(mine = true, tail = true, first = true) }
-    val textColor = lerp(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onPrimary, progress.value)
+    val textColor = lerp(MaterialTheme.colorScheme.onSurface, colors.onBubble, progress.value)
     // Only a picture of the message: TalkBack reads the real bubble, once it is there.
     Box(modifier.fillMaxSize().clearAndSetSemantics {}.onGloballyPositioned { origin = it.positionInWindow() }) {
         val to = current.to ?: current.from
@@ -140,7 +140,7 @@ internal fun FlyingMessage(flight: MessageFlight, modifier: Modifier = Modifier)
                 .graphicsLayer { alpha = fade.value }
                 // The bubble's own shape, tail and all, filling in around the text as it rises.
                 .clip(shape)
-                .background(bubbleColor.copy(alpha = progress.value))
+                .drawBehind { drawRect(bubbleColor, alpha = progress.value) }
                 // The text starts exactly where it sat in the field, and settles where the bubble puts it.
                 .padding(
                     start = lerp(0.dp, BUBBLE_PADDING, progress.value),

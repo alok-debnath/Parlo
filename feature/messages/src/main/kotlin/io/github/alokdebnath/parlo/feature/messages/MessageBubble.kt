@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Patterns
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -41,12 +40,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -55,8 +57,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,6 +108,14 @@ internal fun MessageBubble(
     entering: Boolean = false,
     /** The message flying in from the text field; this bubble waits hidden if it is the one. */
     flight: MessageFlight? = null,
+    /** The colours of my bubbles in this conversation; null takes the app's accent. */
+    mineColors: BubbleColors? = null,
+    /** A long press holds the bubble, giving its row's bounds in the window; null while selecting or in a copy. */
+    onHold: ((Rect) -> Unit)? = null,
+    /** This bubble is lifted into the message menu, where a copy of it is drawn: it waits invisible here. */
+    hidden: Boolean = false,
+    /** How far this bubble is lifted off the chat, 0 to 1; read as it draws. A copy in the menu is inert. */
+    lift: (() -> Float)? = null,
 ) {
     val message = row.message
     val mine = !message.isIncoming
@@ -123,6 +135,9 @@ internal fun MessageBubble(
         message.awaitingDownload -> stringResource(R.string.feature_messages_download)
         else -> showTimeLabel
     }
+    val inert = lift != null
+    val holdLabel = stringResource(R.string.feature_messages_message_actions)
+    var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val tap: () -> Unit = when {
         selecting -> onToggle
         message.failed && mine -> onRetry
@@ -141,9 +156,12 @@ internal fun MessageBubble(
     }
     val shift = with(LocalDensity.current) { ENTER_SHIFT.toPx() } * if (mine) 1f else -1f
     val time = rememberTimeOfDay(message.dateMillis)
+    val context = LocalContext.current
     Column(
         modifier
             .fillMaxWidth()
+            .onPlaced { placed = it }
+            .graphicsLayer { alpha = if (hidden) 0f else 1f }
             .clip(RoundedCornerShape(12.dp))
             .background(highlight)
             .padding(top = if (row.firstInGroup) 6.dp else 1.dp, bottom = if (row.lastInGroup) 2.dp else 1.dp),
@@ -158,7 +176,7 @@ internal fun MessageBubble(
             )
         }
         val (fill, onFill) = if (mine) {
-            colors.primary to colors.onPrimary
+            (mineColors?.bubble ?: colors.primary) to (mineColors?.onBubble ?: colors.onPrimary)
         } else {
             colors.colorOf(Backdrop.Card) to
                 colors.onSurface
@@ -175,11 +193,20 @@ internal fun MessageBubble(
                 .graphicsLayer {
                     val p = entrance.value
                     alpha = if (inFlight) 0f else p.coerceIn(0f, 1f)
-                    val scale = ENTER_SCALE + (1f - ENTER_SCALE) * p
+                    val lifted = lift?.invoke() ?: 0f
+                    val scale = (ENTER_SCALE + (1f - ENTER_SCALE) * p) * (1f + LIFT_SCALE * lifted)
                     scaleX = scale
                     scaleY = scale
                     translationX = (1f - p) * shift
-                    transformOrigin = TransformOrigin(if (mine) 1f else 0f, 1f)
+                    transformOrigin = if (lifted > 0f) {
+                        TransformOrigin.Center
+                    } else {
+                        TransformOrigin(if (mine) 1f else 0f, 1f)
+                    }
+                    // Lifted off the chat: a shadow that grows with it.
+                    shadowElevation = LIFT_SHADOW.toPx() * lifted
+                    this.shape = shape
+                    clip = false
                 }
                 .then(
                     if (inFlight) {
@@ -193,12 +220,20 @@ internal fun MessageBubble(
                 .clip(shape)
                 .background(fill)
                 .pressable(
-                    onClick = tap,
-                    onLongClick = onToggle,
+                    onClick = if (inert) null else tap,
+                    onLongClick = when {
+                        inert -> null
+
+                        selecting -> onToggle
+
+                        else -> onHold?.let { hold ->
+                            { placed?.takeIf { it.isAttached }?.let { hold(it.boundsInWindow()) } }
+                        }
+                    },
                     role = null,
                     pressedScale = 0.97f,
                     onClickLabel = tapLabel,
-                    onLongClickLabel = selectLabel,
+                    onLongClickLabel = if (selecting) selectLabel else holdLabel,
                 )
                 .padding(start = startPad, end = endPad),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -227,11 +262,14 @@ internal fun MessageBubble(
             }
             transaction?.let { TransactionCard(it, onFill) }
             if (message.body.isNotEmpty()) {
-                val linkColor = if (mine) colors.onPrimary else colors.primary
-                val text = remember(message.body, linkColor) { linkify(message.body, linkColor) }
+                val linkColor = if (mine) onFill else colors.primary
+                val reference = remember(message.dateMillis) { message.dateMillis.toLocalDate() }
+                val text = remember(message.body, linkColor, reference, context) {
+                    linkify(message.body, linkColor, reference) { openLink(context, it, message.body) }
+                }
                 Text(
                     text,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = chatTextStyle(MaterialTheme.typography.bodyLarge),
                     color = onFill,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                 )
@@ -515,33 +553,33 @@ private fun openAttachment(context: Context, attachment: MessageAttachment) {
     }
 }
 
-/** Web links, email addresses and phone numbers in [text], made tappable. */
-internal fun linkify(text: String, linkColor: Color): AnnotatedString = buildAnnotatedString {
+/** [base] at the size the user pinched the chat's text to. */
+@Composable
+private fun chatTextStyle(base: TextStyle): TextStyle {
+    val scale = LocalChatTextScale.current.value
+    return if (scale == 1f) base else base.copy(fontSize = base.fontSize * scale, lineHeight = base.lineHeight * scale)
+}
+
+/**
+ * Web links, email addresses, phone numbers and dates in [text], made tappable: each opens through
+ * [onOpen]. [reference] is the day it was written, for dates that don't say the year.
+ */
+internal fun linkify(
+    text: String,
+    linkColor: Color,
+    reference: java.time.LocalDate,
+    onOpen: (LinkTarget) -> Unit,
+): AnnotatedString = buildAnnotatedString {
     append(text)
     val style = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
-    val taken = ArrayList<IntRange>()
-    fun mark(pattern: java.util.regex.Pattern, target: (String) -> String?) {
-        val matcher = pattern.matcher(text)
-        while (matcher.find()) {
-            val range = matcher.start() until matcher.end()
-            if (taken.any { it.first <= range.last && range.first <= it.last }) continue
-            val url = target(matcher.group()) ?: continue
-            taken += range
-            addLink(LinkAnnotation.Url(url, style), range.first, range.last + 1)
-        }
-    }
-    mark(Patterns.EMAIL_ADDRESS) { "mailto:$it" }
-    mark(Patterns.WEB_URL) { if (it.contains("://")) it else "https://$it" }
-    // Phone numbers need enough digits not to catch amounts, dates or codes.
-    mark(Patterns.PHONE) { found ->
-        found.takeIf {
-            it.count(Char::isDigit) >= MIN_PHONE_DIGITS
-        }?.let { "tel:${it.filter { c -> c.isDigit() || c == '+' }}" }
+    for (link in findLinks(text, reference)) {
+        val listener = LinkInteractionListener { onOpen(link.target) }
+        addLink(LinkAnnotation.Clickable(link.target.toString(), style, listener), link.start, link.end)
     }
 }
 
-private const val MIN_PHONE_DIGITS = 8
-
+private const val LIFT_SCALE = 0.04f
+private val LIFT_SHADOW = 24.dp
 private const val ENTER_SCALE = 0.86f
 private const val ENTER_DAMPING = 0.72f
 private const val ENTER_STIFFNESS = 420f
