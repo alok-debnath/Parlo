@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -111,23 +113,23 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltView
         }
     }
     val editedKey = rememberLastNonNull(editing)
-    var number by rememberSaveable { mutableStateOf("") }
+    val field = rememberTextFieldState()
     // The field starts from the saved number each time the dialog opens.
     // It waits for the saved numbers, so Save can't overwrite one with a blank field.
     val loaded = entries != null
     LaunchedEffect(editing, loaded) {
         val saved = entries
-        if (editing != null && saved != null) number = saved[editing]?.number.orEmpty()
+        if (editing != null && saved != null) field.setTextAndPlaceCursorAtEnd(saved[editing]?.number.orEmpty())
     }
     // A number chosen from the contact list lands in the field, to be checked and saved.
     LaunchedEffect(picked) {
         picked?.let {
-            number = it
+            field.setTextAndPlaceCursorAtEnd(it)
             picked = null
         }
     }
     val saveNumber = {
-        editing?.let { viewModel.set(it, number) }
+        editing?.let { viewModel.set(it, field.text.toString()) }
         editing = null
     }
     ParloDialog(
@@ -135,7 +137,7 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltView
         onDismiss = { editing = null },
         confirmLabel = stringResource(R.string.feature_dialer_save),
         confirmEnabled = loaded,
-        onConfirm = { editedKey?.let { viewModel.set(it, number) } },
+        onConfirm = { editedKey?.let { viewModel.set(it, field.text.toString()) } },
         title = editedKey?.let { stringResource(R.string.feature_dialer_speed_dial_assign_title, it) },
         // Nothing to remove from a slot that is empty.
         neutralLabel = stringResource(R.string.feature_dialer_remove)
@@ -160,8 +162,7 @@ fun SpeedDialScreen(onBack: () -> Unit, viewModel: SpeedDialViewModel = hiltView
                 modifier = Modifier.fillMaxWidth(),
             )
             ParloTextField(
-                value = number,
-                onValueChange = { number = it },
+                state = field,
                 hint = stringResource(R.string.feature_dialer_number),
                 clearDescription = stringResource(R.string.feature_dialer_clear),
                 backdrop = Backdrop.Overlay,

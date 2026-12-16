@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,7 +79,7 @@ class BlockRulesViewModel @Inject constructor(private val rules: BlockRules) : V
 fun BlockRulesScreen(onBack: () -> Unit, viewModel: BlockRulesViewModel = hiltViewModel()) {
     HideTabBar()
     val rules by viewModel.rulesState.collectAsStateWithLifecycle()
-    var text by rememberSaveable { mutableStateOf("") }
+    val field = rememberTextFieldState()
     var kind by rememberSaveable { mutableStateOf(BlockRule.Kind.Keyword) }
     val removeLabel = stringResource(R.string.feature_messages_remove)
     LargeHeaderList(
@@ -100,17 +102,16 @@ fun BlockRulesScreen(onBack: () -> Unit, viewModel: BlockRulesViewModel = hiltVi
                     }
                 }
                 ParloTextField(
-                    value = text,
-                    onValueChange = { text = it },
+                    state = field,
                     hint = stringResource(kind.hint()),
                     clearDescription = stringResource(R.string.feature_messages_clear),
                 )
                 ParloButton(
                     text = stringResource(R.string.feature_messages_block_rule_add),
-                    enabled = BlockRule.isValid(kind, text),
+                    enabled = BlockRule.isValid(kind, field.text.toString()),
                     onClick = {
-                        viewModel.add(kind, text)
-                        text = ""
+                        viewModel.add(kind, field.text.toString())
+                        field.clearText()
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )

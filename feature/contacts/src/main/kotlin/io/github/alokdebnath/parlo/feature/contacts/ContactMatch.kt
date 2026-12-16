@@ -4,6 +4,11 @@ import io.github.alokdebnath.parlo.core.model.ContactPhone
 import io.github.alokdebnath.parlo.core.model.ContactSummary
 import io.github.alokdebnath.parlo.core.model.MatchKind
 import io.github.alokdebnath.parlo.core.model.SearchQuery
+import io.github.alokdebnath.parlo.core.model.fold
+import io.github.alokdebnath.parlo.core.model.wordsOf
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** A contact that matched the search, with what to highlight and what to show under the name. */
 data class ContactMatch(
@@ -22,52 +27,60 @@ data class ContactMatch(
     fun dialNumber(first: String?): String? = number ?: first
 }
 
-/**
- * The [contacts] that match [query] by shown name ([displayName]), phonetic name or phone number.
- * A name match outranks a phonetic one, which outranks a number; within each, best match kind first,
- * then shorter names, then alphabetical.
- */
-internal fun matchContacts(
-    contacts: List<ContactSummary>,
-    phones: Map<Long, List<ContactPhone>>,
-    query: SearchQuery,
-    displayName: (ContactSummary) -> String,
-): List<ContactMatch> {
-    val hits = ArrayList<Ranked>()
-    for (contact in contacts) {
-        val shown = displayName(contact)
-        val byName = query.nameMatch(shown)
-        if (byName != null) {
-            hits += Ranked(ContactMatch(contact, byName.kind, byName.ranges, null, emptyList()), SOURCE_NAME, shown)
-            continue
-        }
-        val phonetic = contact.phoneticName.takeIf { it.isNotBlank() }
-        val byPhonetic = phonetic?.let(query::nameMatch)
-        if (phonetic != null && byPhonetic != null) {
+/** Fold and split names once per directory, on the first search. */
+internal class ContactIndex(contacts: List<ContactSummary>, displayName: (ContactSummary) -> String) {
+    private class Entry(val contact: ContactSummary, val shown: String) {
+        val folded = fold(shown)
+        val words = wordsOf(folded)
+    }
+
+    private val entries = contacts.map { Entry(it, displayName(it)) }
+
+    /** Name matches come before phonetic and number matches, then best kind, shortest name and alphabetical. */
+    fun match(
+        phones: Map<Long, List<ContactPhone>>,
+        query: SearchQuery,
+        context: CoroutineContext = EmptyCoroutineContext,
+    ): List<ContactMatch> {
+        val hits = ArrayList<Ranked>()
+        for (entry in entries) {
+            context.ensureActive()
+            val contact = entry.contact
+            val shown = entry.shown
+            val byName = query.matchFolded(entry.folded, entry.words)
+            if (byName != null) {
+                hits += Ranked(ContactMatch(contact, byName.kind, byName.ranges, null, emptyList()), SOURCE_NAME, shown)
+                continue
+            }
+            val phonetic = contact.phoneticName.takeIf { it.isNotBlank() }
+            val byPhonetic = phonetic?.let(query::nameMatch)
+            if (phonetic != null && byPhonetic != null) {
+                hits += Ranked(
+                    ContactMatch(contact, byPhonetic.kind, emptyList(), phonetic, byPhonetic.ranges),
+                    SOURCE_PHONETIC,
+                    shown,
+                )
+                continue
+            }
+            if (!query.searchesNumbers) continue
+            val phone = phones[contact.id].orEmpty().firstOrNull { query.matchesDigits(it.digits) } ?: continue
             hits += Ranked(
-                ContactMatch(contact, byPhonetic.kind, emptyList(), phonetic, byPhonetic.ranges),
-                SOURCE_PHONETIC,
+                ContactMatch(
+                    contact,
+                    MatchKind.Number,
+                    emptyList(),
+                    phone.number,
+                    query.numberRanges(phone.number),
+                    number = phone.number,
+                ),
+                SOURCE_NUMBER,
                 shown,
             )
-            continue
         }
-        val phone = phones[contact.id].orEmpty().firstOrNull { query.matchesDigits(it.digits) } ?: continue
-        hits += Ranked(
-            ContactMatch(
-                contact,
-                MatchKind.Number,
-                emptyList(),
-                phone.number,
-                query.numberRanges(phone.number),
-                number = phone.number,
-            ),
-            SOURCE_NUMBER,
-            shown,
-        )
+        return hits.sortedWith(
+            compareBy<Ranked> { it.source }.thenBy { it.match.kind }.thenBy { it.shown.length }.thenBy { it.shown },
+        ).map { it.match }
     }
-    return hits.sortedWith(
-        compareBy<Ranked> { it.source }.thenBy { it.match.kind }.thenBy { it.shown.length }.thenBy { it.shown },
-    ).map { it.match }
 }
 
 /** A match with what it is ranked by, worked out once. */

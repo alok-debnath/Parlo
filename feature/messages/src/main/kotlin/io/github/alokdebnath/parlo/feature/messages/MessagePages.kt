@@ -4,13 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -220,7 +219,7 @@ class QuickRepliesViewModel @Inject constructor(private val replies: QuickReplie
 fun QuickRepliesScreen(onBack: () -> Unit, viewModel: QuickRepliesViewModel = hiltViewModel()) {
     HideTabBar()
     val list by viewModel.list.collectAsStateWithLifecycle()
-    var text by rememberSaveable { mutableStateOf("") }
+    val field = rememberTextFieldState()
     val removeLabel = stringResource(R.string.feature_messages_remove)
     LargeHeaderList(
         title = stringResource(R.string.feature_messages_quick_replies),
@@ -229,17 +228,16 @@ fun QuickRepliesScreen(onBack: () -> Unit, viewModel: QuickRepliesViewModel = hi
         singleCard(key = "add") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ParloTextField(
-                    value = text,
-                    onValueChange = { text = it },
+                    state = field,
                     hint = stringResource(R.string.feature_messages_quick_reply_hint),
                     clearDescription = stringResource(R.string.feature_messages_clear),
                 )
                 ParloButton(
                     text = stringResource(R.string.feature_messages_block_rule_add),
-                    enabled = text.isNotBlank(),
+                    enabled = field.text.isNotBlank(),
                     onClick = {
-                        viewModel.add(text)
-                        text = ""
+                        viewModel.add(field.text.toString())
+                        field.clearText()
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )

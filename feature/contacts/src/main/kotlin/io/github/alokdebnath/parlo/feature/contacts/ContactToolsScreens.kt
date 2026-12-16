@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -427,11 +429,11 @@ private fun TextPrompt(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var text by rememberSaveable { mutableStateOf(initial) }
-    LaunchedEffect(visible) { if (visible) text = initial }
+    val field = rememberTextFieldState(initial)
+    LaunchedEffect(visible) { if (visible) field.setTextAndPlaceCursorAtEnd(initial) }
     val submit = {
-        if (text.isNotBlank()) {
-            onConfirm(text.trim())
+        if (field.text.isNotBlank()) {
+            onConfirm(field.text.toString().trim())
             onDismiss()
         }
     }
@@ -439,13 +441,12 @@ private fun TextPrompt(
         visible = visible,
         onDismiss = onDismiss,
         confirmLabel = confirm,
-        onConfirm = { onConfirm(text.trim()) },
-        confirmEnabled = text.isNotBlank(),
+        onConfirm = { onConfirm(field.text.toString().trim()) },
+        confirmEnabled = field.text.isNotBlank(),
         title = title,
     ) {
         ParloTextField(
-            value = text,
-            onValueChange = { text = it },
+            state = field,
             hint = stringResource(R.string.feature_contacts_group_name),
             clearDescription = stringResource(R.string.feature_contacts_clear),
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),

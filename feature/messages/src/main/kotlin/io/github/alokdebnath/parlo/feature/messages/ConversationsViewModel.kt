@@ -4,6 +4,9 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
 import android.util.LruCache
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -167,7 +170,6 @@ class ConversationsViewModel @AssistedInject constructor(
 
     private data class Ui(
         val searching: Boolean = false,
-        val query: String = "",
         val selected: Set<Long> = emptySet(),
         val filter: ConversationFilter = ConversationFilter.All,
         val searchFilters: Set<SearchFilter> = emptySet(),
@@ -220,7 +222,12 @@ class ConversationsViewModel @AssistedInject constructor(
         return ConversationItem(conversation, people, insight.category, blocked, insight.spam && !conversation.notSpam)
     }
 
-    private val hits = ui.map { it.query.trim() to it.searchFilters.firstNotNullOfOrNull { f -> f.messageFilter } }
+    val searchField = TextFieldState()
+    private val query = snapshotFlow { searchField.text.toString() }
+    private val hits = combine(query, ui) { text, options ->
+        text.trim() to
+            options.searchFilters.firstNotNullOfOrNull { f -> f.messageFilter }
+    }
         .distinctUntilChanged()
         // Picking a filter searches at once; typing waits for a pause.
         .debounce { (query, filter) -> if (filter != null && query.isEmpty()) 0 else SEARCH_DEBOUNCE_MS }
@@ -233,7 +240,13 @@ class ConversationsViewModel @AssistedInject constructor(
         }
         .onStart { emit(emptyList()) }
 
-    val uiState: StateFlow<ConversationsUiState> = combine(access, items, ui, hits) { access, all, ui, hits ->
+    val uiState: StateFlow<ConversationsUiState> = combine(access, items, ui, hits, query) {
+            access,
+            all,
+            ui,
+            hits,
+            query,
+        ->
         val inFolder = when (folder) {
             ConversationFolder.Inbox -> all.filterNot { it.conversation.archived }
             ConversationFolder.Archived -> all.filter { it.conversation.archived }
@@ -251,7 +264,7 @@ class ConversationsViewModel @AssistedInject constructor(
         val messageSearch = searchFilters.any { it.messageFilter != null }
         val shown = when {
             messageSearch -> emptyList()
-            ui.query.isNotBlank() || searchFilters.isNotEmpty() -> chosen.search(ui.query)
+            query.isNotBlank() || searchFilters.isNotEmpty() -> chosen.search(query)
             folder == ConversationFolder.Inbox -> inFolder.filter { it.passes(filter) }
             else -> inFolder
         }
@@ -276,12 +289,12 @@ class ConversationsViewModel @AssistedInject constructor(
             filters = filters,
             archivedCount = all.count { it.conversation.archived },
             searching = ui.searching,
-            query = ui.query,
+            query = query,
             searchFilters = searchFilters,
             // A conversation that went away (deleted elsewhere) leaves the selection.
             selected = ui.selected.filterTo(HashSet()) { id -> inFolder.any { it.key == id } },
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         // Whether Parlo may read texts is known at once; only the list itself takes a moment to load.
@@ -303,12 +316,14 @@ class ConversationsViewModel @AssistedInject constructor(
     private fun readAccess(): Pair<Boolean, Boolean> =
         application.isGranted(Manifest.permission.READ_SMS) to SmsRole.isHeld(application)
 
-    fun setSearching(searching: Boolean) = ui.update {
-        it.copy(
-            searching = searching,
-            query = if (searching) it.query else "",
-            searchFilters = if (searching) it.searchFilters else emptySet(),
-        )
+    fun setSearching(searching: Boolean) {
+        if (!searching) searchField.clearText()
+        ui.update {
+            it.copy(
+                searching = searching,
+                searchFilters = if (searching) it.searchFilters else emptySet(),
+            )
+        }
     }
 
     /** Applies a search filter; a message filter replaces the one applied before it. */
@@ -322,8 +337,6 @@ class ConversationsViewModel @AssistedInject constructor(
     }
 
     fun removeSearchFilter(filter: SearchFilter) = ui.update { it.copy(searchFilters = it.searchFilters - filter) }
-
-    fun setQuery(query: String) = ui.update { it.copy(query = query) }
 
     fun setFilter(filter: ConversationFilter) = ui.update { it.copy(filter = filter, selected = emptySet()) }
 

@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -155,7 +158,8 @@ class RecentsViewModel @Inject constructor(
 
     private val permission = MutableStateFlow(hasPermission())
     private val filter = MutableStateFlow(RecentsFilter.All)
-    private val query = MutableStateFlow("")
+    val searchField = TextFieldState()
+    private val query = snapshotFlow { searchField.text.toString() }
     private val searching = MutableStateFlow(false)
     private val expanded = MutableStateFlow<Long?>(null)
     private val selected = MutableStateFlow<Set<Long>>(emptySet())
@@ -470,11 +474,9 @@ class RecentsViewModel @Inject constructor(
         if (message.isNew) viewModelScope.launch { voiceMessagesRepository.markHeard(message.id) }
     }
 
-    fun setQuery(value: String) = query.update { value }
-
     fun setSearching(value: Boolean) {
         searching.value = value
-        if (!value) query.value = ""
+        if (!value) searchField.clearText()
     }
 
     fun toggleExpanded(group: CallLogGroup) = expanded.update { if (it == group.key) null else group.key }

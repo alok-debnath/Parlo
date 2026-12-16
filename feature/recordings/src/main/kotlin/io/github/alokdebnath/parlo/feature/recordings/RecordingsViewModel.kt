@@ -1,6 +1,9 @@
 package io.github.alokdebnath.parlo.feature.recordings
 
 import android.content.IntentSender
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,7 +48,8 @@ class RecordingsViewModel @Inject constructor(
     /** Deletes finish even if the screen closes meanwhile. */
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
-    private val query = MutableStateFlow("")
+    val searchField = TextFieldState()
+    private val query = snapshotFlow { searchField.text.toString() }
     private val searching = MutableStateFlow(false)
     private val expanded = MutableStateFlow<Long?>(null)
     private val selected = MutableStateFlow<Set<Long>>(emptySet())
@@ -83,8 +87,6 @@ class RecordingsViewModel @Inject constructor(
                 ?: RecordingsUiState(),
         )
 
-    fun setQuery(value: String) = query.update { value }
-
     @android.annotation.SuppressLint("MissingPermission") // The default dialer holds CALL_PHONE.
     fun call(number: String) {
         if (number.isNotEmpty()) callPlacer.placeCall(number)
@@ -92,7 +94,7 @@ class RecordingsViewModel @Inject constructor(
 
     fun setSearching(value: Boolean) {
         searching.value = value
-        if (!value) query.value = ""
+        if (!value) searchField.clearText()
     }
 
     fun toggleExpanded(id: Long) = expanded.update { if (it == id) null else id }

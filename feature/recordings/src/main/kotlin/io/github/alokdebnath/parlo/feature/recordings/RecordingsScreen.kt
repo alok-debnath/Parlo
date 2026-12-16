@@ -150,8 +150,7 @@ fun RecordingsScreen(
                     Row {
                         SearchableActions(
                             searching = state.searching,
-                            query = state.query,
-                            onQueryChange = viewModel::setQuery,
+                            query = viewModel.searchField,
                             onClose = { viewModel.setSearching(false) },
                             hint = stringResource(R.string.feature_recordings_search_hint),
                             closeLabel = stringResource(R.string.feature_recordings_close),

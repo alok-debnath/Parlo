@@ -34,6 +34,13 @@ class ContactMatchTest {
         3L to listOf(phone(3, "555 1234"), phone(3, "555 9876")),
     )
 
+    private fun matchContacts(
+        contacts: List<ContactSummary>,
+        phones: Map<Long, List<ContactPhone>>,
+        query: SearchQuery,
+        displayName: (ContactSummary) -> String,
+    ) = ContactIndex(contacts, displayName).match(phones, query)
+
     private fun search(text: String, family: Boolean = false) = matchContacts(
         contacts,
         phones,

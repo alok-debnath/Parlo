@@ -3,9 +3,10 @@ package io.github.alokdebnath.parlo.feature.contacts
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
-import androidx.core.content.ContextCompat
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,33 +17,24 @@ import io.github.alokdebnath.parlo.core.data.contacts.ContactsRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
 import io.github.alokdebnath.parlo.core.data.util.isGranted
-import io.github.alokdebnath.parlo.core.model.ContactPhone
 import io.github.alokdebnath.parlo.core.model.ContactSettings
 import io.github.alokdebnath.parlo.core.model.ContactSummary
-import io.github.alokdebnath.parlo.core.model.SearchQuery
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
-import java.text.Collator
-import java.text.Normalizer
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** One letter's worth of contacts in the A–Z list. */
 data class ContactSection(val letter: String, val contacts: List<ContactSummary>)
@@ -51,6 +43,7 @@ data class ContactsUiState(
     val loading: Boolean = true,
     val hasPermission: Boolean = true,
     val profile: ContactSummary? = null,
+    val profileLoaded: Boolean = false,
     val favourites: List<ContactSummary> = emptyList(),
     /** One UI's "Frequently contacted": who you've called or been called by most lately. */
     val frequent: List<ContactSummary> = emptyList(),
@@ -75,6 +68,7 @@ data class ContactsUiState(
         get() = if (hasQuery) results.map { it.contact.id } else sections.flatMap { s -> s.contacts.map { it.id } }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ContactsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -89,160 +83,55 @@ class ContactsViewModel @Inject constructor(
 
     /** Call history feeds Frequently contacted; re-checked on resume, as granting it fires no change. */
     private val callLogPermission = MutableStateFlow(hasCallLogPermission())
-    private val query = MutableStateFlow("")
+    val searchField = TextFieldState()
+    private val query = snapshotFlow { searchField.text.toString() }
     private val searching = MutableStateFlow(false)
     private val selected = MutableStateFlow<Set<Long>>(emptySet())
 
-    private val data = permission.flatMapLatest { granted ->
+    private val list = permission.flatMapLatest { granted ->
         if (!granted) {
-            flowOf(ContactsData())
+            flowOf(ContactsUiState(loading = false, hasPermission = false))
         } else {
-            combine(contacts.observeContacts(), contacts.observePhones(), contacts.observeProfile()) {
-                    list,
-                    phones,
-                    profile,
-                ->
-                ContactsData(list, phones.groupBy { it.contactId }, profile)
-            }
-        }
-    }
-
-    private class ContactsData(
-        val contacts: List<ContactSummary> = emptyList(),
-        val phones: Map<Long, List<ContactPhone>> = emptyMap(),
-        val profile: ContactSummary? = null,
-    )
-
-    /** Contact ids hidden because all their accounts are hidden in Settings. */
-    private val hiddenContacts = settings.contactSettings
-        .map { it.hiddenAccounts }
-        .distinctUntilChanged()
-        .flatMapLatest { hidden ->
-            if (hidden.isEmpty()) {
-                flowOf(emptySet())
-            } else {
-                contacts.observeAccountsByContact().map { byContact ->
-                    byContact.filterValues { accounts -> accounts.all { it.key in hidden } }.keys
+            val filters = settings.contactSettings.flatMapLatest { settings ->
+                val hidden = settings.hiddenAccounts
+                if (hidden.isEmpty()) {
+                    flowOf(settings to emptySet<Long>())
+                } else {
+                    contacts.observeAccountsByContact().map { byContact ->
+                        settings to byContact.filterValues { accounts -> accounts.all { it.key in hidden } }.keys
+                    }
                 }
             }
+            contactList(
+                contacts.observeContacts(),
+                filters,
+                contacts.observePhones(),
+                contacts.observeProfile(),
+                callLogPermission.flatMapLatest { if (it) callLog.observeCalls() else flowOf(emptyList()) },
+                query,
+            )
         }
-
-    /** What the list shows. Sorting and matching run off the main thread, and not on selection changes. */
-    private val listModel: StateFlow<ListModel> = combine(
-        data,
-        query,
-        settings.contactSettings,
-        hiddenContacts,
-    ) { data, query, settings, hidden ->
-        val shown = data.contacts.withoutHidden(hidden)
-        val name: (ContactSummary) -> String = { if (settings.sortByFamilyName) it.nameAlternative else it.name }
-        val parsed = SearchQuery.parse(query)
-        val collator = Collator.getInstance()
-        ListModel(
-            profile = data.profile,
-            // A search is about finding someone: the profile, favourites and frequent step aside.
-            favourites = if (parsed == null) shown.filter { it.starred } else emptyList(),
-            sections = if (parsed == null) {
-                shown.sortedWith(compareBy(collator) { name(it) })
-                    .groupBy { indexLetter(name(it)) }
-                    .map { (letter, list) -> ContactSection(letter, list) }
-            } else {
-                emptyList()
-            },
-            results = if (parsed == null) {
-                emptyList()
-            } else {
-                matchContacts(shown, data.phones, parsed) {
-                    if (settings.familyNameFirst) it.nameAlternative else it.name
-                }
-            },
-            numbers = data.phones.mapValues { (_, phones) -> phones.first().number },
-            total = shown.size,
-            query = query,
-            settings = settings,
-            loaded = true,
-        )
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListModel())
-
-    private class ListModel(
-        val profile: ContactSummary? = null,
-        val favourites: List<ContactSummary> = emptyList(),
-        val sections: List<ContactSection> = emptyList(),
-        val results: List<ContactMatch> = emptyList(),
-        val numbers: Map<Long, String> = emptyMap(),
-        val total: Int = 0,
-        val query: String = "",
-        val settings: ContactSettings = ContactSettings(),
-        val loaded: Boolean = false,
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(),
+        lastShown?.takeIf { permission.value && it.settings == settings.snapshot.value?.contacts }
+            ?.let { if (callLogPermission.value) it else it.copy(frequent = emptyList()) }
+            ?: ContactsUiState(loading = permission.value, hasPermission = permission.value),
     )
 
-    private val frequentGranted: Flow<Boolean> =
-        combine(permission, callLogPermission) { contacts, calls -> contacts && calls }.distinctUntilChanged()
-
-    /**
-     * Who you've called or been called by most in the last month. Its own flow, so a new call
-     * doesn't re-sort the whole contact list; read only with contacts permission.
-     */
-    private val frequentlyContacted: Flow<List<ContactSummary>> = frequentGranted.flatMapLatest { granted ->
-        if (!granted) {
-            flowOf(emptyList())
-        } else {
-            combine(data, hiddenContacts, callLog.observeCalls()) { data, hidden, calls ->
-                val shown = data.contacts.withoutHidden(hidden)
-                val byId = shown.associateBy { it.id }
-                frequentContacts(
-                    calls = calls,
-                    phones = data.phones,
-                    nowMillis = System.currentTimeMillis(),
-                    exclude = shown.filter { it.starred }.mapTo(HashSet()) { it.id },
-                ).mapNotNull(byId::get)
-            }
-        }
-    }.distinctUntilChanged().flowOn(Dispatchers.Default)
-
-    /** [frequentlyContacted], null until it is first read. */
-    private val frequent: Flow<List<ContactSummary>?> = flow {
-        emit(null)
-        emitAll(frequentlyContacted)
-    }
-
-    val uiState: StateFlow<ContactsUiState> = combine(
-        listModel,
-        searching,
-        selected,
-        permission,
-        frequent,
-    ) { list, searching, selected, granted, frequent ->
-        ContactsUiState(
-            // Frequently contacted is part of the first load, so it never pushes the list down later.
-            loading = !list.loaded || frequent == null,
-            hasPermission = granted,
-            profile = list.profile,
-            favourites = list.favourites,
-            frequent = if (list.query.isBlank()) frequent.orEmpty() else emptyList(),
-            sections = list.sections,
-            results = list.results,
-            numbers = list.numbers,
-            total = list.total,
-            query = list.query,
-            searching = searching,
-            selected = selected,
-            settings = list.settings,
-        )
+    val uiState: StateFlow<ContactsUiState> = combine(list, searching, selected) { list, searching, selected ->
+        list.copy(searching = searching, selected = selected)
     }.onEach { state ->
-        if (!state.loading &&
-            !state.hasQuery
-        ) {
+        if (!state.hasPermission) {
+            lastShown = null
+        } else if (!state.loading && !state.hasQuery) {
             lastShown = state.copy(selected = emptySet(), query = "", searching = false)
         }
-    }
-        // Back on the tab, the list it last showed is there at once while it refreshes.
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            lastShown?.takeIf { hasPermission() }
-                ?: hasPermission().let { ContactsUiState(loading = it, hasPermission = it) },
-        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        list.value,
+    )
 
     fun refreshPermission() {
         permission.value = hasPermission()
@@ -251,11 +140,9 @@ class ContactsViewModel @Inject constructor(
 
     private fun hasCallLogPermission() = context.isGranted(Manifest.permission.READ_CALL_LOG)
 
-    fun setQuery(value: String) = query.update { value }
-
     fun setSearching(value: Boolean) {
         searching.value = value
-        if (!value) query.value = ""
+        if (!value) searchField.clearText()
     }
 
     fun toggleSelected(id: Long) = selected.update { if (id in it) it - id else it + id }
@@ -294,14 +181,4 @@ class ContactsViewModel @Inject constructor(
         /** The list last shown, kept for the life of the process. */
         @Volatile var lastShown: ContactsUiState? = null
     }
-}
-
-private fun List<ContactSummary>.withoutHidden(hidden: Set<Long>) =
-    if (hidden.isEmpty()) this else filterNot { it.id in hidden }
-
-/** The index letter for a name: its first letter without accents, or # for anything else. */
-internal fun indexLetter(name: String): String {
-    val first = name.trim().firstOrNull() ?: return "#"
-    val plain = Normalizer.normalize(first.toString(), Normalizer.Form.NFD).firstOrNull() ?: return "#"
-    return if (plain.isLetter()) plain.uppercaseChar().toString() else "#"
 }

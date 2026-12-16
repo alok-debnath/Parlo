@@ -216,8 +216,8 @@ fun ParloTextField(
 }
 
 /**
- * [ParloTextField] over a plain string: [value] is the source of truth, [onValueChange] reports
- * every edit. For forms that keep their fields in a model rather than in a `TextFieldState`.
+ * For draft forms. [value] can refresh until the first edit. After that, only the editor writes
+ * text. Use the state overload for fields with explicit resets or external replacements.
  */
 @Composable
 fun ParloTextField(
@@ -239,12 +239,8 @@ fun ParloTextField(
     val state = rememberTextFieldState(value)
     val latest by rememberUpdatedState(onValueChange)
     val current by rememberUpdatedState(value)
-    // The model changed from outside (a row removed, a contact picked): show it.
-    LaunchedEffect(value) {
-        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
-    }
     LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { if (it != current) latest(it) }
+        state.bindDraft({ current }) { latest(it) }
     }
     ParloTextField(
         state = state,
@@ -261,4 +257,19 @@ fun ParloTextField(
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
     )
+}
+
+internal suspend fun TextFieldState.bindDraft(modelText: () -> String, onEdit: (String) -> Unit) {
+    var previous = modelText()
+    var edited = false
+    snapshotFlow { text.toString() to modelText() }.collect { (text, model) ->
+        if (text != previous) {
+            edited = true
+            previous = text
+            onEdit(text)
+        } else if (!edited && model != previous) {
+            previous = model
+            setTextAndPlaceCursorAtEnd(model)
+        }
+    }
 }

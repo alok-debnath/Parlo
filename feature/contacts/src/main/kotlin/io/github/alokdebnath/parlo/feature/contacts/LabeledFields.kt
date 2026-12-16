@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -220,7 +222,7 @@ private fun <T> ColumnScope.FieldRows(
 private fun LabelPicker(kind: FieldKind, value: LabeledValue, onPick: (Int, String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var askCustom by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf("") }
+    val field = rememberTextFieldState()
     Box {
         ParloButton(
             text = value.label(kind),
@@ -241,7 +243,7 @@ private fun LabelPicker(kind: FieldKind, value: LabeledValue, onPick: (Int, Stri
                 selected = value.label != null,
                 onClick = {
                     // Start from the current label before the dialog's first frame.
-                    text = value.label.orEmpty()
+                    field.setTextAndPlaceCursorAtEnd(value.label.orEmpty())
                     askCustom = true
                 },
             ),
@@ -251,13 +253,12 @@ private fun LabelPicker(kind: FieldKind, value: LabeledValue, onPick: (Int, Stri
         visible = askCustom,
         onDismiss = { askCustom = false },
         confirmLabel = stringResource(R.string.feature_contacts_ok),
-        onConfirm = { onPick(kind.customType, text.trim()) },
-        confirmEnabled = text.isNotBlank(),
+        onConfirm = { onPick(kind.customType, field.text.toString().trim()) },
+        confirmEnabled = field.text.isNotBlank(),
         title = stringResource(R.string.feature_contacts_custom_label),
     ) {
         ParloTextField(
-            value = text,
-            onValueChange = { text = it },
+            state = field,
             hint = stringResource(R.string.feature_contacts_custom_label),
             clearDescription = stringResource(R.string.feature_contacts_clear),
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
@@ -265,9 +266,9 @@ private fun LabelPicker(kind: FieldKind, value: LabeledValue, onPick: (Int, Stri
             autoFocus = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             onKeyboardAction = {
-                if (text.isNotBlank()) {
+                if (field.text.isNotBlank()) {
                     askCustom = false
-                    onPick(kind.customType, text.trim())
+                    onPick(kind.customType, field.text.toString().trim())
                 }
             },
         )

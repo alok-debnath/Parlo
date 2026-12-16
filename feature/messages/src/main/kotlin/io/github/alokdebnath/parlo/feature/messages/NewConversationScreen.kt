@@ -70,7 +70,8 @@ fun NewConversationScreen(
 ) {
     HideTabBar()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val canStart = state.recipients.isNotEmpty() || state.typedNumber != null
+    val typedNumber = viewModel.typedNumber(viewModel.searchField.text.toString(), state.recipients)
+    val canStart = state.recipients.isNotEmpty() || typedNumber != null
     val messenger = rememberMessenger()
     val cannotStart = stringResource(R.string.feature_messages_not_sent_not_default)
     Box(Modifier.fillMaxSize().imePadding()) {
@@ -125,13 +126,12 @@ fun NewConversationScreen(
                         }
                     }
                     ParloTextField(
-                        value = state.query,
-                        onValueChange = viewModel::setQuery,
+                        state = viewModel.searchField,
                         hint = stringResource(R.string.feature_messages_to_hint),
                         clearDescription = stringResource(R.string.feature_messages_clear),
                         autoFocus = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
-                        onKeyboardAction = { state.typedNumber?.let { viewModel.add(Recipient(it)) } },
+                        onKeyboardAction = { viewModel.addTypedNumber() },
                     )
                     ParloButton(
                         text = stringResource(R.string.feature_messages_start),
@@ -141,12 +141,12 @@ fun NewConversationScreen(
                     )
                 }
             }
-            state.typedNumber?.let { number ->
+            typedNumber?.let { number ->
                 singleCard(key = "typed") {
                     ParloRow(
                         title = stringResource(R.string.feature_messages_send_to, number),
                         leading = { Avatar(name = null, size = 40.dp) },
-                        onClick = { viewModel.add(Recipient(number)) },
+                        onClick = viewModel::addTypedNumber,
                     )
                 }
             }

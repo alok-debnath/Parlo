@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +92,6 @@ fun ContactsScreen(
     val messenger = rememberMessenger()
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val itemKeys = remember { mutableListOf<Any>() }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(Unit) {
@@ -137,7 +136,7 @@ fun ContactsScreen(
                     },
                 )
             } else {
-                ContactsList(state, viewModel, navigator, listState, itemKeys, menu = {
+                ContactsList(state, viewModel, navigator, listState, menu = {
                     ContactsMenu(
                         onGroups = navigator::openGroups,
                         onManage = navigator::openManage,
@@ -147,8 +146,7 @@ fun ContactsScreen(
                 IndexScroller(
                     letters = state.sections.map { it.letter },
                     onLetter = { letter ->
-                        val index = itemKeys.indexOf(letterKey(letter))
-                        if (index >= 0) scope.launch { listState.scrollToItem(index + HEADER_ITEMS) }
+                        state.sectionIndex(letter)?.let { index -> scope.launch { listState.scrollToItem(index) } }
                     },
                     modifier = Modifier.align(Alignment.CenterEnd).padding(
                         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 112.dp,
@@ -216,17 +214,17 @@ fun ContactsScreen(
 /** Items the large header adds to the lazy list before the first one declared here. */
 private const val HEADER_ITEMS = 1
 
-private fun letterKey(letter: String) = "letter-$letter"
-
-/** Adds an item and records its key, so jumps to a section follow the real order of the list. */
-private fun LazyListScope.keyedItem(
-    keys: MutableList<Any>,
-    key: Any,
-    contentType: Any? = null,
-    content: @Composable LazyItemScope.() -> Unit,
-) {
-    keys += key
-    item(key = key, contentType = contentType, content = content)
+/** Count sections, not individual rows, when the user jumps to a letter. */
+internal fun ContactsUiState.sectionIndex(letter: String): Int? {
+    var index = HEADER_ITEMS
+    if (favourites.isNotEmpty()) index += 2
+    if (profileLoaded) index += 3 // Caption, card and singleCard’s trailing gap.
+    if (frequent.isNotEmpty()) index += 1 + frequent.size
+    for (section in sections) {
+        if (section.letter == letter) return index
+        index += 1 + section.contacts.size
+    }
+    return null
 }
 
 @Composable
@@ -235,7 +233,6 @@ private fun ContactsList(
     viewModel: ContactsViewModel,
     navigator: ContactsNavigator,
     listState: LazyListState,
-    itemKeys: MutableList<Any>,
     menu: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -271,8 +268,7 @@ private fun ContactsList(
         actions = {
             SearchableActions(
                 searching = state.searching,
-                query = state.query,
-                onQueryChange = viewModel::setQuery,
+                query = viewModel.searchField,
                 onClose = { viewModel.setSearching(false) },
                 hint = stringResource(R.string.feature_contacts_search_hint),
                 closeLabel = stringResource(R.string.feature_contacts_close),
@@ -291,12 +287,11 @@ private fun ContactsList(
             }
         },
     ) {
-        itemKeys.clear()
         if (state.favourites.isNotEmpty()) {
-            keyedItem(itemKeys, "favourites-header", contentType = "header") {
+            item("favourites-header", contentType = "header") {
                 FavouritesHeader(Modifier.animateItem())
             }
-            keyedItem(itemKeys, "favourites", contentType = "favourites") {
+            item("favourites", contentType = "favourites") {
                 FavouritesRow(
                     favourites = state.favourites,
                     displayName = name,
@@ -308,11 +303,9 @@ private fun ContactsList(
                 )
             }
         }
-        // The profile shows once the contacts are read: "Set up your profile" never stands in for it.
-        if (!state.hasQuery && !state.loading) {
-            itemKeys += "profile-header"
+        // The profile shows once its own query finishes: "Set up your profile" never stands in for it.
+        if (!state.hasQuery && state.profileLoaded) {
             stickySection(key = "profile-header") { stringResource(R.string.feature_contacts_my_profile) }
-            itemKeys += "profile"
             singleCard(key = "profile") {
                 val profile = state.profile
                 ParloRow(
@@ -329,12 +322,10 @@ private fun ContactsList(
             }
         }
         if (state.frequent.isNotEmpty()) {
-            itemKeys += "frequent-header"
             stickySection(key = "frequent-header") { stringResource(R.string.feature_contacts_frequent) }
             state.frequent.forEachIndexed { index, contact ->
                 val last = state.frequent.size - 1
-                keyedItem(
-                    itemKeys,
+                item(
                     "frequent-${contact.id}",
                     contentType = if (index ==
                         last
@@ -375,7 +366,7 @@ private fun ContactsList(
                 title = noResultsText,
             )
         } else if (state.total == 0 && !state.loading) {
-            keyedItem(itemKeys, "empty") {
+            item("empty") {
                 EmptyState(
                     icon = ParloIcons.AddressBook,
                     title = stringResource(R.string.feature_contacts_empty_title),
@@ -390,27 +381,29 @@ private fun ContactsList(
                 )
             }
         }
-        state.results.forEachIndexed { index, match ->
+        val results = state.results
+        itemsIndexed(
+            results,
+            key = { _, match -> match.contact.id },
+            contentType = { index, _ -> if (index == results.lastIndex) CARD_END else "contact" },
+        ) { index, match ->
             val contact = match.contact
-            val last = state.results.size - 1
-            keyedItem(itemKeys, contact.id, contentType = if (index == last) CARD_END else "contact") {
-                ContactItem(
-                    contact, index, state.results.size, name(contact), match.dialNumber(numbers[contact.id]), selecting,
-                    contact.id in selected, onClick, onLongClick, { onCall(it) }, { onMessage(it) }, match,
-                )
-            }
+            ContactItem(
+                contact, index, results.size, name(contact), match.dialNumber(numbers[contact.id]), selecting,
+                contact.id in selected, onClick, onLongClick, { onCall(it) }, { onMessage(it) }, match,
+            )
         }
         state.sections.forEach { section ->
-            itemKeys += letterKey(section.letter)
-            stickySection(key = letterKey(section.letter)) { section.letter }
-            section.contacts.forEachIndexed { index, contact ->
-                val endsCard = index == section.contacts.size - 1
-                keyedItem(itemKeys, contact.id, contentType = if (endsCard) CARD_END else "contact") {
-                    ContactItem(
-                        contact, index, section.contacts.size, name(contact), numbers[contact.id], selecting,
-                        contact.id in selected, onClick, onLongClick, { onCall(it) }, { onMessage(it) },
-                    )
-                }
+            stickySection(key = "letter-${section.letter}") { section.letter }
+            itemsIndexed(
+                section.contacts,
+                key = { _, contact -> contact.id },
+                contentType = { index, _ -> if (index == section.contacts.lastIndex) CARD_END else "contact" },
+            ) { index, contact ->
+                ContactItem(
+                    contact, index, section.contacts.size, name(contact), numbers[contact.id], selecting,
+                    contact.id in selected, onClick, onLongClick, { onCall(it) }, { onMessage(it) },
+                )
             }
         }
     }

@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -51,8 +53,7 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.raisedOn
 @Composable
 fun RowScope.SearchableActions(
     searching: Boolean,
-    query: String,
-    onQueryChange: (String) -> Unit,
+    query: TextFieldState,
     onClose: () -> Unit,
     hint: String,
     closeLabel: String,
@@ -77,7 +78,7 @@ fun RowScope.SearchableActions(
         label = "header search",
     ) { open ->
         if (open) {
-            SearchPill(query, onQueryChange, onClose, hint, closeLabel)
+            SearchPill(query, onClose, hint, closeLabel)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) { actions() }
         }
@@ -85,13 +86,7 @@ fun RowScope.SearchableActions(
 }
 
 @Composable
-private fun SearchPill(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
-    hint: String,
-    closeLabel: String,
-) {
+private fun SearchPill(query: TextFieldState, onClose: () -> Unit, hint: String, closeLabel: String) {
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -100,7 +95,7 @@ private fun SearchPill(
             .fillMaxWidth()
             .padding(start = 12.dp)
             .keyboardDismissTarget()
-            .height(44.dp)
+            .height(48.dp)
             .background(MaterialTheme.colorScheme.raisedOn(Backdrop.Page), CircleShape)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -113,30 +108,35 @@ private fun SearchPill(
             modifier = Modifier.size(20.dp),
         )
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) {
+            androidx.compose.animation.AnimatedVisibility(
+                query.text.isEmpty(),
+                enter = fadeIn(ParloMotion.standard()),
+                exit = fadeOut(ParloMotion.standard()),
+            ) {
                 Text(
                     hint,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    modifier = Modifier.clearAndSetSemantics {},
                 )
             }
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
+                state = query,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                onKeyboardAction = { focusManager.clearFocus() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focus),
+                    .focusRequester(focus)
+                    .semantics { contentDescription = hint },
             )
         }
         Box(
             Modifier
-                .size(36.dp)
+                .size(48.dp)
                 .pressable(onClick = onClose, pressedScale = PressScale.Icon)
                 .semantics { contentDescription = closeLabel },
             contentAlignment = Alignment.Center,
