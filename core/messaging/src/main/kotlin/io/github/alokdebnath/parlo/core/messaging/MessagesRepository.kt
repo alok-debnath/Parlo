@@ -13,12 +13,12 @@ import kotlinx.coroutines.flow.Flow
 interface MessagesRepository {
     /**
      * Every conversation with at least one message and not in the trash: pinned first, then newest
-     * first. Archived ones are included, marked. Empty until messages can be read.
+     * first. Archived ones are included, marked. Null without permission to read messages.
      */
-    fun observeConversations(): Flow<List<Conversation>>
+    fun observeConversations(): Flow<List<Conversation>?>
 
-    /** The conversations in the trash, most recently trashed first. */
-    fun observeTrash(): Flow<List<Conversation>>
+    /** The conversations in the trash, most recently trashed first. Null without read permission. */
+    fun observeTrash(): Flow<List<Conversation>?>
 
     /** The newest [limit] messages of a conversation, oldest first, as a chat shows them. */
     fun observeMessages(threadId: Long, limit: Int = DEFAULT_PAGE): Flow<List<Message>>

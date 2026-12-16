@@ -14,6 +14,7 @@ import io.github.alokdebnath.parlo.core.data.blocking.BlockedNumbersRepository
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.di.ApplicationScope
 import io.github.alokdebnath.parlo.core.data.settings.SettingsRepository
+import io.github.alokdebnath.parlo.core.data.util.PermissionsChanged
 import io.github.alokdebnath.parlo.core.messaging.ActiveConversation
 import io.github.alokdebnath.parlo.core.messaging.MessageNotSent
 import io.github.alokdebnath.parlo.core.messaging.MessageReminders
@@ -35,6 +36,7 @@ import io.github.alokdebnath.parlo.core.model.Message
 import io.github.alokdebnath.parlo.core.model.MessageKey
 import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -49,10 +51,12 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -65,6 +69,7 @@ data class HeldMessage(val id: Long, val text: String, val attachments: List<Uri
 data class ConversationUiState(
     val threadId: Long,
     val people: List<CallerInfo> = emptyList(),
+    val peopleResolved: Boolean = true,
     val messages: List<Message> = emptyList(),
     /** More, older messages wait beyond the loaded ones. */
     val hasOlder: Boolean = false,
@@ -95,7 +100,7 @@ data class ConversationUiState(
 
     /** The newest incoming message, from someone not in contacts, reads like a scam. */
     val looksLikeScam: Boolean
-        get() = !notSpam && people.size == 1 && people[0].contactId == null &&
+        get() = peopleResolved && !notSpam && people.size == 1 && people[0].contactId == null &&
             messages.lastOrNull {
                 it.isIncoming
             }?.let { spamVerdict(it.address, it.body, fromContact = false).likelySpam } ==
@@ -114,6 +119,7 @@ class ConversationViewModel @AssistedInject constructor(
     private val sending: MessageSending,
     private val scheduler: MessageScheduler,
     private val callers: CallerInfoRepository,
+    permissions: PermissionsChanged,
     private val active: ActiveConversation,
     private val sims: MessagingSims,
     private val callPlacer: CallPlacer,
@@ -145,20 +151,35 @@ class ConversationViewModel @AssistedInject constructor(
         val muted: Boolean = false,
     )
 
+    private class Participants(val list: List<CallerInfo>, val resolved: Boolean)
+
     // Shared: the state and the block check both follow it, and the store is read once.
     private val people = combine(
         flow { emit(messages.addressesOf(threadId)) },
         callers.changes.onStart { emit(Unit) },
-    ) { addresses, _ -> addresses.map { callers.lookup(it) } }
+        permissions.changes,
+    ) { addresses, _, _ -> addresses }
+        .transformLatest { addresses ->
+            val cached = addresses.map { callers.cached(it) }
+            if (cached.any { it == null }) {
+                val initial = addresses.mapIndexed { index, address -> cached[index] ?: CallerInfo.unknown(address) }
+                emit(Participants(initial, false))
+                emit(Participants(addresses.map { callers.lookup(it) }, true))
+            } else {
+                emit(Participants(cached.filterNotNull(), true))
+            }
+        }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    private val loaded = local.map { it.limit }
+    private val loaded = local.map { it.limit }.distinctUntilChanged()
         .flatMapLatest { limit -> messages.observeMessages(threadId, limit).map { it to limit } }
 
-    private val blockedNumbers = people.flatMapLatest { list -> blocking.observeBlockedAmong(list.map { it.number }) }
+    private val blockedNumbers = people.map { it.list.map(CallerInfo::number) }
+        .distinctUntilChanged().flatMapLatest { blocking.observeBlockedAmong(it) }
 
     private val extras = combine(
-        messages.observeConversations().map { all -> all.firstOrNull { it.threadId == threadId } },
+        messages.observeConversations().map { all -> all?.firstOrNull { it.threadId == threadId } }
+            .distinctUntilChanged().flowOn(Dispatchers.Default),
         starred.observeKeys(),
         quickReplies.observe(),
         blockedNumbers.onStart { emit(emptySet()) },
@@ -177,14 +198,16 @@ class ConversationViewModel @AssistedInject constructor(
     val uiState: StateFlow<ConversationUiState> = combine(
         people,
         loaded,
-        scheduler.observe().map { all -> all.filter { it.threadId == threadId } },
+        scheduler.observe().map { all -> all.filter { it.threadId == threadId } }.onStart { emit(emptyList()) },
         local,
         extras.onStart { emit(Extras()) },
-    ) { people, (list, limit), scheduled, local, extras ->
+    ) { participants, (list, limit), scheduled, local, extras ->
+        val people = participants.list
         val blocked = extras.blocked
         ConversationUiState(
             threadId = threadId,
             people = people,
+            peopleResolved = participants.resolved,
             messages = list,
             hasOlder = list.size >= limit,
             scheduled = scheduled,

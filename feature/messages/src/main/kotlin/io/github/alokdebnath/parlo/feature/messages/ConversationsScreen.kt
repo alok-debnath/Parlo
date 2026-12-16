@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +84,7 @@ import io.github.alokdebnath.parlo.core.designsystem.component.SwipeAction
 import io.github.alokdebnath.parlo.core.designsystem.component.SwipeActionsRow
 import io.github.alokdebnath.parlo.core.designsystem.component.groupedItem
 import io.github.alokdebnath.parlo.core.designsystem.component.noResults
+import io.github.alokdebnath.parlo.core.designsystem.component.rememberLastNonNull
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
 import io.github.alokdebnath.parlo.core.designsystem.component.resultsCaption
 import io.github.alokdebnath.parlo.core.designsystem.component.show
@@ -127,7 +130,7 @@ fun ConversationsScreen(
 ) {
     if (folder != ConversationFolder.Inbox) HideTabBar()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ReportContentReady(!state.loading)
+    ReportContentReady(!state.loading || !state.canRead)
     LifecycleResumeEffect(Unit) {
         viewModel.refreshAccess()
         onPauseOrDispose {}
@@ -435,7 +438,7 @@ private fun ConversationList(
         }
         if (state.loading) skeletonCard(key = "loading")
         if (state.hasSearch && state.shown.isNotEmpty()) resultsCaption(key = "results-caption", text = resultsText)
-        if (state.hasSearch && state.shown.isEmpty() && state.hits.isEmpty()) {
+        if (!state.loading && state.hasSearch && state.shown.isEmpty() && state.hits.isEmpty()) {
             noResults(
                 key = "no-results",
                 icon = ParloIcons.MagnifyingGlassMinus,
@@ -448,28 +451,30 @@ private fun ConversationList(
         }
         val items = state.shown
         val last = items.lastIndex
-        items.forEachIndexed { index, item ->
-            item(key = item.key, contentType = if (index == last) CARD_END else "conversation") {
-                Column(Modifier.groupedItem(roundTop = index == 0, roundBottom = index == last).animateItem()) {
-                    ConversationRow(
-                        item = item,
-                        selecting = state.selecting,
-                        selected = item.key in state.selected,
-                        onClick = {
-                            if (state.selecting) viewModel.toggleSelected(item.key) else onOpenConversation(item.key)
-                        },
-                        onLongClick = { viewModel.toggleSelected(item.key) },
-                        onCall = viewModel::call,
-                        onDelete = { onDelete(item.key) },
-                        canDelete = state.isDefault && folder != ConversationFolder.Trash,
-                    )
-                    AnimatedVisibility(
-                        visible = index < last,
-                        enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
-                        exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
-                    ) {
-                        RowDivider(start = ROW_TEXT_START)
-                    }
+        itemsIndexed(
+            items,
+            key = { _, item -> item.key },
+            contentType = { index, _ -> if (index == last) CARD_END else "conversation" },
+        ) { index, item ->
+            Column(Modifier.groupedItem(roundTop = index == 0, roundBottom = index == last).animateItem()) {
+                ConversationRow(
+                    item = item,
+                    selecting = state.selecting,
+                    selected = item.key in state.selected,
+                    onClick = {
+                        if (state.selecting) viewModel.toggleSelected(item.key) else onOpenConversation(item.key)
+                    },
+                    onLongClick = { viewModel.toggleSelected(item.key) },
+                    onCall = viewModel::call,
+                    onDelete = { onDelete(item.key) },
+                    canDelete = state.isDefault && folder != ConversationFolder.Trash,
+                )
+                AnimatedVisibility(
+                    visible = index < last,
+                    enter = expandVertically(ParloMotion.standard()) + fadeIn(ParloMotion.standard()),
+                    exit = shrinkVertically(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
+                ) {
+                    RowDivider(start = ROW_TEXT_START)
                 }
             }
         }
@@ -477,19 +482,21 @@ private fun ConversationList(
         if (state.hasSearch && state.hits.isNotEmpty()) {
             item(key = "hits-header", contentType = "header") { SectionHeader(hitsHeader, Modifier.animateItem()) }
             val hits = state.hits
-            hits.forEachIndexed { index, hit ->
-                item(key = "hit-${hit.key.kind}-${hit.key.id}", contentType = "hit") {
-                    Column(
-                        Modifier.groupedItem(
-                            roundTop = index == 0,
-                            roundBottom = index == hits.lastIndex,
-                        ).animateItem(),
-                    ) {
-                        HitRow(hit, state.items, state.query, noTextLabel, onClick = {
-                            onOpenConversation(hit.threadId)
-                        })
-                        if (index < hits.lastIndex) RowDivider()
-                    }
+            itemsIndexed(
+                hits,
+                key = { _, hit -> "hit-${hit.key.kind}-${hit.key.id}" },
+                contentType = { _, _ -> "hit" },
+            ) { index, hit ->
+                Column(
+                    Modifier.groupedItem(
+                        roundTop = index == 0,
+                        roundBottom = index == hits.lastIndex,
+                    ).animateItem(),
+                ) {
+                    HitRow(hit, state.items, state.query, noTextLabel, onClick = {
+                        onOpenConversation(hit.threadId)
+                    })
+                    if (index < hits.lastIndex) RowDivider()
                 }
             }
         }
@@ -785,10 +792,16 @@ private fun StateIcon(visible: Boolean, icon: ImageVector, description: Int) {
 }
 
 @Composable
-private fun UnreadBadge(count: Int) {
-    val label = pluralStringResource(R.plurals.feature_messages_unread_messages, count, count)
+private fun UnreadBadge(count: Int?) {
+    val shown = rememberLastNonNull(count?.takeIf { it > 0 } ?: if (count == null) PENDING_COUNT else null)
+        ?: return
+    val label = if (shown == PENDING_COUNT) {
+        stringResource(R.string.feature_messages_unread_pending)
+    } else {
+        pluralStringResource(R.plurals.feature_messages_unread_messages, shown, shown)
+    }
     AnimatedVisibility(
-        visible = count > 0,
+        visible = count != 0,
         enter = scaleIn(ParloMotion.bouncy()) + fadeIn(ParloMotion.standard()),
         exit = scaleOut(ParloMotion.standard()) + fadeOut(ParloMotion.standard()),
     ) {
@@ -799,15 +812,25 @@ private fun UnreadBadge(count: Int) {
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
                 .padding(horizontal = 6.dp)
-                .semantics { contentDescription = label },
+                .clearAndSetSemantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                if (count > MAX_BADGE) "$MAX_BADGE+" else count.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
-                textAlign = TextAlign.Center,
-            )
+            AnimatedContent(
+                targetState = shown,
+                transitionSpec = { fadeIn(ParloMotion.standard()) togetherWith fadeOut(ParloMotion.standard()) },
+                label = "unread count",
+            ) { value ->
+                Text(
+                    when {
+                        value == PENDING_COUNT -> "•"
+                        value > MAX_BADGE -> "$MAX_BADGE+"
+                        else -> value.toString()
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
@@ -831,6 +854,7 @@ internal fun GroupAvatar(size: Dp = 48.dp) {
 internal fun isDialable(address: String): Boolean = address.count(Char::isDigit) >= MIN_DIALABLE_DIGITS &&
     address.none { it.isLetter() }
 
+private const val PENDING_COUNT = -1
 private const val MAX_BADGE = 99
 private const val MIN_DIALABLE_DIGITS = 3
 private const val TRASH_DAYS = MessagesRepository.TRASH_DAYS

@@ -26,15 +26,17 @@ data class BlockRule(val id: Long, val kind: Kind, val pattern: String) {
         Sender,
     }
 
+    private val matcher = when (kind) {
+        Kind.Keyword -> null
+        Kind.Pattern -> runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull()
+        Kind.Sender -> senderGlob(pattern.trim())
+    }
+
     /** Whether a message from [address] reading [body] falls under this rule. A broken pattern matches nothing. */
     fun matches(address: String, body: String): Boolean = when (kind) {
         Kind.Keyword -> pattern.isNotBlank() && body.contains(pattern.trim(), ignoreCase = true)
-
-        Kind.Pattern -> runCatching {
-            Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(body)
-        }.getOrDefault(false)
-
-        Kind.Sender -> pattern.isNotBlank() && senderGlob(pattern.trim()).matches(address.trim())
+        Kind.Pattern -> runCatching { matcher?.containsMatchIn(body) == true }.getOrDefault(false)
+        Kind.Sender -> pattern.isNotBlank() && matcher?.matches(address.trim()) == true
     }
 
     private fun senderGlob(glob: String): Regex =

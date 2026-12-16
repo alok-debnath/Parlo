@@ -156,7 +156,7 @@ fun ConversationScreen(
     // Whatever was left typed comes back, and is kept again when the screen goes.
     LaunchedEffect(viewModel) {
         if (key.draft == null && draft.text.isEmpty()) {
-            viewModel.draft()?.let { saved -> draft.edit { replace(0, length, saved) } }
+            viewModel.draft()?.let { saved -> draft.edit { if (length == 0) replace(0, length, saved) } }
         }
     }
     LifecycleResumeEffect(viewModel) {
@@ -285,7 +285,9 @@ fun ConversationScreen(
                     },
                 )
                 ScamWarning(
-                    visible = state.looksLikeScam && !scamDismissed,
+                    visible = remember(state.messages, state.people, state.notSpam, state.peopleResolved) {
+                        state.looksLikeScam
+                    } && !scamDismissed,
                     canBlock = state.callableNumber != null,
                     onBlock = {
                         viewModel.setBlocked(true)

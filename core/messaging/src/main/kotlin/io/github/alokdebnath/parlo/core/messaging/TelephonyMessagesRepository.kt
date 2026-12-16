@@ -37,13 +37,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.withContext
 
 /**
@@ -51,6 +56,7 @@ import kotlinx.coroutines.withContext
  * messages: other apps and a restored backup see exactly what Parlo shows. Writes only take effect
  * while Parlo is the default SMS app; the provider ignores them otherwise.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 internal class TelephonyMessagesRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -76,14 +82,22 @@ internal class TelephonyMessagesRepository @Inject constructor(
     /** An MMS's addresses never change once stored, so they are read once per message. */
     private val mmsSenders = LruCache<Long, String>(MMS_SENDER_CACHE)
 
-    // Shared like the call log: the list and the tab badge read the store once per change.
-    private val conversations = permissions.changes
-        .flatMapLatest { resolver.observe(*WATCHED) { if (canRead()) readConversations() else emptyList() } }
-        .shareIn(appScope, SharingStarted.WhileSubscribed(SHARE_KEEP_ALIVE_MS, SHARE_REPLAY_MS), replay = 1)
+    private val conversations = permissions.changes.map { canRead() }.distinctUntilChanged().flatMapLatest { granted ->
+        if (!granted) return@flatMapLatest flowOf(null)
+        var first = true
+        resolver.observe(*WATCHED) { readConversations() }.transform { rows ->
+            // On first open, the threads table already knows which rows are unread. Don't
+            // hold up the inbox for two more queries over the entire SMS and MMS stores.
+            if (first && rows.any { it.unread }) emit(rows)
+            first = false
+            emit(if (rows.any { it.unread }) rows.withUnreadCounts(unreadCounts()) else rows)
+        }.flowOn(Dispatchers.IO)
+    }
 
     /** The store's conversations with Parlo's own marks on them. */
-    private val marked: Flow<List<Conversation>> =
+    private val marked: Flow<List<Conversation>?> =
         combine(conversations, dao.observeMeta(), dao.observeDrafts()) { all, metas, drafts ->
+            if (all == null) return@combine null
             val meta = metas.associateBy { it.threadId }
             val draft = drafts.associate { it.threadId to it.text }
             val now = System.currentTimeMillis()
@@ -105,13 +119,16 @@ internal class TelephonyMessagesRepository @Inject constructor(
                 }
                     .thenByDescending { it.dateMillis },
             )
-        }
+        }.distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            // The tab badge, inbox and open chat share the sorted list including drafts and pins.
+            .shareIn(appScope, SharingStarted.WhileSubscribed(SHARE_KEEP_ALIVE_MS, 0), replay = 1)
 
-    override fun observeConversations(): Flow<List<Conversation>> =
-        marked.map { all -> all.filter { it.trashedAtMillis == null } }
+    override fun observeConversations(): Flow<List<Conversation>?> =
+        marked.map { all -> all?.filter { it.trashedAtMillis == null } }
 
-    override fun observeTrash(): Flow<List<Conversation>> =
-        marked.map { all -> all.filter { it.trashedAtMillis != null }.sortedByDescending { it.trashedAtMillis } }
+    override fun observeTrash(): Flow<List<Conversation>?> =
+        marked.map { all -> all?.filter { it.trashedAtMillis != null }?.sortedByDescending { it.trashedAtMillis } }
 
     override fun observeMessages(threadId: Long, limit: Int): Flow<List<Message>> = combine(
         permissions.changes.flatMapLatest {
@@ -385,15 +402,13 @@ internal class TelephonyMessagesRepository @Inject constructor(
         }
         if (threads.isEmpty()) return emptyList()
         val addresses = canonicalAddresses(null)
-        // Counting means reading every unread message: only done when some conversation has one.
-        val unread = if (threads.any { !it.read }) unreadCounts() else emptyMap()
         return threads.map { row ->
             Conversation(
                 threadId = row.id,
                 addresses = row.recipients.mapNotNull(addresses::get),
                 snippet = row.snippet,
                 dateMillis = row.date,
-                unreadCount = unread[row.id] ?: 0,
+                unreadCount = if (row.read) 0 else null,
                 hasError = row.error,
                 hasAttachment = row.attachment,
             )
@@ -434,7 +449,7 @@ internal class TelephonyMessagesRepository @Inject constructor(
             arrayOf(BaseMmsColumns.THREAD_ID),
             "${BaseMmsColumns.READ} = 0 AND ${BaseMmsColumns.MESSAGE_BOX} = ${BaseMmsColumns.MESSAGE_BOX_INBOX}",
         ) { it.getLong(0) }
-        return (sms + mms).groupingBy { it }.eachCount()
+        return (sms.asSequence() + mms.asSequence()).groupingBy { it }.eachCount()
     }
 
     private fun readMessages(threadId: Long, limit: Int): List<Message> {
@@ -603,7 +618,6 @@ internal class TelephonyMessagesRepository @Inject constructor(
     private companion object {
         const val TAG = "MessagesRepository"
         const val SHARE_KEEP_ALIVE_MS = 5_000L
-        const val SHARE_REPLAY_MS = 30_000L
         const val MAX_SQL_ARGS = 500
         const val MIN_SEARCH_LENGTH = 2
         const val FILTER_OVERFETCH = 4
@@ -675,4 +689,9 @@ internal class TelephonyMessagesRepository @Inject constructor(
         const val MMS_SUBJECT_CHARSET = 7
         const val MMS_TYPE = 8
     }
+}
+
+internal fun List<Conversation>.withUnreadCounts(counts: Map<Long, Int>) = map { row ->
+    val count = counts[row.threadId] ?: 0
+    if (row.unreadCount == count) row else row.copy(unreadCount = count)
 }

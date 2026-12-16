@@ -8,7 +8,8 @@ data class Conversation(
     /** The newest message's text, or its subject or an attachment's name for an MMS. */
     val snippet: String,
     val dateMillis: Long,
-    val unreadCount: Int,
+    /** Null when the thread is unread and its exact count is still being fetched. */
+    val unreadCount: Int?,
     /** The newest outgoing message failed to send. */
     val hasError: Boolean,
     val hasAttachment: Boolean,
@@ -28,6 +29,7 @@ data class Conversation(
     val theme: Int? = null,
 ) {
     val isGroup: Boolean get() = addresses.size > 1
+    val unread: Boolean get() = unreadCount != 0
 }
 
 /** A message found by a search through every conversation. */

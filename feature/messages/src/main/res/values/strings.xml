@@ -101,6 +101,7 @@
         <item quantity="one">%1$d unread conversation</item>
         <item quantity="other">%1$d unread conversations</item>
     </plurals>
+    <string name="feature_messages_unread_pending">Unread</string>
     <plurals name="feature_messages_unread_messages">
         <item quantity="one">%1$d unread message</item>
         <item quantity="other">%1$d unread messages</item>

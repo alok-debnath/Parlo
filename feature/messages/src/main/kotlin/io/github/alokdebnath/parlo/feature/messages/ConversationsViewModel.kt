@@ -3,7 +3,6 @@ package io.github.alokdebnath.parlo.feature.messages
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
-import android.util.LruCache
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.snapshotFlow
@@ -16,14 +15,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.alokdebnath.parlo.core.data.caller.CallerInfoRepository
 import io.github.alokdebnath.parlo.core.data.util.PermissionsChanged
 import io.github.alokdebnath.parlo.core.data.util.isGranted
-import io.github.alokdebnath.parlo.core.messaging.BlockRule
 import io.github.alokdebnath.parlo.core.messaging.BlockRules
 import io.github.alokdebnath.parlo.core.messaging.MessageFilter
 import io.github.alokdebnath.parlo.core.messaging.MessagesRepository
 import io.github.alokdebnath.parlo.core.messaging.SmsRole
 import io.github.alokdebnath.parlo.core.messaging.insight.MessageCategory
-import io.github.alokdebnath.parlo.core.messaging.insight.categorize
-import io.github.alokdebnath.parlo.core.messaging.insight.spamVerdict
 import io.github.alokdebnath.parlo.core.model.CallerInfo
 import io.github.alokdebnath.parlo.core.model.Conversation
 import io.github.alokdebnath.parlo.core.model.MessageHit
@@ -32,9 +28,6 @@ import io.github.alokdebnath.parlo.core.telecom.CallPlacer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,15 +35,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 /** Which conversations a list shows. */
 enum class ConversationFolder { Inbox, Archived, Trash }
@@ -84,7 +73,7 @@ internal fun ConversationItem.passes(filter: SearchFilter): Boolean = when (filt
 data class ConversationItem(
     val conversation: Conversation,
     val people: List<CallerInfo>,
-    val category: MessageCategory = MessageCategory.Personal,
+    val category: MessageCategory? = MessageCategory.Personal,
     /** Blocked by one of the user's rules: kept out of the main list. */
     val blocked: Boolean = false,
     /** Reads like a scam: still listed, with a warning, and under Spam and blocked too. */
@@ -93,7 +82,7 @@ data class ConversationItem(
     val key: Long get() = conversation.threadId
     val title: String get() = people.joinToString(", ") { it.name ?: displayAddress(it.number) }
     val photoUri: String? get() = people.singleOrNull()?.photoUri
-    val unread: Boolean get() = conversation.unreadCount > 0
+    val unread: Boolean get() = conversation.unread
 }
 
 data class ConversationsUiState(
@@ -116,6 +105,7 @@ data class ConversationsUiState(
     /** The search filters applied, in the order they were tapped. */
     val searchFilters: Set<SearchFilter> = emptySet(),
     val selected: Set<Long> = emptySet(),
+    val unreadConversations: Int = items.count { it.unread && !it.blocked },
 ) {
     /** What the search lists is narrowed by a query, a filter, or both. */
     val hasSearch: Boolean get() = hasQuery || searchFilters.isNotEmpty()
@@ -129,7 +119,6 @@ data class ConversationsUiState(
 
     val selecting: Boolean get() = selected.isNotEmpty()
     val hasQuery: Boolean get() = query.isNotBlank()
-    val unreadConversations: Int get() = items.count { it.unread && !it.blocked }
     val selectedItems: List<ConversationItem> get() = items.filter { it.key in selected }
 }
 
@@ -160,10 +149,11 @@ class ConversationsViewModel @AssistedInject constructor(
     @Assisted private val folder: ConversationFolder,
     private val application: Application,
     private val messages: MessagesRepository,
-    private val callers: CallerInfoRepository,
+    callers: CallerInfoRepository,
     private val permissions: PermissionsChanged,
     private val callPlacer: CallPlacer,
     blockRules: BlockRules,
+    inbox: MessageInbox,
 ) : AndroidViewModel(application) {
     private val access = MutableStateFlow(readAccess())
     private val ui = MutableStateFlow(Ui())
@@ -175,51 +165,13 @@ class ConversationsViewModel @AssistedInject constructor(
         val searchFilters: Set<SearchFilter> = emptySet(),
     )
 
-    private val source = when (folder) {
-        ConversationFolder.Trash -> messages.observeTrash()
-        else -> messages.observeConversations()
-    }
+    private val items = when (folder) {
+        ConversationFolder.Inbox, ConversationFolder.Archived -> inbox.rows
 
-    private val items = combine(
-        source,
-        blockRules.observe(),
-        // Contacts edited elsewhere change the names shown.
-        callers.changes.onStart { emit(Unit) },
-    ) { conversations, rules, _ -> conversations to rules }
-        .transformLatest { (conversations, rules) ->
-            // At once with the names already known, so the list shows without waiting on contacts…
-            emit(conversations.map { item(it, rules) })
-            // …then again once the rest are looked up, several at a time. Business senders such as
-            // "AD-HDFCBK-S" can't be contacts, so they are never looked up.
-            val missing = conversations.asSequence().flatMap { it.addresses }
-                .filter { isPhoneNumber(it) && callers.cached(it) == null }
-                .distinct().toList()
-            if (missing.isEmpty()) return@transformLatest
-            val gate = Semaphore(PARALLEL_LOOKUPS)
-            coroutineScope { missing.map { async { gate.withPermit { callers.lookup(it) } } }.awaitAll() }
-            emit(conversations.map { item(it, rules) })
-        }
-        .flowOn(Dispatchers.Default)
-
-    /** Sorting and spam checks read each conversation's last message; kept until it changes. */
-    private val insights = LruCache<Insight.Key, Insight>(INSIGHT_CACHE)
-
-    private class Insight(val category: MessageCategory, val spam: Boolean) {
-        data class Key(val address: String, val body: String, val fromContact: Boolean, val group: Boolean)
-    }
-
-    private fun item(conversation: Conversation, rules: List<BlockRule>): ConversationItem {
-        val people = conversation.addresses.map { callers.cached(it) ?: CallerInfo.unknown(it) }
-        val address = conversation.addresses.singleOrNull().orEmpty()
-        val fromContact = people.any { it.contactId != null }
-        val body = conversation.snippet
-        val key = Insight.Key(address, body, fromContact, conversation.isGroup)
-        val insight = insights.get(key) ?: Insight(
-            category = if (conversation.isGroup) MessageCategory.Personal else categorize(address, body, fromContact),
-            spam = !fromContact && !conversation.isGroup && spamVerdict(address, body, fromContact).likelySpam,
-        ).also { insights.put(key, it) }
-        val blocked = !fromContact && rules.any { it.matches(address, body) }
-        return ConversationItem(conversation, people, insight.category, blocked, insight.spam && !conversation.notSpam)
+        ConversationFolder.Trash -> conversationRows(
+            previews(messages.observeTrash(), blockRules.observe(), callers, permissions.changes),
+            callers,
+        ).flowOn(Dispatchers.Default)
     }
 
     val searchField = TextFieldState()
@@ -247,6 +199,23 @@ class ConversationsViewModel @AssistedInject constructor(
             hits,
             query,
         ->
+        if (!access.first) {
+            return@combine ConversationsUiState(
+                folder = folder,
+                loading = false,
+                isDefault = access.second,
+            )
+        }
+        if (all == null) {
+            return@combine ConversationsUiState(
+                folder = folder,
+                canRead = true,
+                isDefault = access.second,
+                searching = ui.searching,
+                query = query,
+                searchFilters = ui.searchFilters,
+            )
+        }
         val inFolder = when (folder) {
             ConversationFolder.Inbox -> all.filterNot { it.conversation.archived }
             ConversationFolder.Archived -> all.filter { it.conversation.archived }
@@ -260,7 +229,13 @@ class ConversationsViewModel @AssistedInject constructor(
         // A filter left with nothing in it falls back to all.
         val filter = ui.filter.takeIf { it in filters } ?: ConversationFilter.All
         val searchFilters = if (folder == ConversationFolder.Inbox) ui.searchFilters else emptySet()
-        val chosen = inFolder.filter { item -> searchFilters.all(item::passes) }
+        val chosen = if (searchFilters.isEmpty()) {
+            inFolder
+        } else {
+            inFolder.filter { item ->
+                searchFilters.all(item::passes)
+            }
+        }
         val messageSearch = searchFilters.any { it.messageFilter != null }
         val shown = when {
             messageSearch -> emptyList()
@@ -300,7 +275,9 @@ class ConversationsViewModel @AssistedInject constructor(
         // Whether Parlo may read texts is known at once; only the list itself takes a moment to load.
         // Starting from "not allowed" flashed the set-up page on every open.
         access.value.let { (canRead, isDefault) ->
-            ConversationsUiState(folder = folder, canRead = canRead, isDefault = isDefault)
+            inbox.current?.takeIf { canRead && folder == ConversationFolder.Inbox }
+                ?.copy(isDefault = isDefault)
+                ?: ConversationsUiState(folder = folder, loading = canRead, canRead = canRead, isDefault = isDefault)
         },
     )
 
@@ -417,9 +394,3 @@ class ConversationsViewModel @AssistedInject constructor(
         const val MIN_HIT_QUERY = 2
     }
 }
-
-/** A number that could be someone in the contacts: digits and dialling marks, no letters. */
-private fun isPhoneNumber(address: String) = address.any(Char::isDigit) && address.none(Char::isLetter)
-
-private const val PARALLEL_LOOKUPS = 8
-private const val INSIGHT_CACHE = 2_000

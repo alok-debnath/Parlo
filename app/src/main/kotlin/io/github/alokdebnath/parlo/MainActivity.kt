@@ -96,6 +96,10 @@ class MainActivity : ComponentActivity() {
         // Only a fresh launch onto a tab waits for its content: those are the screens that report
         // it. A restored app, or one opened onto another screen, draws as soon as it can.
         val destination = pendingDestination.value
+        if (destination == StartDestination.Messages) {
+            // Start the shared provider read alongside setup and theme loading.
+            lifecycleScope.launch(Dispatchers.Default) { messages.observeConversations().first() }
+        }
         val opensOnTab = destination.isTab() || destination is StartDestination.Keypad
         if (savedInstanceState == null && opensOnTab) {
             holdFirstFrame()
