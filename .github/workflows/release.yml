@@ -79,9 +79,24 @@ jobs:
           cp app/build/outputs/apk/full/release/app-full-release.apk "dist/parlo-$version.apk"
           cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/parlo-play-$version.aab"
 
-      # The APK is for people installing from GitHub. The play bundle is attached for uploading to
-      # Google Play by hand until automatic Play publishing is set up.
+      # The APK is for people installing from GitHub. The play bundle is attached too, so any
+      # release can still be uploaded to Google Play by hand.
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --title "Parlo ${GITHUB_REF_NAME#v}" --generate-notes
+
+      # Uploads the play bundle to the closed testing track ("alpha") as the service account
+      # parlo-play-publisher, which may release to testing tracks only, never to production.
+      # Google needs the first bundle of a new app uploaded by hand in Play Console; this step
+      # takes over from the second release on. Promoting to production stays a manual step.
+      - name: Upload to Google Play
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: io.github.alokdebnath.parlo
+          releaseFiles: dist/parlo-play-${{ env.PARLO_VERSION }}.aab
+          releaseName: ${{ env.PARLO_VERSION }}
+          track: alpha
+          status: completed
+          mappingFile: app/build/outputs/mapping/playRelease/mapping.txt
