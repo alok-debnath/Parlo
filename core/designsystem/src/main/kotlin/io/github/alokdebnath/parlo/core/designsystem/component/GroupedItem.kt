@@ -20,14 +20,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -83,36 +81,29 @@ fun Modifier.groupedItem(
  * screen goes through this, so cards behave the same under the top bar and under a caption.
  */
 @Stable
-class CardEdges internal constructor(private val inert: Boolean = false) {
-    constructor() : this(inert = false)
-
-    // Read and written while placing, never while composing, so they need no snapshot state.
-    internal var captionBottom = 0f
-    internal var captionOwner: Any? = null
-    internal var sliverOwner: Any? = null
-
-    /** The visible height of the card ending just under the caption; the caption's cut fits it. */
-    internal var sliver by mutableFloatStateOf(Float.MAX_VALUE)
+internal class CardEdges(val captionBottom: () -> Float) {
+    private var owner: Any? = null
+    var cutRadius by mutableFloatStateOf(0f)
         private set
 
-    internal fun claimSliver(owner: Any, value: Float) {
-        if (inert) return
-        sliverOwner = owner
-        if (sliver != value) sliver = value
+    // At a row boundary the next row continues the rim, unless it already paints its own top.
+    fun place(row: Any, top: Float, visible: Float, edgeTop: Boolean, edgeBottom: Boolean, radius: Float) {
+        if (visible <= 0f || top > 0f || (top == 0f && edgeTop)) {
+            release(row)
+            return
+        }
+        owner = row
+        cutRadius = if (edgeBottom) minOf(radius, visible / 2f) else radius
     }
 
-    internal fun releaseSliver(owner: Any) {
-        if (sliverOwner !== owner) return
-        sliverOwner = null
-        sliver = Float.MAX_VALUE
+    fun release(row: Any) {
+        if (owner !== row) return
+        owner = null
+        cutRadius = 0f
     }
 }
 
-/**
- * The [CardEdges] of the list being drawn; [LargeHeaderList] provides one per list. Elsewhere
- * the default ignores claims, so unrelated lists never share an edge.
- */
-val LocalCardEdges = staticCompositionLocalOf { CardEdges(inert = true) }
+internal val LocalCardEdges = staticCompositionLocalOf<CardEdges?> { null }
 
 /**
  * A card row's surface: its shape, fill and shine edge, all from one shape. When the card's last
@@ -127,32 +118,31 @@ private fun Modifier.cardSurface(top: Dp, bottom: Dp, edgeTop: Boolean, edgeBott
     val owner = remember { Any() }
     // How much of this row is in view below the edge; tracked only near the edge, so scrolling
     // elsewhere never writes state.
+    var clippedTop by remember { mutableStateOf(false) }
     var shown by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val radius = with(density) { CARD_RADIUS.toPx() }
     val limit = with(density) { bottom.toPx() * 2f }
-    DisposableEffect(edges, owner) { onDispose { edges.releaseSliver(owner) } }
+    DisposableEffect(edges, owner) { onDispose { edges?.release(owner) } }
     val half = with(density) { (shown.coerceAtLeast(0f) / 2f).toDp() }
     val fitted = if (shown == Float.MAX_VALUE) bottom else minOf(bottom, half)
-    val shape = remember(top, fitted) {
-        RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = fitted, bottomStart = fitted)
+    val fittedTop = if (clippedTop) 0.dp else top
+    val shape = remember(fittedTop, fitted) {
+        RoundedCornerShape(topStart = fittedTop, topEnd = fittedTop, bottomEnd = fitted, bottomStart = fitted)
     }
     return onPlaced { coordinates ->
-        val rowTop = coordinates.positionInParent().y
-        val visible = rowTop + coordinates.size.height - edges.captionBottom
+        val rowTop = coordinates.positionInParent().y - (edges?.captionBottom() ?: 0f)
+        val visible = rowTop + coordinates.size.height
+        // Once the overlay takes over, keep only the row's side and bottom strokes.
+        clippedTop = edges != null && edgeTop && rowTop < 0f
         if (limit > 0f) {
             val next = if (visible < limit) visible else Float.MAX_VALUE
             if (next != shown) shown = next
         }
-        // The card's last row under the caption tells the caption how much card is left.
-        if (edgeBottom && rowTop < edges.captionBottom && visible > 0f) {
-            // Capped where it stops mattering, so a tall card doesn't redraw the caption each frame.
-            edges.claimSliver(owner, minOf(visible, limit))
-        } else {
-            edges.releaseSliver(owner)
-        }
+        edges?.place(owner, rowTop, visible, edgeTop, edgeBottom, radius)
     }
         .clip(shape)
         .background(MaterialTheme.colorScheme.surfaceContainer)
-        .shineEdge(shape, top = edgeTop, bottom = edgeBottom)
+        .shineEdge(shape, top = edgeTop && !clippedTop, bottom = edgeBottom)
 }
 
 private val SPLIT_GAP = 12.dp
@@ -230,85 +220,24 @@ fun LazyListScope.singleCard(key: String, content: @Composable ColumnScope.() ->
 /** The space between consecutive cards in a list. */
 internal val CARD_GAP = 16.dp
 
-/**
- * The content type of the last row of a card. The list uses it to round its top edge no more than
- * the part of that card still in view allows, so a card almost scrolled away stays a clean,
- * smaller rounded shape instead of pinching. Give it to the last row of every card.
- */
+/** A distinct content type for rows that close a card. */
 const val CARD_END = "card-end"
 
-/**
- * A section caption that pins under the bar while its rows scroll beneath it, as One UI's do.
- * Under itself it paints the page colour into the two top corners of the card below, so a card
- * passing under the caption stays rounded instead of being cut straight.
- */
-fun LazyListScope.stickySection(key: Any, text: @Composable () -> String) {
-    stickyHeader(key = key, contentType = "section") {
-        // Fades in and out when a section comes or goes; its position is the pinning's business.
-        PinnedCaption(text(), Modifier.animateItem(placementSpec = null))
-    }
-}
+/** A sticky item whose lower edge becomes the visible top of the scrolling cards. */
+const val CARD_CAPTION = "section"
 
-@Composable
-private fun PinnedCaption(text: String, modifier: Modifier) {
-    val page = MaterialTheme.colorScheme.background
-    val edges = LocalCardEdges.current
-    val owner = remember { Any() }
-    DisposableEffect(edges, owner) {
-        onDispose {
-            if (edges.captionOwner === owner) {
-                edges.captionOwner = null
-                edges.captionBottom = 0f
-            }
-        }
+/** Keep spacing outside a text-only pin so the next caption pushes it away in one line. */
+fun LazyListScope.stickySection(key: Any, pinTextOnly: Boolean = false, text: @Composable () -> String) {
+    if (pinTextOnly) item(key = "$key-before") { Spacer(Modifier.animateItem().height(SECTION_TOP)) }
+    stickyHeader(key = key, contentType = CARD_CAPTION) {
+        SectionHeader(
+            text(),
+            Modifier.animateItem(placementSpec = null).fillMaxWidth().background(MaterialTheme.colorScheme.background),
+            compact = pinTextOnly,
+        )
     }
-    val fillets = remember { Path() }
-    SectionHeader(
-        text,
-        modifier
-            .fillMaxWidth()
-            .onPlaced { coordinates ->
-                // Only the caption pinned at the top (or being pushed off it) sets the edge.
-                val y = coordinates.positionInParent().y
-                if (y <= PINNED_SLOP) {
-                    edges.captionOwner = owner
-                    edges.captionBottom = (y + coordinates.size.height).coerceAtLeast(0f)
-                } else if (edges.captionOwner === owner) {
-                    edges.captionOwner = null
-                    edges.captionBottom = 0f
-                }
-            }
-            .background(page)
-            .drawWithContent {
-                drawContent()
-                val margin = CARD_MARGIN.toPx()
-                // The cut fits what is left of the card below, like the card's own corners.
-                val radius = minOf(CARD_RADIUS.toPx(), edges.sliver / 2f)
-                if (radius <= 0f) return@drawWithContent
-                val top = size.height
-                // Page-coloured fillets just below the caption, over the card's top corners.
-                fillets.rewind()
-                fillets.apply {
-                    moveTo(margin, top)
-                    lineTo(margin + radius, top)
-                    arcTo(Rect(margin, top, margin + radius * 2, top + radius * 2), 270f, -90f, false)
-                    close()
-                    moveTo(size.width - margin, top)
-                    lineTo(size.width - margin - radius, top)
-                    arcTo(
-                        Rect(size.width - margin - radius * 2, top, size.width - margin, top + radius * 2),
-                        270f,
-                        90f,
-                        false,
-                    )
-                    close()
-                }
-                drawPath(fillets, page)
-            },
-    )
+    if (pinTextOnly) item(key = "$key-after") { Spacer(Modifier.animateItem().height(SECTION_BOTTOM)) }
 }
-
-private const val PINNED_SLOP = 1f
 
 /**
  * A list item that is a card of its own, such as an [IllustratedChoice] picker, with the same gap

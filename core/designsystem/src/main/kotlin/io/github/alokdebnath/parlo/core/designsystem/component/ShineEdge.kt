@@ -46,7 +46,7 @@ val LocalEdgeColors = staticCompositionLocalOf { EdgeColors.Dark }
 private val ShineEdgeFade = 36.dp
 
 /** The rim's width: thin, but wide enough to draw evenly round the corners. */
-private val ShineEdgeWidth = 0.75.dp
+internal val ShineEdgeWidth = 0.75.dp
 
 /**
  * The shine edge of a raised surface: an even rim just inside [shape], bright along the top and
@@ -109,12 +109,6 @@ private class ShineEdgeNode(
         invalidateDraw()
     }
 
-    private fun Density.rimBrush(): Brush = if (top && colors.top != colors.side) {
-        Brush.verticalGradient(0f to colors.top, 1f to colors.side, endY = ShineEdgeFade.toPx())
-    } else {
-        SolidColor(colors.side)
-    }
-
     override fun ContentDrawScope.draw() {
         drawContent()
         if (size.minDimension <= 0f) return
@@ -134,7 +128,13 @@ private class ShineEdgeNode(
             cachedDensity = density
             brush = null
         }
-        val rimBrush = brush ?: rimBrush().also { brush = it }
+        val rimBrush = brush ?: rimBrush(top, colors).also { brush = it }
         clipRect { drawPath(rim, rimBrush, style = Stroke(width = width)) }
     }
+}
+
+internal fun Density.rimBrush(top: Boolean, colors: EdgeColors): Brush = if (top && colors.top != colors.side) {
+    Brush.verticalGradient(0f to colors.top, 1f to colors.side, endY = ShineEdgeFade.toPx())
+} else {
+    SolidColor(colors.side)
 }

@@ -437,7 +437,7 @@ private fun RecentsList(
             }
         }
         state.sections.forEach { section ->
-            stickySection(key = "day-${section.day}") { rememberDayLabel(section.day) }
+            stickySection(key = "day-${section.day}", pinTextOnly = true) { rememberDayLabel(section.day) }
             callItems(section.items)
         }
         callItems(state.results)

@@ -46,10 +46,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -221,25 +223,23 @@ private fun LargeHeaderContent(
         // top edge is rounded at the cards' margins: a card sliding under the bar keeps its round
         // corners, as on One UI, instead of being cut straight. Anything wider than the cards
         // is trimmed the same way in that top band.
-        val marginPx = with(density) { CARD_MARGIN.toPx() }
-        val radiusPx = with(density) { CARD_RADIUS.toPx() }
-        // The corners shrink as the card under the edge runs out: never more than half of what
-        // is left of it, so the visible sliver keeps a proper rounded shape.
-        val edgeRadius by remember(state, radiusPx) {
+        // LazyColumn places sticky items after regular rows. Read the measured pin position
+        // so both the rows and the overlay use this frame's edge during a handoff.
+        val captionBottom by remember(state) {
             derivedStateOf {
-                val end = state.layoutInfo.visibleItemsInfo.firstOrNull {
-                    it.contentType == CARD_END && it.offset + it.size > 0
+                val pin = state.layoutInfo.visibleItemsInfo.firstOrNull {
+                    it.contentType == CARD_CAPTION && it.offset <= 0 && it.offset + it.size > 0
                 }
-                val left = end?.let { (it.offset + it.size).toFloat() } ?: Float.MAX_VALUE
-                (left / 2f).coerceIn(0f, radiusPx)
+                if (pin == null) 0f else (pin.offset + pin.size).toFloat()
             }
         }
+        val edges = remember(state) { CardEdges { captionBottom } }
         // One open swipe row per list, closed as soon as the list scrolls.
         val openRow = remember { OpenSwipeRow() }
         LaunchedEffect(state, openRow) {
             snapshotFlow { state.isScrollInProgress }.collect { scrolling -> if (scrolling) openRow.closeAll() }
         }
-        CompositionLocalProvider(LocalCardEdges provides remember { CardEdges() }, LocalOpenSwipeRow provides openRow) {
+        CompositionLocalProvider(LocalCardEdges provides edges, LocalOpenSwipeRow provides openRow) {
             LazyColumn(
                 state = state,
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + navigationBar),
@@ -259,17 +259,36 @@ private fun LargeHeaderContent(
                 content()
             }
         }
-        // The list's rounded top edge: page-coloured wedges in its top corners, outside the cards'
-        // margins and round their corners, the same trick the pinned captions use under themselves.
-        // The list sits in its own layer, so a changing radius redraws only the wedges, never the list.
+        // Overlay only the exposed top. The rows still draw their own sides and bottom.
         val page = MaterialTheme.colorScheme.background
-        val topEdge = remember { Path() }
+        val colors = LocalEdgeColors.current
         Spacer(
             Modifier
+                .matchParentSize()
                 .padding(top = statusBar + BAR_HEIGHT)
-                .fillMaxWidth()
-                .height(CARD_RADIUS)
-                .drawBehind { drawPath(topEdge.setCardTopEdge(size.width, marginPx, edgeRadius), page) },
+                .drawWithCache {
+                    val margin = CARD_MARGIN.roundToPx().toFloat()
+                    val radius = CARD_RADIUS.toPx()
+                    val stroke = Stroke(width = ShineEdgeWidth.toPx().coerceAtLeast(1f))
+                    val brush = rimBrush(true, colors)
+                    val mask = Path()
+                    val rim = Path()
+                    onDrawBehind {
+                        val cut = edges.cutRadius
+                        val y = captionBottom
+                        if (cut == 0f && y > 0f) return@onDrawBehind
+                        translate(top = y) {
+                            drawPath(mask.setCardTopEdge(size.width, margin, if (cut > 0f) cut else radius), page)
+                            if (cut > stroke.width / 2f) {
+                                drawPath(
+                                    rim.setTopRim(size.width, margin, cut, stroke.width / 2f),
+                                    brush,
+                                    style = stroke,
+                                )
+                            }
+                        }
+                    }
+                },
         )
 
         if (!hero) {
@@ -410,15 +429,31 @@ private fun Path.setCardTopEdge(width: Float, margin: Float, radius: Float): Pat
     close()
 }
 
+private fun Path.setTopRim(width: Float, margin: Float, radius: Float, inset: Float): Path = apply {
+    rewind()
+    val left = margin + radius
+    val right = width - left
+    val r = radius - inset
+    arcTo(Rect(left - r, inset, left + r, radius + r), 180f, 90f, true)
+    lineTo(right, inset)
+    arcTo(Rect(right - r, inset, right + r, radius + r), 270f, 90f, false)
+}
+
+internal val SECTION_TOP = 16.dp
+internal val SECTION_BOTTOM = 8.dp
+
 /** A small caption above a group of rows. */
 @Composable
-fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+fun SectionHeader(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = if (compact) 1 else Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .padding(start = ParloSpacing.textStart, end = ParloSpacing.textStart, top = 16.dp, bottom = 8.dp)
+            .padding(horizontal = ParloSpacing.textStart)
+            .then(if (compact) Modifier else Modifier.padding(top = SECTION_TOP, bottom = SECTION_BOTTOM))
             .semantics { heading() },
     )
 }
