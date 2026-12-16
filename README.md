@@ -1,9 +1,34 @@
-# Parlo
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="Parlo icon">
+</p>
 
-A free and open-source phone app for Android. Parlo replaces your phone, contacts and messaging apps, and records both sides of a call without speakerphone, with or without root.
+<h1 align="center">Parlo</h1>
+
+<p align="center">
+  A free and open-source phone app for Android. Parlo replaces your phone, contacts and messaging apps, and records both sides of a call without speakerphone, with or without root.
+</p>
+
+<p align="center">
+  <a href="https://github.com/alok-debnath/Parlo/releases/latest"><img src="https://img.shields.io/github/v/release/alok-debnath/Parlo?label=download" alt="Latest release"></a>
+  <a href="https://github.com/alok-debnath/Parlo/actions/workflows/ci.yml"><img src="https://github.com/alok-debnath/Parlo/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/alok-debnath/Parlo" alt="License: GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white" alt="Android 10 and newer">
+</p>
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="24%" alt="Incoming call on the Poster call screen">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="24%" alt="Recents with grouped call history">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="24%" alt="Choosing the call screen design">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="24%" alt="Contacts with favourites">
+</p>
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="24%" alt="Messages sorted into people, codes and updates">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.jpg" width="24%" alt="Copying a verification code from a text">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.jpg" width="24%" alt="Keypad with contact suggestions">
+</p>
 
 > [!NOTE]
-> Parlo is in early development and is not ready for everyday use. If you set it as your default phone app to try it, switch back to your usual phone app afterwards so you don't miss calls.
+> Parlo is moving fast. New features land often, and screens, settings and behaviour can change a lot between releases.
 
 ## Features
 

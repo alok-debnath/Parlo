@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Builds Parlo's Google Play graphics: the 512 px icon, the 1024x500 feature graphic and seven
-2160x3840 phone screenshots, written to docs/store/play/images/.
+2160x3840 phone screenshots, written to docs/store/play/images/, plus smaller copies for F-Droid
+and the README in fastlane/metadata/android/en-US/images/.
 
 The screenshots are one canvas cut into seven panels: flat brand fields in a fixed rhythm (navy, navy,
 cream, navy, cream, navy, coral), one type scale on one grid, phones on a shared baseline at 0 or -6
@@ -36,6 +37,8 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "docs/store/play/images")
+# Smaller copies for F-Droid's listing, which the README shows too.
+FASTLANE = os.path.join(ROOT, "fastlane/metadata/android/en-US/images")
 DRAWABLES = os.path.join(ROOT, "core/designsystem/src/main/res/drawable")
 FONTS = os.path.join(ROOT, "core/designsystem/src/main/res/font")
 
@@ -252,6 +255,23 @@ def make_feature(captures, env):
     render(svg, os.path.join(OUT, "feature-graphic.png"), env, "-resize", "1024x500")
 
 
+def make_fastlane_copies():
+    shots = os.path.join(FASTLANE, "phoneScreenshots")
+    os.makedirs(shots, exist_ok=True)
+    magick(os.path.join(OUT, "icon.png"), "-strip", os.path.join(FASTLANE, "icon.png"))
+    magick(
+        os.path.join(OUT, "feature-graphic.png"),
+        *("-depth", "8", "-strip"),
+        os.path.join(FASTLANE, "featureGraphic.png"),
+    )
+    for i in range(1, 8):
+        magick(
+            os.path.join(OUT, f"phone-{i}.png"),
+            *("-resize", "1080x1920", "-strip", "-sampling-factor", "4:2:0", "-quality", "85"),
+            os.path.join(shots, f"{i}.jpg"),
+        )
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -265,7 +285,8 @@ def main():
     for f in sorted(os.listdir(OUT)):
         if f.endswith(".svg"):
             os.remove(os.path.join(OUT, f))
-    print("Wrote", OUT)
+    make_fastlane_copies()
+    print("Wrote", OUT, "and", FASTLANE)
 
 
 if __name__ == "__main__":
