@@ -12,6 +12,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # The signing key and the Play upload key are secrets of the "release" environment, which only
+    # v* tags may deploy to, so no other branch, tag or workflow can read them.
+    environment: release
     env:
       PARLO_KEYSTORE_PASSWORD: ${{ secrets.PARLO_KEYSTORE_PASSWORD }}
       PARLO_KEY_ALIAS: ${{ secrets.PARLO_KEY_ALIAS }}
@@ -37,8 +40,8 @@ jobs:
           fi
           echo "PARLO_VERSION=$version" >> "$GITHUB_ENV"
 
-      # The release key lives only in the repository's secrets; it is written to the runner's
-      # temporary folder for this job and never committed or logged.
+      # The release key lives only in the release environment's secrets; it is written to the
+      # runner's temporary folder for this job and never committed or logged.
       - name: Restore the release key
         env:
           KEYSTORE_BASE64: ${{ secrets.PARLO_KEYSTORE_BASE64 }}
