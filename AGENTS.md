@@ -4,7 +4,7 @@ Instructions for coding agents working on Parlo. Read [README.md](README.md) fir
 
 ## Project
 
-Parlo is a GPL-3.0 Android phone app: dialer, contacts and two-way call recording without root. It becomes the default phone app (dialer role) and handles calls through an `InCallService`. Recording will run in a separate process as the shell user (UID 2000), started over the phone's own wireless debugging, because only the shell user holds `CAPTURE_AUDIO_OUTPUT` for `AudioSource.VOICE_CALL`.
+Parlo is a GPL-3.0 Android phone app: dialer, contacts, messages (SMS and MMS) and two-way call recording without root. It becomes the default phone app (dialer role) and handles calls through an `InCallService`, and can also be the default SMS app. Recording runs in a separate process as the shell user (UID 2000), started through root, Shizuku, the phone's own wireless debugging or adb from a computer, because only the shell user holds `CAPTURE_AUDIO_OUTPUT` for `AudioSource.VOICE_CALL`.
 
 ## Commands
 

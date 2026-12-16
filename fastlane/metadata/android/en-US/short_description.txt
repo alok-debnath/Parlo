@@ -1,1 +1,1 @@
-Phone, contacts and two-way call recording, without root.
+Phone, contacts, messages and two-way call recording, without root.

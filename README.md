@@ -25,9 +25,18 @@ The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 | Automatic recording rules | Works |
 | Call recordings library with waveform player | Works |
 | Call assistant: answers and takes a voice message | Works; needs testing on more phones |
-| Messages: default SMS app with texts, picture messages (MMS) and group MMS, dual SIM, notifications with reply and Copy code, search through every message, pin, archive, mute, trash, drafts, starred messages, quick replies, scheduled send, undo send, forward, voice messages, photos from the camera, contact cards and location, search filters (unread, known, unknown, starred, images, videos, links, places), chat themes, pinch to zoom, tappable numbers and dates, message sounds, "Remind in 1 hr", simple characters, filters for people, codes, transactions, updates and offers, payment cards, bill reminders, iPhone reactions, offline scam warnings, blocked words and senders, auto-delete of old codes and offers, sharing into Parlo, backup and restore (also from SMS Backup & Restore). No RCS: Android offers it to no app but Google Messages | New; needs testing on phones |
+| Messages: default SMS app with texts, picture messages (MMS), group MMS and dual SIM | New; needs testing on phones |
+| Conversations: pin, archive, mute, trash, drafts, starred messages, chat themes, iPhone reactions | New |
+| Writing: quick replies, scheduled send, undo send, forward, voice messages, camera photos, contact cards, location, simple characters | New |
+| Notifications with reply and Copy code, message sounds, "Remind in 1 hr" | New |
+| Inbox filters for people, codes, transactions, updates and offers, with payment cards and bill reminders | New |
+| Search through every message, with filters for unread, known, unknown, starred, images, videos, links and places | New |
+| Offline scam warnings, blocked words and senders, auto-delete of old codes and offers | New |
+| Message backup and restore (also from SMS Backup & Restore), sharing into Parlo | New |
 | Fluid motion, haptics, Material You accents, light and dark | Works |
 | Four app icon styles, each with matching Contacts and Messages icons | Works |
+
+Parlo has no RCS chat: Android offers RCS to no app but Google Messages.
 
 ## How call recording works
 
@@ -83,7 +92,7 @@ The debug build installs as `io.github.alokdebnath.parlo.debug`, so it can sit n
 
 ## Releasing
 
-Push a tag `vMAJOR.MINOR.PATCH`, such as `v0.2.0`. The release workflow builds the signed GitHub APK and the Play bundle with `-Pparlo.version=0.2.0` and publishes them as a GitHub release. The version sets `versionName`, and `versionCode` follows from it as `major × 10000 + minor × 100 + patch` (0.2.0 is 200), so each part must stay at 99 or below and every release must have a higher version than the last. Builds without `-Pparlo.version` are 0.1.0 (versionCode 100).
+Push a tag `vMAJOR.MINOR.PATCH`, such as `v0.2.0`. The release workflow builds the signed GitHub APK and the Play bundle with `-Pparlo.version=0.2.0` and publishes them as a GitHub release. The signing key and the Google Play upload key are secrets of the repository's `release` environment, which only `v*` tags can use. The version sets `versionName`, and `versionCode` follows from it as `major × 10000 + minor × 100 + patch` (0.2.0 is 200), so each part must stay at 99 or below and every release must have a higher version than the last. Builds without `-Pparlo.version` are 0.1.0 (versionCode 100).
 
 ## Project layout
 
@@ -96,9 +105,11 @@ Push a tag `vMAJOR.MINOR.PATCH`, such as `v0.2.0`. The release workflow builds t
 | `core:data` | Repositories |
 | `core:telecom` | Call registry, default-dialer role, placing calls |
 | `core:recording` | The recording interface every flavor uses |
+| `core:messaging` | Sending, receiving and storing texts and picture messages |
+| `core:mms` | Reading and writing the MMS message format |
 | `core:updater` | Checks GitHub for new releases, downloads, verifies and installs them (GitHub builds only) |
 | `core:adb`, `core:recorder` | Wireless debugging pairing, and starting and talking to the recorder (full flavor only) |
-| `feature:dialer`, `recents`, `contacts`, `search`, `recordings`, `settings`, `incall` | One module per screen |
+| `feature:dialer`, `recents`, `contacts`, `messages`, `search`, `recordings`, `settings`, `incall`, `onboarding` | One module per screen |
 | `feature:recorder` | Record calls and voicemail settings (full flavor only) |
 | `recorder:daemon` | The recorder process that runs as the shell user (full flavor only) |
 | `build-logic` | Gradle convention plugins shared by all modules |
@@ -114,12 +125,12 @@ Built with Kotlin, Jetpack Compose with Material 3, Navigation 3, Hilt, Room, an
 
 ## Contributing
 
-Issues and pull requests are welcome. Your first build turns on the project's git hooks: a formatting check before each commit, and unit tests and lint before each push.
+Issues and pull requests are welcome. Please report security problems privately, as [SECURITY.md](SECURITY.md) describes. Your first build turns on the project's git hooks: a formatting check before each commit, and unit tests and lint before each push.
 
 Before you open a pull request, run the same checks CI runs:
 
 ```bash
-./gradlew spotlessCheck testDebugUnitTest :app:lintFullDebug :app:lintPlayDebug
+./gradlew spotlessCheck testDebugUnitTest :app:lintFullDebug :app:lintPlayDebug :core:updater:lintDebug
 ./gradlew :app:assembleFullRelease :app:assemblePlayRelease
 ```
 
