@@ -110,6 +110,7 @@ Built with Kotlin, Jetpack Compose with Material 3, Navigation 3, Hilt, Room, an
 - Recordings and call data stay on the phone. Android backup and device-to-device transfer are turned off for them.
 - Parlo has no analytics, no ads and no tracking.
 - The APK from GitHub asks GitHub for the newest release once a day, which you can turn off in Settings, About Parlo. The request carries nothing about you, your calls or your contacts; like any website, GitHub sees the address it comes from. Builds from F-Droid and Google Play never do this.
+- The full policy is in [PRIVACY.md](PRIVACY.md).
 
 ## Contributing
 
