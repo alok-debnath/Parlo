@@ -54,6 +54,13 @@ internal fun AboutPage(navigator: SettingsNavigator) {
                     )
                 },
                 {
+                    ParloRow(
+                        title = stringResource(R.string.feature_settings_privacy),
+                        subtitle = stringResource(R.string.feature_settings_privacy_summary),
+                        onClick = { open(Intent(Intent.ACTION_VIEW, PRIVACY_URL.toUri())) },
+                    )
+                },
+                {
                     Link(R.string.feature_settings_notices, R.string.feature_settings_notices_summary) {
                         navigator.open(SettingsPage.Notices)
                     }
@@ -65,6 +72,10 @@ internal fun AboutPage(navigator: SettingsNavigator) {
 }
 
 private const val SOURCE_URL = "https://github.com/alok-debnath/Parlo"
+
+// Google Play requires the privacy policy to be reachable from inside the app, not only from the
+// store listing.
+private const val PRIVACY_URL = "$SOURCE_URL/blob/main/PRIVACY.md"
 
 /**
  * A bundled text file (the licence, the notices), read off the main thread and shown paragraph

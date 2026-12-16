@@ -126,6 +126,8 @@
     <string name="feature_settings_licence">Licence</string>
     <string name="feature_settings_licence_summary">GNU General Public License v3.0</string>
     <string name="feature_settings_source">Source code</string>
+    <string name="feature_settings_privacy">Privacy policy</string>
+    <string name="feature_settings_privacy_summary">Parlo collects nothing; here is what it uses and why</string>
     <string name="feature_settings_notices">Open-source notices</string>
     <string name="feature_settings_notices_summary">Fonts and libraries Parlo is built with</string>
 
