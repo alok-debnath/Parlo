@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alokdebnath.parlo.core.data.util.toLocalDate
@@ -122,7 +123,7 @@ fun SearchScreen(
         navigationIcon = { ParloBackButton(onBack) },
     ) {
         stickyHeader(key = "field", contentType = CARD_CAPTION) {
-            SearchField(field)
+            SearchField(field, Modifier.zIndex(1f))
         }
         val current = results
         when {

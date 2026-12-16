@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import io.github.alokdebnath.parlo.core.designsystem.motion.ParloMotion
 
 /**
@@ -232,7 +233,11 @@ fun LazyListScope.stickySection(key: Any, pinTextOnly: Boolean = false, text: @C
     stickyHeader(key = key, contentType = CARD_CAPTION) {
         SectionHeader(
             text(),
-            Modifier.animateItem(placementSpec = null).fillMaxWidth().background(MaterialTheme.colorScheme.background),
+            Modifier
+                .zIndex(1f)
+                .animateItem(placementSpec = null)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background),
             compact = pinTextOnly,
         )
     }
