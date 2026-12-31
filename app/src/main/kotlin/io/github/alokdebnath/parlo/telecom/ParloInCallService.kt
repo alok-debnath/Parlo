@@ -19,7 +19,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -56,8 +59,20 @@ class ParloInCallService : InCallService() {
                 .collect { (calls, settings) -> callAlerts.onCallsChanged(calls, settings) }
         }
         scope.launch {
-            combine(callController.state, callController.callScreenVisible, ::Pair)
-                .collect { (calls, screenVisible) -> callNotifier.update(calls, screenVisible) }
+            combine(callController.state, callController.callScreenVisible, unlocks(), ::Triple)
+                .collect { (calls, screenVisible, unlocked) ->
+                    callNotifier.update(calls, screenVisible, isPhoneInUse(unlocked))
+                }
+        }
+        scope.launch {
+            combine(callController.state, callController.callScreenVisible) { calls, visible ->
+                calls.incoming?.id.takeIf { visible }
+            }.distinctUntilChanged().collectLatest { ringing ->
+                // The screen can start and stop again while the display wakes up, or be covered at
+                // once by an alarm. Only a call that stayed on it was seen.
+                delay(SEEN_AFTER_MILLIS)
+                if (ringing != null && isScreenOn()) callNotifier.markSeen(ringing)
+            }
         }
     }
 
@@ -65,12 +80,14 @@ class ParloInCallService : InCallService() {
         callController.onCallAdded(call)
         callController.onCanAddCallChanged(canAddCall())
         // Outgoing calls always open the call screen. Incoming calls open it too when the user chose
-        // full screen; otherwise they show as a pop-up notification (full screen when locked).
+        // full screen, or when notifications are off; otherwise they show as a pop-up notification
+        // (full screen when locked).
         if (call.details.callDirection == Call.Details.DIRECTION_OUTGOING) {
             startActivity(InCallActivity.intent(this))
         } else {
             scope.launch {
-                if (settings.callSettings.first().callDisplay == CallDisplay.FullScreen) {
+                val fullScreen = settings.callSettings.first().callDisplay == CallDisplay.FullScreen
+                if (fullScreen || !callNotifier.canAnnounce(isPhoneInUse())) {
                     startActivity(InCallActivity.intent(this@ParloInCallService))
                 }
             }
@@ -113,5 +130,9 @@ class ParloInCallService : InCallService() {
         callAlerts.reset()
         scope.cancel()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val SEEN_AFTER_MILLIS = 500L
     }
 }

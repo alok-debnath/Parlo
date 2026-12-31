@@ -39,13 +39,33 @@ class CallNotifier @Inject constructor(
 
     private var postedChannel: String? = null
 
+    /** The last ringing call the user has seen on the call screen, so leaving that screen doesn't bring it back. */
+    private var seenCallId: String? = null
+
+    /** The ringing call [callId] was on the call screen long enough to be seen. */
+    fun markSeen(callId: String) {
+        seenCallId = callId
+    }
+
+    /**
+     * Whether a notification can announce a ringing call: as a pop-up on a phone [inUse], and
+     * otherwise by opening the call screen. If not, the call screen has to be opened directly, or
+     * the phone would ring with nothing to answer on.
+     */
+    fun canAnnounce(inUse: Boolean): Boolean {
+        val channel = manager.getNotificationChannel(CHANNEL_INCOMING)
+        return manager.areNotificationsEnabled() &&
+            (channel == null || channel.importance >= NotificationManager.IMPORTANCE_HIGH) &&
+            (inUse || manager.canUseFullScreenIntent())
+    }
+
     /**
      * Shows the notification for the most relevant call, or removes it when there is none.
      *
-     * While [screenVisible], a ringing call is posted on the quiet channel so it does not pop up
-     * over the call screen that already shows it.
+     * A ringing call is posted on the quiet channel when it must not take over the screen: see
+     * [ringingCallAlerts]. [inUse] says whether the phone is on and unlocked.
      */
-    suspend fun update(calls: CallsState, screenVisible: Boolean) {
+    suspend fun update(calls: CallsState, screenVisible: Boolean, inUse: Boolean) {
         val call = calls.incoming ?: calls.foreground ?: calls.held
         if (call == null) {
             cancel()
@@ -54,7 +74,8 @@ class CallNotifier @Inject constructor(
         if (!manager.areNotificationsEnabled()) return
         val name = displayName(call)
         val ringing = call.state == CallState.Ringing
-        val channel = if (ringing && !screenVisible) CHANNEL_INCOMING else CHANNEL_ONGOING
+        val alerts = ringing && ringingCallAlerts(screenVisible, seen = call.id == seenCallId, inUse = inUse)
+        val channel = if (alerts) CHANNEL_INCOMING else CHANNEL_ONGOING
         val notification = if (ringing) incoming(call, name, channel) else ongoing(call, name)
         // A notification keeps its channel's importance until it is removed, so cancel on a switch.
         if (postedChannel != null && postedChannel != channel) manager.cancel(NOTIFICATION_ID)
@@ -68,6 +89,7 @@ class CallNotifier @Inject constructor(
     fun cancel() {
         manager.cancel(NOTIFICATION_ID)
         postedChannel = null
+        seenCallId = null
     }
 
     private suspend fun displayName(call: OngoingCall): String = when {
@@ -175,3 +197,14 @@ class CallNotifier @Inject constructor(
         }
     }
 }
+
+/**
+ * Whether a ringing call's notification pops up, or opens the call screen on a locked phone.
+ *
+ * Not while the call screen shows the call. And once the user has [seen] that screen and left it
+ * (swiped home, Back, screen off), not while the phone is locked or off: Android would open the
+ * screen again at once and the phone couldn't be unlocked. The call then waits as a quiet
+ * notification on the lock screen, and pops up when the phone is [inUse].
+ */
+internal fun ringingCallAlerts(screenVisible: Boolean, seen: Boolean, inUse: Boolean): Boolean =
+    !screenVisible && (!seen || inUse)

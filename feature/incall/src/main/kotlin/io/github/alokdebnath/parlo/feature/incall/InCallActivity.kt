@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.PowerManager
 import android.telecom.TelecomManager
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -50,6 +51,9 @@ class InCallActivity : ComponentActivity() {
     private var appearance = AppearanceSettings()
     private val proximity by lazy { ProximityLock(this) }
 
+    /** The user went elsewhere (home, another app) while the phone stayed on. */
+    private var left = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The call screen is always dark, so its system bars use light icons.
@@ -76,6 +80,7 @@ class InCallActivity : ComponentActivity() {
             }
         }
 
+        lifecycleScope.launch { callController.state.collect { closeIfLeft() } }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { settingsRepository.callSettings.collect { callSettings = it } }
@@ -100,6 +105,7 @@ class InCallActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        left = false
         callController.setCallScreenVisible(true)
     }
 
@@ -107,6 +113,16 @@ class InCallActivity : ComponentActivity() {
         super.onStop()
         callController.setCallScreenVisible(false)
         proximity.hold(false)
+        left = !isChangingConfigurations && getSystemService<PowerManager>()?.isInteractive == true
+        closeIfLeft()
+    }
+
+    /**
+     * Closes a call screen the user left once its calls are over. It would otherwise wait in the
+     * background and show its last caller for a moment when the next call opens it.
+     */
+    private fun closeIfLeft() {
+        if (left && callController.state.value.calls.isEmpty()) finishAndRemoveTask()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

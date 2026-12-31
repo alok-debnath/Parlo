@@ -348,7 +348,8 @@ private fun rememberKeyguardLocked(): Boolean {
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_SCREEN_OFF)
         }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Exported because System UI, an app of its own, sends the unlock. Only the system may send either.
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
     LifecycleResumeEffect(keyguard) {
