@@ -57,32 +57,6 @@
                 <data android:scheme="tel" />
             </intent-filter>
 
-            <!-- Writing a text: makes Parlo eligible for the default SMS role, and opens sms: links. -->
-            <intent-filter>
-                <action android:name="android.intent.action.SENDTO" />
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="sms" />
-                <data android:scheme="smsto" />
-                <data android:scheme="mms" />
-                <data android:scheme="mmsto" />
-            </intent-filter>
-
-            <!-- Sharing text, pictures, videos and files into a new message. -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="image/*" />
-                <data android:mimeType="video/*" />
-                <data android:mimeType="audio/*" />
-                <data android:mimeType="text/x-vcard" />
-                <data android:mimeType="text/vcard" />
-                <data android:mimeType="application/*" />
-            </intent-filter>
-
             <!-- Contact requests from other apps: view, create, edit, add a number to a contact. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -126,6 +100,55 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
+
+        <!--
+            Messages as an app of its own, when chosen in Settings: its own task, so it is a second
+            entry in the recent apps. Off by default; the Messages tab is in MainActivity.
+        -->
+        <activity
+            android:name=".MessagesActivity"
+            android:exported="false"
+            android:icon="@mipmap/ic_launcher_cradle_messages"
+            android:label="@string/launcher_messages_name"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="${applicationId}.messages"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Passes notifications, links and shares on to wherever the messages are: MessagesActivity or MainActivity. -->
+        <activity
+            android:name=".MessagesEntryActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <!-- Writing a text: makes Parlo eligible for the default SMS role, and opens sms: links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+
+            <!-- Sharing text, pictures, videos and files into a new message. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="text/x-vcard" />
+                <data android:mimeType="text/vcard" />
+                <data android:mimeType="application/*" />
+            </intent-filter>
+        </activity>
 
         <!--
             The launcher icons: a Phone icon, a Contacts icon (which opens on Contacts, like

@@ -13,11 +13,11 @@ object MessagingLaunch {
     const val ACTION_SHOW_CONVERSATION = "io.github.alokdebnath.parlo.action.SHOW_CONVERSATION"
     const val EXTRA_THREAD_ID = "thread_id"
 
-    /** Named explicitly: a launcher alias may be disabled by the icon picker. */
-    private const val MAIN_ACTIVITY = "io.github.alokdebnath.parlo.MainActivity"
+    /** Hands over to the app the messages are in: Parlo itself, or Messages on its own. */
+    private const val ENTRY_ACTIVITY = "io.github.alokdebnath.parlo.MessagesEntryActivity"
 
     fun conversation(context: Context, threadId: Long): Intent = Intent(ACTION_SHOW_CONVERSATION)
-        .setComponent(ComponentName(context.packageName, MAIN_ACTIVITY))
+        .setComponent(ComponentName(context.packageName, ENTRY_ACTIVITY))
         .putExtra(EXTRA_THREAD_ID, threadId)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 }

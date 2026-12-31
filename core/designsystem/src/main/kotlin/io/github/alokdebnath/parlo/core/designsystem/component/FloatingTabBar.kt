@@ -73,8 +73,8 @@ fun FloatingTabBar(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit,
     Box(modifier.navigationBarsPadding().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             Modifier
-                .widthIn(max = 288.dp)
-                .padding(horizontal = 24.dp)
+                .widthIn(max = TAB_WIDTH * items.size + BAR_MARGIN * 2)
+                .padding(horizontal = BAR_MARGIN)
                 .softShadow(shape)
                 .clip(shape)
                 // Frosted like the menus: the list behind shows through, blurred.
@@ -189,5 +189,7 @@ private fun TabBadge(count: Int, modifier: Modifier = Modifier) {
     }
 }
 
+private val TAB_WIDTH = 60.dp
+private val BAR_MARGIN = 24.dp
 private const val TAB_ICON_FADE_MILLIS = 160
 private const val MAX_BADGE = 99

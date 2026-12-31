@@ -183,6 +183,8 @@
     <string name="feature_settings_history_delete_all_message">Every call is removed from your call history. This can\'t be undone.</string>
     <string name="feature_settings_history_deleted">Call history deleted</string>
     <string name="feature_settings_history_delete_all_auth">Confirm it\'s you to delete all call history</string>
+    <string name="feature_settings_separate_messages">Separate Messages app</string>
+    <string name="feature_settings_separate_messages_summary">Messages opens from its own icon on the home screen, in its own window, and its tab leaves the phone app.</string>
     <string name="feature_settings_blur">Blur effects</string>
     <string name="feature_settings_blur_summary">Frosted glass behind menus, the tab bar and call buttons. Turn off for a simpler, faster look.</string>
     <string name="feature_settings_blur_paused">Paused while battery saver or the developer option “Disable window blurs” is on.</string>

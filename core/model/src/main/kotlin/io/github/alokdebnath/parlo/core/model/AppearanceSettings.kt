@@ -8,6 +8,11 @@ data class AppearanceSettings(
      * surfaces instead, which are simpler and cheaper to draw.
      */
     val blurEffects: Boolean = true,
+    /**
+     * Messages as an app of its own: opened from its own icon into its own window, with no Messages
+     * tab beside the phone's tabs. Off keeps everything in one app.
+     */
+    val separateMessages: Boolean = false,
 )
 
 /** Which palette Parlo uses. */

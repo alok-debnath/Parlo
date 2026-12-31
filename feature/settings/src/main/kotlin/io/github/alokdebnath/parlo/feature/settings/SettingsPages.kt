@@ -145,6 +145,17 @@ internal fun AppearancePage(navigator: SettingsNavigator, viewModel: SettingsVie
                 }
             },
         )
+        cardGroup(
+            "messages",
+            rows = listOf {
+                SwitchRow(
+                    stringResource(R.string.feature_settings_separate_messages),
+                    state.appearance.separateMessages,
+                    { on -> viewModel.updateAppearance { it.copy(separateMessages = on) } },
+                    subtitle = stringResource(R.string.feature_settings_separate_messages_summary),
+                )
+            },
+        )
         cardItem("icon") {
             AppIconChoice(
                 selected = look.icon,

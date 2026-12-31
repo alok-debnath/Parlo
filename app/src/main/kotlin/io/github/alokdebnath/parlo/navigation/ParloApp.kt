@@ -48,9 +48,20 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * The app's screens. [showSetup] starts on the first-run setup instead; it is only read when the
  * app starts fresh, as a restored app comes back to the screens it had.
+ *
+ * With [separateMessages] the messages are an app of their own: [messagesOnly] is then that app,
+ * which has no tabs, and otherwise this is the phone app without its Messages tab.
  */
 @Composable
-fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () -> Unit, showSetup: Boolean = false) {
+fun ParloApp(
+    pendingDestination: StartDestination?,
+    onDestinationConsumed: () -> Unit,
+    showSetup: Boolean = false,
+    separateMessages: Boolean = false,
+    messagesOnly: Boolean = false,
+) {
+    // The screen Back ends on before it leaves the app.
+    val home: NavKey = if (messagesOnly) MessagesKey else RecentsKey
     // Opened for a tab (a tel: link, the Contacts icon), the app starts on it rather than
     // showing Recents for a frame first.
     val startKey = remember {
@@ -59,7 +70,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
             pendingDestination is StartDestination.Keypad -> DialerKey(pendingDestination.number)
             pendingDestination == StartDestination.Contacts -> ContactsKey
             pendingDestination == StartDestination.Messages -> MessagesKey
-            else -> RecentsKey
+            else -> home
         }
     }
     val backStack = rememberNavBackStack(startKey)
@@ -109,17 +120,24 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
         onDestinationConsumed()
     }
 
+    // Turned on while the settings are open over the Messages tab: that tab is gone from under them.
+    LaunchedEffect(separateMessages) {
+        if (separateMessages && !messagesOnly && backStack.size > 1 && backStack.first() is MessagesKey) {
+            backStack[0] = RecentsKey
+        }
+    }
+
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
-    // Recents is home: Back from the Keypad or Contacts tab goes there before leaving the app.
+    // Back from another tab goes home before leaving the app.
     val top = backStack.lastOrNull()
     // Only a switch to another tab ends "opened by another app"; a page pushed over the keypad
     // (settings, a contact) keeps it, so Back still returns to that app.
     LaunchedEffect(top) { if (top is RecentsKey || top is ContactsKey || top is MessagesKey) keypadFromOutside = false }
     // Back on the setup's first page leaves the app, and the setup shows again next time.
     BackHandler(
-        enabled = backStack.size == 1 && top !is RecentsKey && top !is OnboardingKey && !keypadFromOutside,
+        enabled = backStack.size == 1 && top != home && top !is OnboardingKey && !keypadFromOutside,
     ) {
-        backStack.showTopLevel(RecentsKey)
+        backStack.showTopLevel(home)
     }
     val settingsNavigator = rememberSettingsNavigator(backStack, goBack)
     val contactsNavigator = rememberContactsNavigator(backStack, goBack)
@@ -127,6 +145,9 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
     // A Surface, not a plain background, so text that sets no colour follows the theme
     // (onBackground) instead of defaulting to black.
     val tabBar = remember { TabBarState() }
+    val tabs = remember(separateMessages, messagesOnly) {
+        if (messagesOnly) emptyList() else TopLevelDestination.tabs(separateMessages)
+    }
     val gestureScope = rememberCoroutineScope()
     val view = LocalView.current
     val density = LocalDensity.current
@@ -191,7 +212,7 @@ fun ParloApp(pendingDestination: StartDestination?, onDestinationConsumed: () ->
                     }
                 }
 
-                TabBarOverlay(backStack, messages, pageShift)
+                TabBarOverlay(backStack, tabs, messages, pageShift)
             }
         }
     }

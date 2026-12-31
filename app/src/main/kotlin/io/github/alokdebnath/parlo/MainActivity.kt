@@ -32,6 +32,7 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.ParloTheme
 import io.github.alokdebnath.parlo.core.messaging.MessageAddresses
 import io.github.alokdebnath.parlo.core.messaging.MessageScheduler
 import io.github.alokdebnath.parlo.core.messaging.MessagesRepository
+import io.github.alokdebnath.parlo.core.messaging.MessagingLaunch
 import io.github.alokdebnath.parlo.core.messaging.SmsRole
 import io.github.alokdebnath.parlo.core.model.AppearanceSettings
 import io.github.alokdebnath.parlo.core.telecom.DialerRole
@@ -49,7 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: SettingsRepository
 
     @Inject lateinit var appIconSwitcher: AppIconSwitcher
@@ -59,6 +60,9 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var messages: MessagesRepository
 
     @Inject lateinit var scheduler: MessageScheduler
+
+    /** Whether this window is the separate Messages app ([MessagesActivity]) rather than the phone app. */
+    protected open val messagesOnly = false
 
     /** The permissions the shared readers depend on, as last seen; a change restarts them. */
     private var seenReadPermissions: List<Boolean>? = null
@@ -92,7 +96,13 @@ class MainActivity : ComponentActivity() {
         }
         // After an update that changed the default launcher names, or an interrupted icon switch.
         lifecycleScope.launch { appIconSwitcher.repair() }
-        lifecycleScope.launch { settingsRepository.appearance.collect { appearance.value = it } }
+        lifecycleScope.launch {
+            settingsRepository.appearance.collect {
+                appearance.value = it
+                // Messages went back to being a tab: this window is no longer an app.
+                if (messagesOnly && !it.separateMessages) finishAndRemoveTask()
+            }
+        }
         // Only a fresh launch onto a tab waits for its content: those are the screens that report
         // it. A restored app, or one opened onto another screen, draws as soon as it can.
         val destination = pendingDestination.value
@@ -117,6 +127,8 @@ class MainActivity : ComponentActivity() {
                                     pendingDestination = pendingDestination.value,
                                     onDestinationConsumed = { pendingDestination.value = null },
                                     showSetup = setup,
+                                    separateMessages = look.separateMessages,
+                                    messagesOnly = messagesOnly,
                                 )
                             }
                         }
@@ -183,7 +195,8 @@ class MainActivity : ComponentActivity() {
         val needed = needsSetup(done, DialerRole.isHeld(this))
         if (!done && !needed) settingsRepository.markSetupDone()
         val destination = pendingDestination.value
-        val setup = needed && destination.isTab()
+        // The setup is the phone app's; Messages on its own is only there once that was set up.
+        val setup = needed && destination.isTab() && !messagesOnly
         showSetup.value = setup
         // The setup asks for notifications along with the rest.
         if (!setup) askForNotifications()
@@ -198,6 +211,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent) {
+        // Shortcuts pinned by an older version open this activity by name. Messages may since have moved out.
+        if (!messagesOnly && intent.action == MessagingLaunch.ACTION_SHOW_CONVERSATION &&
+            settingsRepository.snapshot.value?.appearance?.separateMessages == true
+        ) {
+            startActivity(Intent(intent).setClass(this, MessagesActivity::class.java))
+            return
+        }
         val uri = intent.data
         val edit = intent.action == Intent.ACTION_EDIT
         if (uri?.authority == ContactsContract.AUTHORITY && (edit || intent.action == Intent.ACTION_VIEW)) {

@@ -330,6 +330,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
             prefs[Keys.themeStyle] = next.themeStyle.name
             prefs[Keys.darkMode] = next.darkMode.name
             prefs[Keys.blurEffects] = next.blurEffects
+            prefs[Keys.separateMessages] = next.separateMessages
         }
     }
 
@@ -357,6 +358,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
         themeStyle = enumOrDefault(this[Keys.themeStyle], ThemeStyle.Adaptive),
         darkMode = enumOrDefault(this[Keys.darkMode], DarkMode.System),
         blurEffects = this[Keys.blurEffects] ?: true,
+        separateMessages = this[Keys.separateMessages] ?: false,
     )
 
     private object Keys {
@@ -375,6 +377,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val themeStyle = stringPreferencesKey("theme_style")
         val darkMode = stringPreferencesKey("dark_mode")
         val blurEffects = booleanPreferencesKey("blur_effects")
+        val separateMessages = booleanPreferencesKey("separate_messages")
         val setupDone = booleanPreferencesKey("setup_done")
         val sortByFamily = booleanPreferencesKey("contacts_sort_by_family")
         val familyFirst = booleanPreferencesKey("contacts_family_first")

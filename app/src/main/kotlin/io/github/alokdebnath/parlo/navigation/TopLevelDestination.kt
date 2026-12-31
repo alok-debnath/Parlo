@@ -32,5 +32,9 @@ internal enum class TopLevelDestination(
 
     companion object {
         fun of(key: NavKey?): TopLevelDestination? = entries.firstOrNull { it.matches(key) }
+
+        /** The phone app's tabs: Messages has none once it is an app of its own. */
+        fun tabs(separateMessages: Boolean): List<TopLevelDestination> =
+            if (separateMessages) entries - Messages else entries
     }
 }

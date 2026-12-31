@@ -51,12 +51,17 @@ private val TAB_BAR_CLEARANCE = 84.dp
 
 /**
  * The floating tab bar with the fade behind it, and the messages that float above it (or above a
- * screen's action bar, or above the navigation bar when neither shows).
+ * screen's action bar, or above the navigation bar when neither shows). With no [tabs] there is no bar.
  */
 @Composable
-internal fun BoxScope.TabBarOverlay(backStack: NavBackStack<NavKey>, messages: MessageHostState, pageShift: Int) {
+internal fun BoxScope.TabBarOverlay(
+    backStack: NavBackStack<NavKey>,
+    tabs: List<TopLevelDestination>,
+    messages: MessageHostState,
+    pageShift: Int,
+) {
     val tabBar = LocalTabBarState.current
-    val current = TopLevelDestination.of(backStack.lastOrNull())
+    val current = TopLevelDestination.of(backStack.lastOrNull())?.takeIf { it in tabs }
     // The last tab stays drawn while the bar slides away to a pushed screen.
     var lastTab by remember { mutableStateOf(current ?: TopLevelDestination.entries.first()) }
     if (current != null) lastTab = current
@@ -102,7 +107,7 @@ internal fun BoxScope.TabBarOverlay(backStack: NavBackStack<NavKey>, messages: M
         enter = barEnter,
         exit = barExit,
     ) {
-        BottomTabs(current = lastTab, onSelect = { backStack.showTopLevel(it.key) })
+        BottomTabs(tabs, current = lastTab, onSelect = { backStack.showTopLevel(it.key) })
     }
     // Read in the layout phase (offset), so the animation doesn't recompose the app every frame.
     val lift = animateDpAsState(
@@ -122,16 +127,16 @@ internal fun BoxScope.TabBarOverlay(backStack: NavBackStack<NavKey>, messages: M
 
 @Composable
 private fun BottomTabs(
+    tabs: List<TopLevelDestination>,
     current: TopLevelDestination,
     onSelect: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier,
     badges: TabBadgesViewModel = hiltViewModel(),
 ) {
-    val tabs = TopLevelDestination.entries
     val labels = tabs.map { stringResource(it.label) }
     val unread by badges.unreadConversations.collectAsStateWithLifecycle()
     val unreadLabel = pluralStringResource(R.plurals.nav_messages_unread, unread, unread)
-    val items = remember(labels, unread, unreadLabel) {
+    val items = remember(tabs, labels, unread, unreadLabel) {
         tabs.mapIndexed { i, tab ->
             val badge = if (tab == TopLevelDestination.Messages) unread else 0
             TabItem(tab.icon, tab.selectedIcon, labels[i], badge, unreadLabel.takeIf { badge > 0 })
