@@ -36,6 +36,7 @@ internal class SessionManager(
     private var answerer: AnswerSession? = null
 
     private var leaving = false
+    private var finishing = false
 
     /** Whether this daemon has the call muted. Guarded by the monitor with every change to it. */
     private var muted = false
@@ -53,7 +54,7 @@ internal class SessionManager(
      */
     @Synchronized
     fun beginHandoff(): Fault {
-        if (capture != null || answerer?.isActive == true) return Fault.Busy
+        if (leaving || isBusy) return Fault.Busy
         leaving = true
         return Fault.None
     }
@@ -70,7 +71,8 @@ internal class SessionManager(
     @Synchronized
     fun start(id: String): Fault {
         if (!Protocol.isValidId(id)) return Fault.BadRequest
-        if (leaving || capture != null || answerer?.isActive == true) return Fault.Busy
+        if (!finishing && capture?.id == id) return Fault.None
+        if (leaving || isBusy) return Fault.Busy
         if (answerer != null) {
             answerer = null
             setMuted(false)
@@ -90,7 +92,7 @@ internal class SessionManager(
     @Synchronized
     fun answer(request: AnswerRequest): Fault {
         if (!Protocol.isValidId(request.id)) return Fault.BadRequest
-        if (leaving || capture != null || answerer?.isActive == true) return Fault.Busy
+        if (leaving || isBusy) return Fault.Busy
         if (request.maxMillis !in MIN_MESSAGE_MILLIS..MAX_MESSAGE_MILLIS || request.silenceMillis < 1) {
             return Fault.BadRequest
         }
@@ -115,18 +117,33 @@ internal class SessionManager(
      * session returns its result again. The slow part runs outside the lock, so status requests
      * are never held up.
      */
-    fun stop(): StopResult {
+    fun stop(shouldStop: () -> Boolean = { true }): StopResult {
         val session: AnswerSession?
         val recording: CaptureSession?
         synchronized(this) {
+            // Recheck the watchdog deadline while choosing the session, so a stale timeout
+            // cannot stop a new call that started between the check and the lock.
+            if (!shouldStop()) return StopResult(false, "", 0, 0, 0, Fault.NotRecording)
             session = answerer
             recording = capture.takeIf { session == null }
-            if (recording != null) capture = null
+            if (recording != null) finishing = true
         }
         // Restored however the message ended, also when the app is gone. Under the monitor, and
         // only if no newer session took over meanwhile, so it can't undo that one's mute.
         return session?.stop()?.also { synchronized(this) { if (answerer === session) setMuted(false) } }
-            ?: recording?.stop()
+            ?: recording?.let {
+                // Keep the slot through muxer finalization. A handoff exits the process.
+                try {
+                    it.stop()
+                } finally {
+                    synchronized(this) {
+                        if (capture === it) {
+                            capture = null
+                            finishing = false
+                        }
+                    }
+                }
+            }
             ?: StopResult(false, "", 0, 0, 0, Fault.NotRecording)
     }
 

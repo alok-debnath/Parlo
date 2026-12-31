@@ -60,8 +60,9 @@ internal class SystemCallLogRepository @Inject constructor(
             val doomed = ids.chunked(MAX_SQL_ARGS).flatMap { chunk -> query(idsIn(chunk), idArgs(chunk)) }
             // The other calls to those numbers, so a note is only dropped if it belongs to a deleted call.
             val doomedIds = doomed.mapTo(HashSet()) { it.id }
-            val kept = doomed.map { it.number }.distinct().flatMap { number ->
-                query("${Calls.NUMBER} = ?", arrayOf(number))
+            val kept = doomed.map { it.number }.distinct().chunked(MAX_SQL_ARGS).flatMap { numbers ->
+                val placeholders = numbers.joinToString(",") { "?" }
+                query("${Calls.NUMBER} IN ($placeholders)", numbers.toTypedArray())
             }.filter { it.id !in doomedIds }
             ids.chunked(MAX_SQL_ARGS).forEach { chunk ->
                 resolver.delete(Calls.CONTENT_URI, idsIn(chunk), idArgs(chunk))
@@ -163,9 +164,11 @@ internal class SystemCallLogRepository @Inject constructor(
 
         fun describe(component: String?, id: String?): PhoneAccount? {
             if (!multiSim || component == null || id == null) return null
-            return cache.getOrPut("$component/$id") {
+            val key = "$component/$id"
+            if (key in cache) return cache[key]
+            val account = run {
                 val handle =
-                    PhoneAccountHandle(ComponentName.unflattenFromString(component) ?: return@getOrPut null, id)
+                    PhoneAccountHandle(ComponentName.unflattenFromString(component) ?: return@run null, id)
                 runCatching { telecom?.getPhoneAccount(handle) }.getOrNull()?.let {
                     PhoneAccount(
                         id = "$component/$id",
@@ -175,6 +178,8 @@ internal class SystemCallLogRepository @Inject constructor(
                     )
                 }
             }
+            cache[key] = account
+            return account
         }
     }
 

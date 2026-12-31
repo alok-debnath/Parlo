@@ -1,5 +1,6 @@
 package io.github.alokdebnath.parlo.recorder.daemon
 
+import android.os.SystemClock
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -29,7 +30,7 @@ internal class ControlServer(private val token: ByteArray, private val build: St
 
     private fun messageEnded(session: AnswerSession) = sessions.messageEnded(session)
 
-    @Volatile private var lastHeartbeat = System.currentTimeMillis()
+    @Volatile private var lastHeartbeat = SystemClock.elapsedRealtime()
 
     fun serve(onQuit: () -> Unit) {
         Thread(::watchHeartbeat, "heartbeat").apply { isDaemon = true }.start()
@@ -37,6 +38,7 @@ internal class ControlServer(private val token: ByteArray, private val build: St
             DaemonLog.info("Listening on ${server.localSocketAddress}")
             // Only the daemon that holds the port may know no session of an earlier one is running.
             CallMute.releaseLeftover()
+            Thread({ CaptureFiles.recover(directory) }, "recover").start()
             while (true) {
                 val socket = server.accept()
                 Thread({ handle(socket, onQuit) }, "client").apply { isDaemon = true }.start()
@@ -49,12 +51,12 @@ internal class ControlServer(private val token: ByteArray, private val build: St
      * predecessor starts this daemon first and exits right after, so the port frees within moments.
      */
     private fun bind(): ServerSocket {
-        val deadline = System.currentTimeMillis() + BIND_WAIT_MILLIS
+        val deadline = SystemClock.elapsedRealtime() + BIND_WAIT_MILLIS
         while (true) {
             try {
                 return ServerSocket(Protocol.PORT, BACKLOG, InetAddress.getByName(Protocol.HOST))
             } catch (e: BindException) {
-                if (System.currentTimeMillis() > deadline) throw e
+                if (SystemClock.elapsedRealtime() > deadline) throw e
                 Thread.sleep(BIND_RETRY_MILLIS)
             }
         }
@@ -98,7 +100,7 @@ internal class ControlServer(private val token: ByteArray, private val build: St
     private fun command(command: Byte, input: DataInputStream, output: DataOutputStream, onQuit: () -> Unit) {
         // Carrier-forwarding commands are not signs the app is alive, so they leave the heartbeat alone.
         if (command != Protocol.FORWARDING_GET && command != Protocol.FORWARDING_SET) {
-            lastHeartbeat = System.currentTimeMillis()
+            lastHeartbeat = SystemClock.elapsedRealtime()
         }
         when (command) {
             Protocol.START -> {
@@ -128,10 +130,13 @@ internal class ControlServer(private val token: ByteArray, private val build: St
             }
 
             Protocol.LIST -> {
+                CaptureFiles.recover(directory)
+                val recording = sessions.status().recordingId
+                val message = sessions.answerStatus().takeUnless { it.phase == AnswerPhase.Stopped }?.id
                 val ids = directory.listFiles().orEmpty()
                     .filter { it.extension == Protocol.FILE_EXTENSION }
                     .map { it.nameWithoutExtension }
-                    .filter(Protocol::isValidId)
+                    .filter { Protocol.isValidId(it) && it != recording && it != message }
                 output.writeInt(ids.size)
                 ids.forEach(output::writeUTF)
             }
@@ -248,10 +253,9 @@ internal class ControlServer(private val token: ByteArray, private val build: St
     private fun watchHeartbeat() {
         while (true) {
             Thread.sleep(HEARTBEAT_CHECK_MILLIS)
-            val silentFor = System.currentTimeMillis() - lastHeartbeat
+            val silentFor = SystemClock.elapsedRealtime() - lastHeartbeat
             if (silentFor > HEARTBEAT_TIMEOUT_MILLIS && sessions.isBusy) {
-                DaemonLog.warn("No word from the app for ${silentFor}ms; closing the recording")
-                sessions.stop()
+                sessions.stop { SystemClock.elapsedRealtime() - lastHeartbeat > HEARTBEAT_TIMEOUT_MILLIS }
             }
         }
     }

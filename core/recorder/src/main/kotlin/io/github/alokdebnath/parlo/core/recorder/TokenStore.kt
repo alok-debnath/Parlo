@@ -40,6 +40,11 @@ internal class TokenStore(private val directory: File) {
         }
     }
 
+    /** Keep a working daemon reachable if a replacement launch is refused. */
+    fun prepareReplacement(): String? = synchronized(lock) {
+        if (current() == null) runCatching { newCurrent() }.getOrNull() else Protocol.newToken().takeIf(::savePending)
+    }
+
     /** Saves [token] beside the current one before the old daemon is asked to start a daemon with it. False if it can't be saved. */
     fun savePending(token: String): Boolean = synchronized(lock) {
         runCatching { write(pendingFile, token) }.isSuccess

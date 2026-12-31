@@ -1,5 +1,7 @@
 package io.github.alokdebnath.parlo.recorder.daemon
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -10,10 +12,14 @@ import org.junit.Test
 class SessionManagerTest {
     private class FakeCapture(override val id: String) : CaptureSession {
         var stops = 0
+        val finishing = CountDownLatch(1)
+        var release: CountDownLatch? = null
         override val elapsedMillis = 5L
         override val peakLevel = 9
 
         override fun stop(): StopResult {
+            finishing.countDown()
+            release?.await(5, TimeUnit.SECONDS)
             stops++
             return StopResult(true, id, 10, 20, 9, Fault.None)
         }
@@ -236,5 +242,43 @@ class SessionManagerTest {
         stopper.join()
         assertEquals(true, mutes.last())
         assertEquals(2, answers.size)
+    }
+
+    @Test
+    fun `a lost start reply can be retried without reopening the audio`() {
+        assertEquals(Fault.None, manager.start("call_1"))
+        assertEquals(Fault.None, manager.start("call_1"))
+        assertEquals(1, captures.size)
+        assertEquals(Fault.Busy, manager.start("call_2"))
+    }
+
+    @Test
+    fun `handoff and new captures wait until the file has finished`() {
+        manager.start("call_1")
+        val recording = captures.single()
+        val release = CountDownLatch(1)
+        recording.release = release
+        val stopper = Thread { manager.stop() }.apply { start() }
+        try {
+            assertTrue(recording.finishing.await(2, TimeUnit.SECONDS))
+            assertTrue(manager.isBusy)
+            assertEquals(Fault.Busy, manager.beginHandoff())
+            assertEquals(Fault.Busy, manager.start("call_1"))
+            assertEquals(Fault.Busy, manager.start("call_2"))
+            assertEquals(Fault.Busy, manager.answer(request()))
+        } finally {
+            release.countDown()
+            stopper.join()
+        }
+        assertEquals(Fault.None, manager.beginHandoff())
+        assertEquals(Fault.Busy, manager.beginHandoff())
+    }
+
+    @Test
+    fun `a refreshed heartbeat cancels a stale timeout`() {
+        manager.start("call_1")
+        assertFalse(manager.stop { false }.ok)
+        assertEquals("call_1", manager.status().recordingId)
+        assertEquals(0, captures.single().stops)
     }
 }

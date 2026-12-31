@@ -116,7 +116,7 @@ internal class CallAnswerer(
 
     /** Removes the finished file of a capture that is not wanted. */
     private fun discardFile() {
-        File(directory, "$id.${Protocol.FILE_EXTENSION}").delete()
+        CaptureFiles.discard(directory, id)
     }
 
     /** A source that opens but delivers nothing at all in the first seconds is the wrong source. */

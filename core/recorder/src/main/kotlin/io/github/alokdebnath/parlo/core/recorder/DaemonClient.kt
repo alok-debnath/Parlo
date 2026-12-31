@@ -58,7 +58,9 @@ internal class DaemonClient(private val tokens: TokenStore, private val connect:
 
     fun stop(): StopResult = request(Protocol.STOP) { StopResult.readFrom(this) }
 
-    fun status(): DaemonStatus = request(Protocol.STATUS) { DaemonStatus.readFrom(this) }
+    fun status(timeout: Int = READ_TIMEOUT_MILLIS): DaemonStatus = request(Protocol.STATUS, timeout = timeout) {
+        DaemonStatus.readFrom(this)
+    }
 
     /** Starts taking a message from the answered call; [Fault.None] on success, else the reason. */
     fun answer(request: AnswerRequest): Fault =
@@ -123,13 +125,20 @@ internal class DaemonClient(private val tokens: TokenStore, private val connect:
         runCatching { request(Protocol.QUIT) { readBoolean() } }
     }
 
-    private fun <T> request(command: Byte, args: DataOutputStream.() -> Unit = {}, reply: DataInputStream.() -> T): T {
+    private fun <T> request(
+        command: Byte,
+        args: DataOutputStream.() -> Unit = {
+        },
+        timeout: Int = READ_TIMEOUT_MILLIS,
+        reply: DataInputStream.() -> T,
+    ): T {
         val secrets = tokens.candidates()
         if (secrets.isEmpty()) throw IOException("The recorder isn't set up")
         // The daemon proves itself before the app proves anything, so a wrong guess costs a
         // connection and reveals nothing. The second secret is a pending one from a handover.
         for ((index, secret) in secrets.withIndex()) {
             val result = connect().use { socket ->
+                if (timeout != READ_TIMEOUT_MILLIS) socket.soTimeout = timeout
                 val (input, output) = socket.streams()
                 val clientNonce = Protocol.newNonce()
                 output.writeByte(Protocol.AUTH.toInt())

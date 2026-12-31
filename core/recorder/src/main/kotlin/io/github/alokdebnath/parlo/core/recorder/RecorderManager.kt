@@ -300,7 +300,7 @@ class RecorderManager @Inject constructor(
                 },
                 awaitNew = {
                     launching = null
-                    awaitDaemon() && authenticates()
+                    awaitDaemon()
                 },
             )
         } finally {
@@ -389,7 +389,7 @@ class RecorderManager @Inject constructor(
             else -> Unit
         }
         val state = _state.value
-        start(state.workingRoute ?: state.route)
+        io { start(state.workingRoute ?: state.route) }
     }
 
     /**
@@ -400,7 +400,11 @@ class RecorderManager @Inject constructor(
      */
     suspend fun startForSetup(connectPort: Int? = null): Boolean = launchLock.withLock {
         if (refreshOnce() && _state.value.setUp) return@withLock true
-        start(_state.value.route, connectPort)
+        io {
+            // Setup scripts replace the running process, even if it is recording.
+            if (runCatching { client.status().recordingId }.getOrNull() != null) return@io false
+            start(_state.value.route, connectPort)
+        }
     }
 
     private suspend fun keepRunning() = settings.recordingSettings.first().mode == RecorderMode.KeepRunning
@@ -574,15 +578,22 @@ class RecorderManager @Inject constructor(
     }.getOrDefault(false)
 
     /** The daemon's answer, [Fault.None] on success; null when the daemon could not be reached. */
-    internal suspend fun startRecording(id: String): Fault? = io {
-        runCatching { client.start(id) }.getOrNull()
+    internal suspend fun startRecording(id: String): Fault? {
+        // Setup checks for an active recording before replacing the process. Don't let
+        // START slip between that check and the launch script, or wait here past hangup.
+        if (!launchLock.tryLock()) return Fault.Busy
+        return try {
+            io { runCatching { client.start(id) }.getOrNull() }
+        } finally {
+            launchLock.unlock()
+        }
     }
 
     internal suspend fun stopRecording(): StopResult? = io {
         runCatching { client.stop() }.getOrNull()?.also { unmark(MUTE_MARKER) }
     }
 
-    internal suspend fun status(): DaemonStatus? = io { runCatching { client.status() }.getOrNull() }
+    internal suspend fun status(): DaemonStatus? = io { runCatching { client.status(timeout = 2_000) }.getOrNull() }
 
     /**
      * The daemon's answer, [Fault.None] on success; null when the daemon could not be reached,
@@ -716,7 +727,7 @@ class RecorderManager @Inject constructor(
             // The script first stops any older daemon, which would answer a poll made too early.
             delay(WATCH_FIRST_POLL_MILLIS)
             repeat(START_POLLS) {
-                if (client.ping() == buildId) {
+                if (client.ping() == buildId && authenticates()) {
                     // A computer's start is how the Computer way is set up; with no way chosen
                     // yet, it is the way in use.
                     val route = _state.value.route
@@ -796,7 +807,7 @@ class RecorderManager @Inject constructor(
                     WirelessDebuggingAfter.CloseItself -> closeWirelessDebugging()
 
                     WirelessDebuggingAfter.OffThroughRecorder ->
-                        if (launched && !client.wirelessDebuggingOff()) {
+                        if (launched && !runCatching { client.wirelessDebuggingOff() }.getOrDefault(false)) {
                             _state.update { it.copy(problem = RecorderProblem.UsbDebuggingOff) }
                         }
 
@@ -838,13 +849,21 @@ class RecorderManager @Inject constructor(
 
     /** Runs the start script through `su`; the daemon then runs as root, which may record calls too. */
     private suspend fun launchAsRoot(): Boolean {
-        return when (RootShell.run(launchCommand(newSavedToken()), ROOT_START_TIMEOUT_MILLIS)) {
+        // A denied su leaves the previous daemon alive. Keep its token until the new
+        // process proves it received the replacement, just as for a handoff.
+        val token = tokens.prepareReplacement()
+        if (token == null) {
+            fail(RecorderProblem.DaemonDidNotStart, availabilityAtRest())
+            return false
+        }
+        return when (RootShell.run(launchCommand(token), ROOT_START_TIMEOUT_MILLIS)) {
             is RootResult.Done -> {
                 rootRefused = false
-                awaitDaemon()
+                awaitDaemon(expectedToken = token)
             }
 
             RootResult.Refused -> {
+                tokens.dropPending()
                 onRootRefused()
                 fail(RecorderProblem.RootDenied, availabilityAtRest())
                 false
@@ -893,11 +912,12 @@ class RecorderManager @Inject constructor(
      * Waits for a just-launched daemon to answer, then records that the chosen way works, unless
      * the user picked another way meanwhile.
      */
-    private suspend fun awaitDaemon(): Boolean {
+    private suspend fun awaitDaemon(expectedToken: String? = null): Boolean {
         val route = launching
         repeat(START_POLLS) {
             delay(START_POLL_MILLIS)
-            if (client.ping() == buildId) {
+            if (client.ping() != buildId || !authenticates()) return@repeat
+            if (expectedToken == null || tokens.current() == expectedToken) {
                 // Only the way being set up proves itself; a start through the previous way doesn't.
                 if (route != null && _state.value.route == route) markSetUp()
                 _state.update { it.copy(availability = RecorderAvailability.Running, problem = null) }

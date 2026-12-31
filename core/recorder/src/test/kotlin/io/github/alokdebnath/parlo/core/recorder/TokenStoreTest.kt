@@ -33,6 +33,17 @@ class TokenStoreTest {
     }
 
     @Test
+    fun `first launch needs no promotion and a refused replacement preserves access`() {
+        val store = store()
+        val first = checkNotNull(store.prepareReplacement())
+        assertEquals(first, store.current())
+        val replacement = checkNotNull(store.prepareReplacement())
+        assertEquals(listOf(first, replacement), store.candidates().map(::hex))
+        store.dropPending()
+        assertEquals(listOf(first), store.candidates().map(::hex))
+    }
+
+    @Test
     fun `a pending token is tried after the current one and dropped on request`() {
         val store = store()
         val current = store.currentOrNew()
