@@ -37,7 +37,7 @@ The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 | Feature | Status |
 |---|---|
 | Default phone app (dialer role) | Works |
-| Keypad with T9 contact search, speed dial, `tel:` links | Works |
+| Keypad with T9 contact search, a cursor to edit the number, speed dial, `tel:` links | Works |
 | In-call keypad that keeps what you typed, with Copy and Call after the call | Works |
 | Incoming and outgoing calls, hold, mute, speaker, Bluetooth, conference | Works |
 | Call screen designs: Poster (the caller's photo full screen), Aurora or Classic, with frosted glass controls and a live preview | Works |
@@ -58,6 +58,7 @@ The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 | Search through every message, with filters for unread, known, unknown, starred, images, videos, links and places | New |
 | Offline scam warnings, blocked words and senders, auto-delete of old codes and offers | New |
 | Message backup and restore (also from SMS Backup & Restore), sharing into Parlo | New |
+| Messages as a separate app, with its own icon and window (Settings, Appearance) | New |
 | Fluid motion, haptics, Material You accents, light and dark | Works |
 | Four app icon styles, each with matching Contacts and Messages icons | Works |
 

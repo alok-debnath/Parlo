@@ -65,6 +65,7 @@ Write code the way a thoughtful senior engineer would: simple, efficient, and ea
 - `feature:*` modules never depend on each other. Each exposes a `@Serializable` `NavKey` and a screen composable; `app/navigation/ParloApp.kt` registers them.
 - `core:*` modules never depend on `feature:*` or `app`.
 - `recorder:daemon` runs outside the app process, as the shell user. Keep it free of Hilt, Compose and app classes. Its entry point is kept by `recorder/daemon/consumer-rules.pro`.
+- Anything outside the app that opens messages (notifications, shortcuts, `sms:` links, shares) goes through `MessagesEntryActivity`, never `MainActivity`: messages may be a tab there or an app of their own (`MessagesActivity`), and the setting is read as it opens.
 - A new module gets a convention plugin from `build-logic` (`parlo.android.library`, `parlo.android.feature`, `parlo.hilt`, `parlo.room`) instead of repeating Android config. Namespaces come from the module path.
 - Add every dependency to `gradle/libs.versions.toml` first, then refer to it as `libs.…`.
 
@@ -95,6 +96,7 @@ Write code the way a thoughtful senior engineer would: simple, efficient, and ea
 
 - Telecom plays the ringtone and vibration. The manifest deliberately omits `android.telecom.IN_CALL_SERVICE_RINGING`. Don't add it back until Parlo has its own ringer that also handles silent mode, vibrate mode and Do Not Disturb, or incoming calls will ring silently.
 - Incoming calls show through `app/telecom/CallNotifier.kt` (a CallStyle notification with a full-screen intent), not by starting an activity from the service.
+- A ringing call's notification only goes on the `incoming_calls` channel when it may take over the screen (`ringingCallAlerts`). Its full-screen intent fires again each time it is posted there on a locked phone, so posting it after the user left the call screen would trap them on that screen.
 - Notification actions must not start activities from a `BroadcastReceiver` (Android blocks notification trampolines). Answer opens `InCallActivity` directly; Decline and Hang up go to `CallActionReceiver`.
 
 ## Testing on a phone
