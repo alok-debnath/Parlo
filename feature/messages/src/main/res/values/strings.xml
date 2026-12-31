@@ -52,6 +52,7 @@
     <string name="feature_messages_not_sent_unreadable">Not sent. An attachment couldn\u2019t be read.</string>
     <string name="feature_messages_not_sent_failed">Not sent. Try again in a moment.</string>
     <string name="feature_messages_select">Select</string>
+    <string name="feature_messages_select_text">Select text</string>
     <string name="feature_messages_retry">Try again</string>
     <string name="feature_messages_download">Download</string>
     <string name="feature_messages_status_sending">Sending…</string>

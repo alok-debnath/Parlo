@@ -101,6 +101,7 @@ ICONS = [
     ("Star", "star", "bold", False),
     ("StarFill", "star", "bold", False),
     ("StopFill", "stop", "bold", False),
+    ("TextSelection", "text-selection", "bold", False),
     ("Trash", "trash-bin-trash", "bold", False),
     ("TrayArrowDown", "download-minimalistic", "bold", False),
     ("TrayArrowUp", "upload-minimalistic", "bold", False),

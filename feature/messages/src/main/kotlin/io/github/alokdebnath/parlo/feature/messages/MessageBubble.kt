@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import io.github.alokdebnath.parlo.core.designsystem.component.rememberMessenger
@@ -110,7 +112,7 @@ internal fun MessageBubble(
     flight: MessageFlight? = null,
     /** The colours of my bubbles in this conversation; null takes the app's accent. */
     mineColors: BubbleColors? = null,
-    /** A long press holds the bubble, giving its row's bounds in the window; null while selecting or in a copy. */
+    /** A long press holds the bubble, giving all of its row's bounds in the window, not only what is in view; null while selecting or in a copy. */
     onHold: ((Rect) -> Unit)? = null,
     /** This bubble is lifted into the message menu, where a copy of it is drawn: it waits invisible here. */
     hidden: Boolean = false,
@@ -162,8 +164,8 @@ internal fun MessageBubble(
             .fillMaxWidth()
             .onPlaced { placed = it }
             .graphicsLayer { alpha = if (hidden) 0f else 1f }
-            .clip(RoundedCornerShape(12.dp))
-            .background(highlight)
+            // Not clipped: the lifted copy's shadow falls outside the row.
+            .background(highlight, RoundedCornerShape(12.dp))
             .padding(top = if (row.firstInGroup) 6.dp else 1.dp, bottom = if (row.lastInGroup) 2.dp else 1.dp),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
     ) {
@@ -227,7 +229,11 @@ internal fun MessageBubble(
                         selecting -> onToggle
 
                         else -> onHold?.let { hold ->
-                            { placed?.takeIf { it.isAttached }?.let { hold(it.boundsInWindow()) } }
+                            {
+                                placed?.takeIf {
+                                    it.isAttached
+                                }?.let { hold(Rect(it.positionInWindow(), it.size.toSize())) }
+                            }
                         }
                     },
                     role = null,
@@ -585,7 +591,8 @@ internal fun linkify(
     }
 }
 
-private const val LIFT_SCALE = 0.04f
+/** How much larger a lifted bubble is drawn. */
+internal const val LIFT_SCALE = 0.04f
 private val LIFT_SHADOW = 24.dp
 private const val ENTER_SCALE = 0.86f
 private const val ENTER_DAMPING = 0.72f

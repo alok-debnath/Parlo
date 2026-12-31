@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,6 +54,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import io.github.alokdebnath.parlo.core.designsystem.component.Lift
@@ -63,7 +66,7 @@ import io.github.alokdebnath.parlo.core.designsystem.theme.colorOf
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-/** A message held by a long press: its row, and where the row sat in the window. */
+/** A message held by a long press: its row, and where all of the row sat in the window, any part scrolled out of sight too. */
 internal class HeldBubble(val row: ChatRow.Bubble, val bounds: Rect)
 
 /** One choice in the message menu. */
@@ -77,7 +80,8 @@ internal class MessageAction(
 /**
  * The menu of a long-pressed message, as in iMessage: the chat behind blurs and dims, a copy of the
  * bubble lifts off it with a shadow, and a card of actions opens beside it, under the bubble or over
- * it, on the bubble's side. [progress] (0 hidden, 1 open) is driven here: it opens when this enters
+ * it, on the bubble's side. A bubble too tall for that shrinks to fit, or the card floats over its
+ * lower part (see [menuPlacement]). [progress] (0 hidden, 1 open) is driven here: it opens when this enters
  * and closes when the menu is dismissed or an action is chosen, which runs at once while the
  * menu closes; [onClosed] then ends the hold. The caller reads the same [progress] to blur the chat.
  * [bubble] draws the message, given how far it is lifted.
@@ -139,13 +143,18 @@ internal fun MessageActionOverlay(
         areaBottom = area.height - bottom - with(density) { EDGE.toPx() },
         cardHeight = cardHeight,
         gap = with(density) { GAP.toPx() },
+        peek = with(density) { PEEK.toPx() },
     )
     val edge = with(density) { EDGE.roundToPx() }
-    val cardLeft = (if (mine) bounds.right - cardWidth else bounds.left)
+    // Over the bubble, the card stands in from its side, so it reads as lying on the bubble.
+    val inset = if (placement.overlaps) with(density) { OVERLAP_INSET.toPx() } else 0f
+    val cardLeft = (if (mine) bounds.right - cardWidth - inset else bounds.left + inset)
         .roundToInt().coerceIn(edge, maxOf(edge, area.width - cardWidth - edge))
     val closeLabel = stringResource(R.string.feature_messages_close_menu)
     val menuLabel = stringResource(R.string.feature_messages_message_actions)
     val shape = RoundedCornerShape(CARD_RADIUS)
+    // My bubbles are at the end of the line; a transform's origin doesn't follow the layout direction by itself.
+    val side = if (mine == (LocalLayoutDirection.current == LayoutDirection.Ltr)) 1f else 0f
 
     Box(
         Modifier
@@ -174,6 +183,14 @@ internal fun MessageActionOverlay(
                     )
                 }
                 .width(with(density) { bounds.width.toDp() })
+                // A message longer than the screen keeps its whole height, as it was placed by.
+                .wrapContentHeight(Alignment.Top, unbounded = true)
+                // Shrinks towards its own side and the top it is placed by.
+                .graphicsLayer {
+                    scaleX = lerp(1f, placement.scale, if (vanishing) liftAtVanish else progress.value)
+                    scaleY = scaleX
+                    transformOrigin = TransformOrigin(side, 0f)
+                }
                 .graphicsLayer {
                     if (vanishing) {
                         val p = progress.value.coerceIn(0f, 1f)
@@ -196,9 +213,9 @@ internal fun MessageActionOverlay(
                     alpha = p
                     scaleX = CARD_FROM_SCALE + (1f - CARD_FROM_SCALE) * p
                     scaleY = scaleX
-                    transformOrigin = TransformOrigin(if (mine) 1f else 0f, if (placement.cardAbove) 1f else 0f)
+                    transformOrigin = TransformOrigin(side, if (placement.cardAbove) 1f else 0f)
                 }
-                .softShadow(shape, Lift.Low)
+                .softShadow(shape, if (placement.overlaps) Lift.High else Lift.Low)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.colorOf(Backdrop.Overlay))
                 .semantics { paneTitle = menuLabel }
@@ -225,13 +242,26 @@ private fun ActionRow(action: MessageAction, onClick: () -> Unit) {
     }
 }
 
-/** Where the lifted bubble ([rowTop]) and the menu card sit, in the overlay's pixels. */
-internal data class MenuPlacement(val rowTop: Float, val cardTop: Float, val cardAbove: Boolean)
+/**
+ * Where the lifted bubble ([rowTop], drawn at [scale]) and the menu card sit, in the overlay's
+ * pixels. [overlaps] says the card lies over the bubble rather than beside it.
+ */
+internal data class MenuPlacement(
+    val rowTop: Float,
+    val cardTop: Float,
+    val cardAbove: Boolean,
+    val scale: Float = 1f,
+    val overlaps: Boolean = false,
+)
 
 /**
  * Lays out a bubble of [rowHeight] at [rowTop] with a card of [cardHeight] a [gap] away, inside the
  * room between [areaTop] and [areaBottom]. The card goes under the bubble; failing that over it;
- * and when neither has room (a tall bubble) the bubble moves up until the card fits under it.
+ * and when neither has room the bubble moves up until the card fits under it.
+ *
+ * A bubble too tall to share the room with the card shrinks until it does, so the whole message
+ * stays in view. One so long that its text would get too small ([MIN_SCALE]) is shown as large as
+ * the room allows instead, and the card lies over it with [peek] of the bubble showing below.
  */
 internal fun menuPlacement(
     rowTop: Float,
@@ -240,25 +270,59 @@ internal fun menuPlacement(
     areaBottom: Float,
     cardHeight: Float,
     gap: Float,
+    peek: Float,
 ): MenuPlacement {
     val needed = cardHeight + gap
+    val room = areaBottom - areaTop
+    // A lifted bubble is drawn a little larger, about its middle.
+    val lifted = rowHeight * (1f + LIFT_SCALE)
+    val shrunk = (room - needed) / lifted
     return when {
-        rowTop + rowHeight + needed <= areaBottom -> MenuPlacement(rowTop, rowTop + rowHeight + gap, false)
+        rowTop >= areaTop && rowTop + rowHeight + needed <= areaBottom ->
+            MenuPlacement(rowTop, rowTop + rowHeight + gap, false)
 
-        rowTop - needed >= areaTop -> MenuPlacement(rowTop, rowTop - needed, true)
+        rowTop - needed >= areaTop && rowTop + rowHeight <= areaBottom ->
+            MenuPlacement(rowTop, rowTop - needed, true)
+
+        rowHeight + needed <= room -> {
+            val top = rowTop.coerceIn(areaTop, maxOf(areaTop, areaBottom - needed - rowHeight))
+            MenuPlacement(top, top + rowHeight + gap, false)
+        }
+
+        shrunk >= MIN_SCALE -> MenuPlacement(
+            rowTop = areaTop + (lifted - rowHeight) / 2f * shrunk,
+            cardTop = areaBottom - cardHeight,
+            cardAbove = false,
+            scale = shrunk,
+        )
 
         else -> {
-            val top = (areaBottom - needed - rowHeight).coerceAtLeast(areaTop)
-            MenuPlacement(top, (top + rowHeight + gap).coerceAtMost(areaBottom - cardHeight), false)
+            val scale = (room / lifted).coerceIn(MIN_SCALE, 1f)
+            val height = lifted * scale
+            val top = rowTop.coerceIn(areaTop, maxOf(areaTop, areaBottom - height))
+            MenuPlacement(
+                rowTop = top + (lifted - rowHeight) / 2f * scale,
+                cardTop = (minOf(top + height, areaBottom) - peek - cardHeight).coerceAtLeast(areaTop),
+                cardAbove = false,
+                scale = scale,
+                overlaps = true,
+            )
         }
     }
 }
+
+/** The smallest a tall bubble is drawn; its text is still easy to read. */
+private const val MIN_SCALE = 0.75f
 
 private val CARD_WIDTH = 240.dp
 private val CARD_RADIUS = 20.dp
 private val CARD_PADDING = 8.dp
 private val ACTION_HEIGHT = 48.dp
 private val GAP = 10.dp
+
+/** How much of a tall bubble shows under a card that lies over it, and how far in from its side the card stands. */
+private val PEEK = 28.dp
+private val OVERLAP_INSET = 24.dp
 private val EDGE = 12.dp
 private const val SCRIM_ALPHA = 0.32f
 private const val CARD_FROM_SCALE = 0.8f

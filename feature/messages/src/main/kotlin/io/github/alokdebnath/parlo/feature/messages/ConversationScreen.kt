@@ -128,11 +128,19 @@ fun ConversationScreen(
     val density = LocalDensity.current
     val messenger = rememberMessenger()
     val undoLabel = stringResource(R.string.feature_messages_undo)
+    val copyText: (String) -> Unit = { text ->
+        ExternalActions.copy(context, "message", text)
+        // Android 13+ confirms a copy itself.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            messenger.show(resources.getString(R.string.feature_messages_copied))
+        }
+    }
     val draft = rememberTextFieldState(key.draft.orEmpty())
     var scheduling by rememberSaveable { mutableStateOf(false) }
     var scamDismissed by rememberSaveable { mutableStateOf(false) }
     var scheduledOptions by rememberSaveable { mutableStateOf<Long?>(null) }
     var details by remember { mutableStateOf<Message?>(null) }
+    var selectingText by remember { mutableStateOf<String?>(null) }
     var held by remember { mutableStateOf<HeldBubble?>(null) }
     val holdProgress = remember { Animatable(0f) }
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
@@ -374,12 +382,8 @@ fun ConversationScreen(
                     starred = message.key in state.starred,
                     canDelete = state.isDefault,
                     onForward = { forwardDraft(chosen).let { (text, uris) -> onForward(text, uris) } },
-                    onCopy = {
-                        ExternalActions.copy(context, "message", message.body)
-                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                            messenger.show(resources.getString(R.string.feature_messages_copied))
-                        }
-                    },
+                    onCopy = { copyText(message.body) },
+                    onSelectText = { selectingText = message.body },
                     onStar = { viewModel.toggleStar(chosen) },
                     onDetails = { details = message },
                     onSelect = { viewModel.toggleSelected(message.key) },
@@ -431,6 +435,7 @@ fun ConversationScreen(
             onDelete = { viewModel.cancelScheduled(id) },
         )
     }
+    selectingText?.let { text -> SelectTextSheet(text, onCopy = copyText, onDismiss = { selectingText = null }) }
     details?.let { message -> MessageDetailsSheet(message, state.sims, onDismiss = { details = null }) }
 }
 
@@ -650,6 +655,7 @@ private fun messageActions(
     canDelete: Boolean,
     onForward: () -> Unit,
     onCopy: () -> Unit,
+    onSelectText: () -> Unit,
     onStar: () -> Unit,
     onDetails: () -> Unit,
     onSelect: () -> Unit,
@@ -658,6 +664,8 @@ private fun messageActions(
     MessageAction(ParloIcons.ArrowSquareOut, stringResource(R.string.feature_messages_forward), onForward)
         .takeIf { message.body.isNotEmpty() || message.attachments.isNotEmpty() },
     MessageAction(ParloIcons.Copy, stringResource(R.string.feature_messages_copy), onCopy)
+        .takeIf { message.body.isNotEmpty() },
+    MessageAction(ParloIcons.TextSelection, stringResource(R.string.feature_messages_select_text), onSelectText)
         .takeIf { message.body.isNotEmpty() },
     MessageAction(
         if (starred) ParloIcons.StarFill else ParloIcons.Star,

@@ -14,6 +14,7 @@ class MessageActionsTest {
         areaBottom = 2000f,
         cardHeight = 300f,
         gap = 20f,
+        peek = 60f,
     )
 
     @Test
@@ -49,5 +50,43 @@ class MessageActionsTest {
         val bubbleBottom = placement.rowTop + 600f
         val cardBottom = placement.cardTop + 300f
         assertTrue(maxOf(bubbleBottom, cardBottom) <= 2000f)
+    }
+
+    @Test
+    fun `a bubble too tall to share the room shrinks until all of it shows over the card`() {
+        val placement = place(rowTop = -400f, rowHeight = 1700f)
+        assertTrue(placement.scale < 1f)
+        assertFalse(placement.overlaps)
+        val lift = 1700f * LIFT_SCALE / 2 * placement.scale
+        assertEquals(100f, placement.rowTop - lift, 0.5f)
+        assertEquals(placement.cardTop - 20f, placement.rowTop + 1700f * placement.scale + lift, 0.5f)
+        assertEquals(2000f, placement.cardTop + 300f, 0f)
+    }
+
+    @Test
+    fun `a very long bubble keeps its size to read and the card lies over it`() {
+        val placement = place(rowTop = -400f, rowHeight = 2100f)
+        assertTrue(placement.overlaps)
+        val lift = 2100f * LIFT_SCALE / 2 * placement.scale
+        // All of the bubble is in view, some of it above and below the card.
+        assertEquals(100f, placement.rowTop - lift, 0.5f)
+        assertEquals(2000f, placement.rowTop + 2100f * placement.scale + lift, 0.5f)
+        assertEquals(1640f, placement.cardTop, 0.5f)
+    }
+
+    @Test
+    fun `a bubble longer than the screen starts at its top`() {
+        val placement = place(rowTop = -3000f, rowHeight = 6000f)
+        assertTrue(placement.overlaps)
+        assertEquals(0.75f, placement.scale, 0f)
+        assertEquals(1640f, placement.cardTop, 0f)
+    }
+
+    @Test
+    fun `a bubble partly scrolled out of sight comes back into view`() {
+        val placement = place(rowTop = -100f, rowHeight = 600f)
+        assertEquals(100f, placement.rowTop, 0f)
+        assertEquals(720f, placement.cardTop, 0f)
+        assertEquals(1f, placement.scale, 0f)
     }
 }
