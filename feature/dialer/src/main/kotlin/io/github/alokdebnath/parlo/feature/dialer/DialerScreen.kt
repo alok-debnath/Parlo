@@ -48,7 +48,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,9 +71,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -76,25 +83,31 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -139,6 +152,7 @@ import io.github.alokdebnath.parlo.core.telecom.WhatsApp
 import io.github.alokdebnath.parlo.core.telecom.phoneCountry
 import io.github.alokdebnath.parlo.core.telecom.rememberWhatsAppInstalled
 import kotlin.math.roundToInt
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.launch
@@ -169,7 +183,7 @@ fun DialerScreen(
     var askSpeedDial by rememberSaveable { mutableStateOf<Int?>(null) }
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-    LaunchedEffect(initialNumber) { if (initialNumber.isNotEmpty()) viewModel.setNumber(initialNumber) }
+    LaunchedEffect(initialNumber) { viewModel.openWith(initialNumber) }
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
         onPauseOrDispose {}
@@ -282,7 +296,7 @@ fun DialerScreen(
                 }
             }
             NumberDisplay(
-                number = state.number,
+                field = viewModel.numberField,
                 name = state.exactContact?.name,
                 matchCount = state.matches.size,
                 scrollable = listOverflows,
@@ -336,7 +350,7 @@ fun DialerScreen(
                 onWait = { viewModel.type(';') },
                 onPaste = {
                     context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text
-                        ?.filter { it.isDigit() || it in "+*#,;" }
+                        ?.filter { it.isDialable() }
                         ?.takeIf { it.isNotEmpty() }
                         ?.let { viewModel.setNumber(it.toString()) }
                 },
@@ -356,22 +370,18 @@ fun DialerScreen(
     )
 }
 
-/** The typed number, large and formatted, with who it belongs to under it. */
+/**
+ * The typed number, large and formatted, with who it belongs to under it. Tapping it places a
+ * cursor, and a long press selects: the keypad then types and deletes there.
+ */
 @Composable
-private fun NumberDisplay(number: String, name: String?, matchCount: Int, scrollable: Boolean, onName: () -> Unit) {
-    val context = LocalContext.current
-    val country = remember { phoneCountry(context) }
-    val formatted = remember(number, country) { formatForDisplay(number, country) }
-    // Long numbers step down in size; the size glides instead of jumping between steps.
-    val fontSize by animateFloatAsState(
-        targetValue = when {
-            formatted.length > 20 -> 22f
-            formatted.length > 14 -> 28f
-            else -> 36f
-        },
-        animationSpec = ParloMotion.standard(),
-        label = "number size",
-    )
+private fun NumberDisplay(
+    field: TextFieldState,
+    name: String?,
+    matchCount: Int,
+    scrollable: Boolean,
+    onName: () -> Unit,
+) {
     // The count stays readable while the hint folds away.
     val shownCount = rememberLastNonNull(matchCount.takeIf { it > 0 }) ?: 0
     val matchesText = pluralStringResource(R.plurals.feature_dialer_matches, shownCount, shownCount)
@@ -394,73 +404,7 @@ private fun NumberDisplay(number: String, name: String?, matchCount: Int, scroll
                 modifier = Modifier.padding(bottom = 2.dp),
             )
         }
-        // A new digit rises and fades in where it lands, instead of just appearing.
-        // Decided while composing, so the new digit's very first frame is already hidden.
-        // Not state: it is written after the composition is applied, so nothing recomposes for it.
-        val lastLength = remember { intArrayOf(formatted.length) }
-        val grew = formatted.length > lastLength[0]
-        SideEffect { lastLength[0] = formatted.length }
-        val appear = remember(formatted) { Animatable(if (grew) 0f else 1f) }
-        LaunchedEffect(appear) { appear.animateTo(1f, ParloMotion.standard()) }
-        // The number stays centred, but its width glides to the new width instead of snapping, so
-        // the digits already shown slide aside smoothly while the new one rises.
-        val width = remember { Animatable(Float.NaN) }
-        var measured by remember { mutableFloatStateOf(Float.NaN) }
-        LaunchedEffect(width) {
-            snapshotFlow { measured }.filterNot(Float::isNaN).collectLatest { target ->
-                if (width.value.isNaN()) width.snapTo(target) else width.animateTo(target, ParloMotion.standard())
-            }
-        }
-        val style = ParloThemeExtras.typography.numberLarge.copy(fontSize = fontSize.sp)
-        val rise = with(LocalDensity.current) { fontSize.sp.toPx() } * DIGIT_RISE
-        // The last character rises on its own, with any separator just before it ("555 1"), so a
-        // trailing space is never measured away from the end of the first part.
-        val split = remember(formatted) {
-            var start = (formatted.length - 1).coerceAtLeast(0)
-            while (start > 0 && formatted[start - 1] in SEPARATORS) start--
-            start
-        }
-        // Numbers read left to right in every language.
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        // One TalkBack item reading the whole number, not its two parts.
-                        .clearAndSetSemantics { text = AnnotatedString(formatted) }
-                        .fillMaxWidth()
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints.copy(minWidth = 0))
-                            val full = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
-                            layout(full, placeable.height) {
-                                val shown = width.value.takeUnless(Float::isNaN) ?: placeable.width.toFloat()
-                                placeable.place(((full - shown) / 2f).roundToInt(), 0)
-                            }
-                        }
-                        .onSizeChanged { measured = it.width.toFloat() },
-                ) {
-                    Text(
-                        text = formatted.substring(0, split),
-                        style = style,
-                        maxLines = 1,
-                        overflow = TextOverflow.StartEllipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (formatted.isNotEmpty()) {
-                        // Moved and faded only while drawing, so the line's size never changes mid-rise.
-                        Text(
-                            text = formatted.substring(split),
-                            style = style,
-                            maxLines = 1,
-                            modifier = Modifier.graphicsLayer {
-                                alpha = appear.value
-                                translationY = rise * (1f - appear.value)
-                            },
-                        )
-                    }
-                }
-            }
-        }
+        NumberField(field)
         AnimatedContent(
             targetState = name,
             transitionSpec = {
@@ -478,6 +422,135 @@ private fun NumberDisplay(number: String, name: String?, matchCount: Int, scroll
             } else {
                 Spacer(Modifier.height(8.dp).fillMaxWidth())
             }
+        }
+    }
+}
+
+/** The number itself: a text field the keypad types into, so the phone's keyboard never opens for it. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun NumberField(field: TextFieldState) {
+    val context = LocalContext.current
+    val country = remember { phoneCountry(context) }
+    val format = remember(country) { NumberFormat(country) }
+    val number = field.text.toString()
+    val separators = remember(number, country) { separatorsIn(number, formatForDisplay(number, country)) }
+    val length = number.length + separators.sumOf { it.second.length }
+    // TalkBack reads this instead of the field's text, so it has to be the number once there is one.
+    val description = formatForDisplay(number, country).ifEmpty { stringResource(R.string.feature_dialer_number) }
+    // Long numbers step down in size; the size glides instead of jumping between steps.
+    val fontSize by animateFloatAsState(
+        targetValue = when {
+            length > 20 -> 22f
+            length > 14 -> 28f
+            else -> 36f
+        },
+        animationSpec = ParloMotion.standard(),
+        label = "number size",
+    )
+    // A new digit rises and fades in where it lands, instead of just appearing.
+    // Decided while composing, so the new digit's very first frame is already hidden.
+    // Not state: it is written after the composition is applied, so nothing recomposes for it.
+    val last = remember { arrayOf(number) }
+    val rising = remember(number) {
+        val typed = insertedRange(last[0], number)
+        // Where those digits are once the separators before them are drawn.
+        if (typed.isEmpty()) typed else typed.first.shifted(separators)..typed.last.shifted(separators)
+    }
+    SideEffect { last[0] = number }
+    val appear = remember(number) { Animatable(if (rising.isEmpty()) 1f else 0f) }
+    LaunchedEffect(appear) { appear.animateTo(1f, ParloMotion.standard()) }
+    val rise = with(LocalDensity.current) { fontSize.sp.toPx() } * DIGIT_RISE
+
+    // The number stays centred, but glides to its new place instead of snapping there, so the
+    // digits already shown slide aside smoothly while the new one rises.
+    val text = remember { NumberLayout() }
+    val width = remember { Animatable(Float.NaN) }
+    var measured by remember { mutableFloatStateOf(Float.NaN) }
+    LaunchedEffect(width) {
+        snapshotFlow { measured }.filterNot(Float::isNaN).collectLatest { target ->
+            // A number that is already there when the keypad opens starts in its place.
+            if (width.value.isNaN()) width.snapTo(target) else width.animateTo(target, ParloMotion.standard())
+        }
+    }
+    val scroll = rememberScrollState()
+    val colors = MaterialTheme.colorScheme
+
+    // Numbers read left to right in every language.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        // The field asks for a keyboard when tapped; the keypad is the keyboard here.
+        InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) {
+            BasicTextField(
+                state = field,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = description }
+                    // With no cursor to be seen, the keypad types at the end again.
+                    .onFocusChanged { if (!it.isFocused) field.edit { placeCursorAtEnd() } }
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        measured = text.width.coerceAtMost(placeable.width.toFloat())
+                        layout(placeable.width, placeable.height) {
+                            val shown = width.value.takeUnless(Float::isNaN) ?: measured
+                            placeable.place(((measured - shown) / 2f).roundToInt(), 0)
+                        }
+                    }
+                    .drawWithContent {
+                        val bounds = if (appear.value < 1f) text.bounds(rising, scroll.value) else null
+                        if (bounds == null) {
+                            drawContent()
+                        } else {
+                            drawRising(bounds, appear.value, rise * (1f - appear.value))
+                        }
+                    },
+                inputTransformation = DialableOnly,
+                outputTransformation = format,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = ParloThemeExtras.typography.numberLarge.copy(
+                    fontSize = fontSize.sp,
+                    color = colors.onBackground,
+                    textAlign = TextAlign.Center,
+                ),
+                cursorBrush = SolidColor(colors.primary),
+                onTextLayout = { result -> text.result = result },
+                scrollState = scroll,
+            )
+        }
+    }
+}
+
+/** This position in the typed number, moved past the [separators] drawn before it. */
+private fun Int.shifted(separators: List<Pair<Int, String>>): Int =
+    this + separators.sumOf { (at, text) -> if (at <= this) text.length else 0 }
+
+/** Where the number's characters are, as last laid out. Not state: it is read while placing and drawing. */
+private class NumberLayout {
+    var result: () -> TextLayoutResult? = { null }
+
+    val width: Float get() = result()?.takeIf { it.lineCount > 0 }?.run { getLineRight(0) - getLineLeft(0) } ?: 0f
+
+    /** The box around the characters in [range], in a field scrolled by [scroll]. */
+    fun bounds(range: IntRange, scroll: Int): Rect? {
+        val layout = result()?.takeIf { !range.isEmpty() && range.last < it.layoutInput.text.length } ?: return null
+        return Rect(
+            left = layout.getBoundingBox(range.first).left - scroll,
+            top = 0f,
+            right = layout.getBoundingBox(range.last).right - scroll,
+            bottom = layout.size.height.toFloat(),
+        )
+    }
+}
+
+/** Draws the field with the characters inside [bounds] faded to [alpha] and [drop] lower than the rest. */
+private fun ContentDrawScope.drawRising(bounds: Rect, alpha: Float, drop: Float) {
+    clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom, ClipOp.Difference) {
+        this@drawRising.drawContent()
+    }
+    translate(top = drop) {
+        clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) {
+            drawContext.canvas.saveLayer(bounds, Paint().apply { this.alpha = alpha.coerceIn(0f, 1f) })
+            this@drawRising.drawContent()
+            drawContext.canvas.restore()
         }
     }
 }
@@ -905,6 +978,3 @@ private fun KeypadMenu(
 
 /** How far below the line a new digit starts, as a fraction of the text size. */
 private const val DIGIT_RISE = 0.25f
-
-/** Characters the number formatter puts between digit groups. */
-private val SEPARATORS = setOf(' ', '-', '(', ')', '\u00A0')

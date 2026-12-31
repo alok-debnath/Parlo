@@ -6,7 +6,12 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.provider.Settings
+import android.telephony.PhoneNumberUtils
 import androidx.annotation.RequiresPermission
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,7 +35,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -53,7 +57,10 @@ class DialerViewModel @Inject constructor(
     private val settings: SettingsRepository,
     contacts: ContactsRepository,
 ) : ViewModel() {
-    private val number = MutableStateFlow("")
+    /** The number being typed, with its cursor. It holds only what is dialled; the spaces are added as it is drawn. */
+    val numberField = TextFieldState()
+
+    private val number = snapshotFlow { typed }
     private val exact = MutableStateFlow<CallerInfo?>(null)
     private val accounts = MutableStateFlow<List<PhoneAccount>?>(null)
 
@@ -102,23 +109,43 @@ class DialerViewModel @Inject constructor(
         }
     }
 
-    fun setNumber(value: String) = number.update { value }
+    /** The number the keypad was opened with, once it is in the field. */
+    private var openedWith = ""
 
-    fun type(char: Char) {
-        number.update { it + char }
-        playTone(char)
-        if (callPlacer.handleSecretCode(number.value)) number.value = ""
+    /** Fills in the number the keypad was opened with, only once: coming back to the keypad keeps what was typed since. */
+    fun openWith(number: String) {
+        if (number == openedWith) return
+        openedWith = number
+        setNumber(number)
     }
 
-    /** Swaps the last typed character, for a long press that turns the key's digit into another. */
-    fun replaceLast(char: Char) = number.update { it.dropLast(1) + char }
+    /**
+     * Replaces the whole number. Letters become their key's digit ("1-800-FLOWERS") and separators
+     * are dropped; an internet address ("name@example.com") is kept as it is.
+     */
+    fun setNumber(value: String) = numberField.setTextAndPlaceCursorAtEnd(
+        if ('@' in value) {
+            value
+        } else {
+            PhoneNumberUtils.stripSeparators(PhoneNumberUtils.convertKeypadLettersToDigits(value))
+        },
+    )
+
+    fun type(char: Char) {
+        numberField.typeAtCursor(char)
+        playTone(char)
+        if (callPlacer.handleSecretCode(typed)) clear()
+    }
+
+    /** Swaps the character just typed, for a long press that turns the key's digit into another. */
+    fun replaceLast(char: Char) = numberField.replaceBeforeCursor(char)
 
     /** What is typed right now, without waiting for the state flow to catch up. */
-    val typed: String get() = number.value
+    val typed: String get() = numberField.text.toString()
 
-    fun delete() = number.update { it.dropLast(1) }
+    fun delete() = numberField.deleteAtCursor()
 
-    fun clear() = number.update { "" }
+    fun clear() = numberField.clearText()
 
     /** Called on resume: picks up a changed SIM setup and the phone's dial-tone setting. */
     fun refresh() {
@@ -131,7 +158,7 @@ class DialerViewModel @Inject constructor(
     }
 
     @RequiresPermission(Manifest.permission.CALL_PHONE)
-    fun call(number: String = this.number.value, account: PhoneAccount? = null) {
+    fun call(number: String = typed, account: PhoneAccount? = null) {
         if (number.isBlank()) return
         callPlacer.placeCall(number, account?.id)
     }
