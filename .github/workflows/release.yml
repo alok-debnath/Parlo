@@ -11,7 +11,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     # The signing key and the Play upload key are secrets of the "release" environment, which only
     # v* tags may deploy to, so no other branch, tag or workflow can read them.
     environment: release

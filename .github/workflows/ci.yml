@@ -4,18 +4,25 @@ on:
   push:
     branches: [main]
   pull_request:
+  # By hand, optionally from nothing: to time a full build, or to rule the cache out.
+  workflow_dispatch:
+    inputs:
+      no-cache:
+        description: Build without the Gradle cache
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -25,6 +32,8 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: ${{ inputs.no-cache || false }}
 
       - name: Check formatting
         run: ./gradlew spotlessCheck
@@ -37,21 +46,37 @@ jobs:
       - name: Lint
         run: ./gradlew :app:lintFullDebug :app:lintPlayDebug :core:updater:lintDebug
 
-      # Both builds: full (GitHub, F-Droid) and play (Google Play, without the call recorder).
-      # The release builds run R8, which catches missing keep rules.
-      - name: Build
-        run: ./gradlew :app:assembleFullRelease :app:assemblePlayRelease
-
       # The GitHub build adds the updater to the app; build it too, so a mistake there shows up
       # before a release does. This debug APK is the one uploaded.
       - name: Build the GitHub variant
         run: ./gradlew :app:assembleFullDebug -Pparlo.distribution=github
-
-      - name: Check the play build has no recorder
-        run: .github/scripts/check-flavors.sh
 
       - uses: actions/upload-artifact@v7
         with:
           name: parlo-github-debug-apk
           path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
+
+  # On its own runner, beside the checks: R8 is the slowest part of the build.
+  release-builds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: ${{ inputs.no-cache || false }}
+
+      # Both builds: full (GitHub, F-Droid) and play (Google Play, without the call recorder).
+      # The release builds run R8, which catches missing keep rules.
+      - name: Build
+        run: ./gradlew :app:assembleFullRelease :app:assemblePlayRelease
+
+      - name: Check the play build has no recorder
+        run: .github/scripts/check-flavors.sh
